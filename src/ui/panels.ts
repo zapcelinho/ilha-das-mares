@@ -2,7 +2,7 @@ import { ITEMS, RECIPES, type ItemId } from '../gameplay/items';
 import type { Inventory } from '../gameplay/inventory';
 import { SKILL_NAMES, xpForLevel, type Progression, type Skill } from '../gameplay/progression';
 import { QUALITY, type QualityLevel, type Settings } from '../config/settings';
-import { MARK_TYPES, WORLD_HALF, type MapMark, type MarkType } from './map';
+import { MARK_TYPES, currentMapExtent, type MapMark, type MarkType } from './map';
 import { BRANCHES, SKILL_TREE, type Branch, type SkillTree } from '../gameplay/skills';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -202,8 +202,9 @@ export class Panels {
       const r = canvas.getBoundingClientRect();
       // canvas px (720 space) -> world meters
       const cx = ((e.clientX - r.left) / r.width) * canvas.width, cy = ((e.clientY - r.top) / r.height) * canvas.height;
-      const x = (cx / canvas.width) * WORLD_HALF * 2 - WORLD_HALF, z = (cy / canvas.height) * WORLD_HALF * 2 - WORLD_HALF;
-      const hitM = (22 / r.width) * WORLD_HALF * 2; // ~22 screen px
+      const E = currentMapExtent();
+      const x = (cx / canvas.width) * E * 2 - E, z = (cy / canvas.height) * E * 2 - E;
+      const hitM = (22 / r.width) * E * 2; // ~22 screen px
       const hit = this.host.marks().find((m) => Math.hypot(m.x - x, m.z - z) < hitM);
       if (hit) this.host.removeMark(hit.id);
       else { this.host.addMark(x, z, this.markType, label()); ($('mk-label') as HTMLInputElement).value = ''; }

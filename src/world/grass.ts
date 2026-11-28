@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rng } from '../core/math';
 import { windUniforms, lightUniforms } from '../render/materials';
-import { WORLD } from './layout';
+import { FIELD_GLSL, type RollingField } from './rollingField';
 
 /**
  * Dense grass carpet around the player (GPU-placed). A tile of random blade offsets wraps around the camera,
@@ -15,14 +15,16 @@ export class GrassField {
     uRadius: { value: 30 },
     uGround: { value: null as THREE.Texture | null },
     uHeight: { value: null as THREE.Texture | null },
-    uHalf: { value: WORLD.half },
+    uField: { value: new THREE.Vector4(0, 0, 1, 2) },
     uWater: { value: 0 },
   };
   private geo: THREE.InstancedBufferGeometry;
 
-  constructor(ground: THREE.Texture, height: THREE.Texture, maxBlades = 140000) {
-    this.uniforms.uGround.value = ground;
-    this.uniforms.uHeight.value = height;
+  constructor(field: RollingField, maxBlades = 140000) {
+    // field textures: [0] ground rgb + density, [1] ground height
+    this.uniforms.uGround.value = field.textures[0];
+    this.uniforms.uHeight.value = field.textures[1];
+    this.uniforms.uField = field.uniform;
     // one blade: tapered, slightly bent quad strip (5 verts), double-sided by winding
     const w = 0.05, hgt = 0.42;
     const pts = [[-w, 0], [w, 0], [-w * 0.65, hgt * 0.5], [w * 0.65, hgt * 0.5], [0, hgt]];
@@ -52,19 +54,20 @@ export class GrassField {
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
 attribute vec4 aOffset;
-uniform vec3 uCenter; uniform float uTile, uRadius, uHalf, uWater, uTime, uWind;
+uniform vec3 uCenter; uniform float uTile, uRadius, uWater, uTime, uWind; uniform vec4 uField;
+${FIELD_GLSL}
 uniform sampler2D uGround, uHeight;
 varying vec3 vGrassCol; varying float vTip;`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
         .replace('#include <begin_vertex>', `
 vec2 o = aOffset.xy * uTile;
 vec2 wp = o + floor((uCenter.xz - o) / uTile + 0.5) * uTile;
-vec2 guv = (wp + uHalf) / (2.0 * uHalf);
+vec2 guv = fieldUV(uField, wp);
 vec4 gr = texture2D(uGround, guv);
 float gh = texture2D(uHeight, guv).r;
 float dist = length(wp - uCenter.xz);
 float fade = 1.0 - smoothstep(uRadius * 0.55, uRadius, dist);
-float dens = gr.a * fade * step(uWater + 0.08, gh);
+float dens = gr.a * fade * step(uWater + 0.08, gh) * fieldInside(guv);
 float keep = step(aOffset.z, dens);
 float sc = keep * (0.6 + aOffset.w * 0.7) * (0.35 + 0.65 * fade);
 float ang = aOffset.z * 61.0 + aOffset.w * 17.0;

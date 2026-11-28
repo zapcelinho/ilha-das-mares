@@ -54,18 +54,18 @@ export class Minimap {
     const W = c.width, R = W / 2;
     if (!W) return;
     const ctx = c.getContext('2d')!;
-    const terrain = this.map.terrainCanvas(o.waterLevel);
-    const k = R / (this.radiusM * this.map.pxPerMeter); // terrain px -> minimap px
-    const [tx, tz] = this.map.toPx(o.px, o.pz);
+    // terrain painted around the player (works anywhere in the endless archipelago)
+    const local = this.map.localCanvas(o.px, o.pz, this.radiusM * 1.8, o.waterLevel);
+    const k = R / this.radiusM; // meters -> minimap px
     ctx.clearRect(0, 0, W, W);
     ctx.save();
     ctx.beginPath(); ctx.arc(R, R, R - 1, 0, TAU); ctx.clip();
     ctx.fillStyle = '#3e7f9a'; ctx.fillRect(0, 0, W, W);
     // heading-up: rotate so the camera's forward points to the top
     const rot = o.camYaw - Math.PI;
-    ctx.translate(R, R); ctx.rotate(rot); ctx.scale(k, k); ctx.translate(-tx, -tz);
+    ctx.translate(R, R); ctx.rotate(rot); ctx.scale(k, k); ctx.translate(local.cx - o.px, local.cz - o.pz);
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(terrain, 0, 0);
+    ctx.drawImage(local.canvas, -local.half, -local.half, local.half * 2, local.half * 2);
     ctx.restore();
 
     // soft inner shadow
@@ -76,7 +76,7 @@ export class Minimap {
     // markers (clamped to the rim when far away)
     const cos = Math.cos(rot), sin = Math.sin(rot);
     const toScreen = (x: number, z: number) => {
-      const dx = (x - o.px) * this.map.pxPerMeter * k, dz = (z - o.pz) * this.map.pxPerMeter * k;
+      const dx = (x - o.px) * k, dz = (z - o.pz) * k;
       return [dx * cos - dz * sin, dx * sin + dz * cos];
     };
     const pinR = Math.max(7, W * 0.055);

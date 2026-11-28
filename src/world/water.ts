@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD } from './layout';
+import { FIELD_GLSL, type RollingField } from './rollingField';
 
 /** Stylized ocean: depth-tinted turquoise, shoreline foam, swell, sun glints. Shared uniforms for every surface. */
 export class Water {
@@ -11,16 +11,22 @@ export class Water {
     uAmbient: { value: new THREE.Color(0.6, 0.6, 0.7) },
     uHorizon: { value: new THREE.Color(0.8, 0.85, 0.9) },
     uZenith: { value: new THREE.Color(0.4, 0.6, 0.9) },
+    /** coarse depth window (about 1.2 km) and the fine one shared with the grass (about 220 m) */
     uHeight: { value: null as THREE.Texture | null },
-    uHalf: { value: WORLD.half },
+    uField: { value: new THREE.Vector4(0, 0, 1, 2) },
+    uHeightFine: { value: null as THREE.Texture | null },
+    uFieldFine: { value: new THREE.Vector4(0, 0, 1, 2) },
     uRain: { value: 0 },
   };
   readonly ocean: THREE.Mesh;
   private oceanMat: THREE.ShaderMaterial;
   private mats: THREE.ShaderMaterial[] = [];
 
-  constructor(heightTex: THREE.Texture) {
-    this.shared.uHeight.value = heightTex;
+  constructor(coarse: RollingField, fine: RollingField, fineHeightIndex: number) {
+    this.shared.uHeight.value = coarse.textures[0];
+    this.shared.uField = coarse.uniform;
+    this.shared.uHeightFine.value = fine.textures[fineHeightIndex];
+    this.shared.uFieldFine = fine.uniform;
     this.group.name = 'water';
     this.oceanMat = this.makeMaterial(0, 1);
     const geo = new THREE.PlaneGeometry(900, 900, 220, 220);
@@ -51,13 +57,19 @@ export class Water {
       side: THREE.DoubleSide, // the surface is visible from below when diving
       fog: true,
       vertexShader: /* glsl */ `
-        uniform float uTime, uLevel, uSwell, uHalf;
-        uniform sampler2D uHeight;
+        uniform float uTime, uLevel, uSwell;
+        uniform vec4 uField, uFieldFine;
+        uniform sampler2D uHeight, uHeightFine;
         varying vec3 vW; varying float vDepth;
         #include <fog_pars_vertex>
-        float terrainH(vec2 xz){ vec2 uv = (xz + uHalf) / (2.0 * uHalf);
-          if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return -15.0;
-          return texture2D(uHeight, uv).r; }
+        ${FIELD_GLSL}
+        float terrainH(vec2 xz){
+          vec2 uc = fieldUV(uField, xz);
+          float h = fieldInside(uc) > 0.5 ? texture2D(uHeight, uc).r : -15.0;
+          vec2 uf = fieldUV(uFieldFine, xz);
+          float wf = fieldEdge(uf, 0.06);
+          return wf > 0.0 ? mix(h, texture2D(uHeightFine, uf).r, wf) : h;
+        }
         void main(){
           vec4 w = modelMatrix * vec4(position, 1.0);
           float depth = uLevel - terrainH(w.xz);
@@ -69,15 +81,21 @@ export class Water {
           #include <fog_vertex>
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uTime, uLevel, uHalf, uRain, uFoam;
+        uniform float uTime, uLevel, uRain, uFoam;
+        uniform vec4 uField, uFieldFine;
         uniform vec3 uSunDir, uSunColor, uAmbient, uHorizon, uZenith;
-        uniform sampler2D uHeight;
+        uniform sampler2D uHeight, uHeightFine;
         varying vec3 vW; varying float vDepth;
         #include <common>
         #include <fog_pars_fragment>
-        float terrainH(vec2 xz){ vec2 uv = (xz + uHalf) / (2.0 * uHalf);
-          if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return -15.0;
-          return texture2D(uHeight, uv).r; }
+        ${FIELD_GLSL}
+        float terrainH(vec2 xz){
+          vec2 uc = fieldUV(uField, xz);
+          float h = fieldInside(uc) > 0.5 ? texture2D(uHeight, uc).r : -15.0;
+          vec2 uf = fieldUV(uFieldFine, xz);
+          float wf = fieldEdge(uf, 0.06);
+          return wf > 0.0 ? mix(h, texture2D(uHeightFine, uf).r, wf) : h;
+        }
         float h2(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
         float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
           return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }

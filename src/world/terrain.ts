@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Noise2D } from '../core/noise';
 import { clamp, distToPolyline, distToSegment, lerp, smoothstep } from '../core/math';
 import { PATHS, POI, TIDE_POOLS, WORLD } from './layout';
+import { ARCHI, archipelagoHeight, isleOf, oceanFloor, type Biome, type Isle } from './archipelago';
 
 export type Surface = 'sand' | 'grass' | 'rock' | 'path' | 'water' | 'stone' | 'wood';
 
@@ -78,25 +79,67 @@ export function islandHeight(x: number, z: number): number {
   return h;
 }
 
-// ---- Grid + accurate sampling that matches the rendered triangles ----
-const N = Math.round((WORLD.half * 2) / WORLD.cell); // cells per side
-const V = N + 1;
-const heights = new Float32Array(V * V);
-for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
-  heights[j * V + i] = islandHeight(-WORLD.half + i * WORLD.cell, -WORLD.half + j * WORLD.cell);
+/**
+ * The whole endless world: the hand-shaped starting island near the origin, the open sea floor and the
+ * procedural archipelago around it (see archipelago.ts).
+ */
+export function worldHeight(x: number, z: number): number {
+  const base = x * x + z * z < ARCHI.homeReach * ARCHI.homeReach ? islandHeight(x, z) : oceanFloor(x, z);
+  const a = archipelagoHeight(x, z);
+  return a > base ? a : base;
 }
-export const terrainGrid = { N, V, heights };
+
+// ---- Height chunks generated on demand; sampling matches the rendered triangles ----
+/** cells per chunk side (2 m cells → 64 m chunks); vertices sit on even meters, like the old fixed grid */
+export const CHUNK_CELLS = 32;
+const CV = CHUNK_CELLS + 1;
+export const CHUNK_M = CHUNK_CELLS * WORLD.cell;
+const MAX_CHUNKS = 2600; // ≈ 11 MB of heights
+const store = new Map<number, Float32Array>();
+export const chunkKey = (ci: number, cj: number) => (ci + 32768) * 65536 + (cj + 32768);
+let lastKey = -1;
+let lastArr: Float32Array | null = null;
+
+/** Vertex heights of chunk (ci, cj): CV × CV, generated (and cached) on first use. */
+export function chunkHeights(ci: number, cj: number): Float32Array {
+  const key = chunkKey(ci, cj);
+  if (key === lastKey && lastArr) return lastArr;
+  let a = store.get(key);
+  if (!a) {
+    a = new Float32Array(CV * CV);
+    const x0 = ci * CHUNK_M, z0 = cj * CHUNK_M;
+    for (let j = 0; j < CV; j++) for (let i = 0; i < CV; i++) a[j * CV + i] = worldHeight(x0 + i * WORLD.cell, z0 + j * WORLD.cell);
+    if (store.size >= MAX_CHUNKS) {
+      // forget the oldest chunks (they are regenerated identically if the player comes back)
+      let k = 0;
+      for (const old of store.keys()) { store.delete(old); if (++k >= 400) break; }
+    }
+    store.set(key, a);
+  }
+  lastKey = key; lastArr = a;
+  return a;
+}
+export const hasChunk = (ci: number, cj: number) => store.has(chunkKey(ci, cj));
+export const cachedChunks = () => store.size;
 
 export function heightAt(x: number, z: number): number {
-  const fx = (x + WORLD.half) / WORLD.cell, fz = (z + WORLD.half) / WORLD.cell;
-  if (fx < 0 || fz < 0 || fx >= N || fz >= N) return -15;
-  const i = Math.floor(fx), j = Math.floor(fz);
-  const u = fx - i, v = fz - j;
-  const h00 = heights[j * V + i], h10 = heights[j * V + i + 1];
-  const h01 = heights[(j + 1) * V + i], h11 = heights[(j + 1) * V + i + 1];
-  // triangulation: (00,01,10) and (10,01,11) — must match buildTerrain
+  const fx = x / WORLD.cell, fz = z / WORLD.cell;
+  const gi = Math.floor(fx), gj = Math.floor(fz);
+  const ci = Math.floor(gi / CHUNK_CELLS), cj = Math.floor(gj / CHUNK_CELLS);
+  const a = chunkHeights(ci, cj);
+  const i = gi - ci * CHUNK_CELLS, j = gj - cj * CHUNK_CELLS;
+  const u = fx - gi, v = fz - gj;
+  const h00 = a[j * CV + i], h10 = a[j * CV + i + 1];
+  const h01 = a[(j + 1) * CV + i], h11 = a[(j + 1) * CV + i + 1];
+  // triangulation: (00,01,10) and (10,01,11) — must match the chunk meshes
   if (u + v <= 1) return h00 + (h10 - h00) * u + (h01 - h00) * v;
   return h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
+}
+
+/** Cheap height for maps and far textures: exact where the chunk is cached, the analytic shape elsewhere. */
+export function peekHeight(x: number, z: number): number {
+  const ci = Math.floor(x / CHUNK_M), cj = Math.floor(z / CHUNK_M);
+  return store.has(chunkKey(ci, cj)) ? heightAt(x, z) : worldHeight(x, z);
 }
 export function normalAt(x: number, z: number, out = new THREE.Vector3()) {
   const e = 0.6;
@@ -113,19 +156,81 @@ const PAL = {
   seabed: C(0x8fb8a6), algae: C(0x8aa06a),
 };
 
+/** Biome palettes for the new islands (same art direction: sand/peach, moss green, lilac rock). */
+const BPAL: Record<Biome, { grass: THREE.Color; grassLight: THREE.Color; forest: THREE.Color; sand: THREE.Color; sandLight: THREE.Color; rock: THREE.Color }> = {
+  bosque: { grass: C(0x7eae66), grassLight: C(0xa6c870), forest: C(0x4f8a56), sand: C(0xefd8b4), sandLight: C(0xf7e7cf), rock: C(0xb8acaa) },
+  praia: { grass: C(0x9cc274), grassLight: C(0xc2d684), forest: C(0x76a860), sand: C(0xf6e4c6), sandLight: C(0xfdf2e0), rock: C(0xc4b8b0) },
+  rochosa: { grass: C(0x8aa872), grassLight: C(0xa9bd80), forest: C(0x6b8f62), sand: C(0xe6d0b0), sandLight: C(0xf0e0c8), rock: C(0xaea0b4) },
+  dunas: { grass: C(0xb4b46a), grassLight: C(0xd2c784), forest: C(0x93a05e), sand: C(0xf1cf98), sandLight: C(0xf9e2b6), rock: C(0xc9ad94) },
+};
+const HOME_R2 = 235 * 235;
+const isleFor = (x: number, z: number): Isle | null => (x * x + z * z < HOME_R2 ? null : isleOf(x, z, 1.5));
+
+/** Height where sand turns into grass (biome aware). Dunes are sand except for a few grassy hollows. */
+function sandLineAt(x: number, z: number, isle: Isle | null): number {
+  const base = 2.6 + n.noise(x * 0.03, z * 0.03) * 0.7;
+  if (!isle) return base;
+  if (isle.biome === 'dunas') return n2.noise(x * 0.02 + 5, z * 0.02) > 0.35 ? base + 1 : 999;
+  if (isle.biome === 'praia') return base + 0.4;
+  return base;
+}
+
+/** What kind of ground a procedural island has at a point (where trees, palms or rocks can grow). */
+export function isleGround(isle: Isle, x: number, z: number, h: number, ny: number): 'sand' | 'grass' | 'rock' {
+  if (ny < 0.8) return 'rock';
+  if (isle.biome === 'rochosa' && h > 10 && ny < 0.9) return 'rock';
+  return h < sandLineAt(x, z, isle) ? 'sand' : 'grass';
+}
+
 export function surfaceAt(x: number, z: number, waterLevel: number): Surface {
   const h = heightAt(x, z);
   if (h < waterLevel - 0.12) return 'water';
   const ny = normalAt(x, z).y;
   if (ny < 0.72) return 'rock';
-  for (const p of PATHS) if (distToPolyline(x, z, p) < 2.2) return 'path';
-  if (h < 2.7 + n.noise(x * 0.03, z * 0.03) * 0.7) return 'sand';
+  const isle = isleFor(x, z);
+  if (!isle) for (const p of PATHS) if (distToPolyline(x, z, p) < 2.2) return 'path';
+  if (isle?.biome === 'rochosa' && h > 9 && ny < 0.86) return 'rock';
+  if (h < sandLineAt(x, z, isle)) return 'sand';
   return 'grass';
 }
 
 const tmp = new THREE.Color();
 const tmpRock = new THREE.Color();
-function faceColor(x: number, z: number, h: number, ny: number): THREE.Color {
+/** Painted ground color (the returned Color is shared: copy it). */
+export function faceColor(x: number, z: number, h: number, ny: number): THREE.Color {
+  if (x * x + z * z < HOME_R2) return homeColor(x, z, h, ny);
+  return isleColor(x, z, h, ny, isleOf(x, z, 1.5));
+}
+
+function isleColor(x: number, z: number, h: number, ny: number, isle: Isle | null): THREE.Color {
+  const v = n2.noise(x * 0.09, z * 0.09);
+  const v2 = n.noise(x * 0.025 + 40, z * 0.025);
+  const P = BPAL[isle?.biome ?? 'praia'];
+  const sandLine = sandLineAt(x, z, isle);
+  if (h < -2.5) tmp.copy(PAL.seabed).lerp(PAL.sandDeep, smoothstep(-2.5, -8, h));
+  else if (h < sandLine) {
+    tmp.copy(P.sand).lerp(P.sandLight, clamp(0.5 + v * 0.6, 0, 1));
+    if (isle?.biome === 'dunas') tmp.lerp(P.sandLight, smoothstep(4, 12, h) * 0.5 * (0.5 + v2 * 0.5)); // sunlit crests
+    if (h < 0.6) tmp.lerp(PAL.sandWet, smoothstep(0.6, -0.8, h) * 0.5);
+    if (h < -1.2) tmp.lerp(PAL.seabed, smoothstep(-1.2, -2.5, h));
+  } else {
+    tmp.copy(P.grass).lerp(P.grassLight, clamp(0.45 + v * 0.7 + v2 * 0.4, 0, 1));
+    if (isle?.biome === 'bosque') tmp.lerp(P.forest, smoothstep(0.1, 0.6, v2) * 0.6);
+    tmp.lerp(P.sand, smoothstep(sandLine + 1.1, sandLine, h) * 0.75);
+  }
+  // rock on steep faces; rocky isles also show bare stone on their high terraces
+  let rockT = smoothstep(0.82, 0.6, ny);
+  if (isle?.biome === 'rochosa') rockT = Math.max(rockT, smoothstep(10, 16, h) * smoothstep(0.97, 0.85, ny) * 0.8);
+  if (rockT > 0) {
+    tmpRock.copy(P.rock).lerp(v > 0 ? PAL.rockLight : PAL.rockDark, Math.abs(v));
+    tmp.lerp(tmpRock, rockT);
+  }
+  const j = Math.abs((Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1);
+  tmp.offsetHSL(0, 0, (j - 0.5) * 0.02);
+  return tmp;
+}
+
+function homeColor(x: number, z: number, h: number, ny: number): THREE.Color {
   const v = n2.noise(x * 0.09, z * 0.09);
   const v2 = n.noise(x * 0.025 + 40, z * 0.025);
   const sandLine = 2.6 + n.noise(x * 0.03, z * 0.03) * 0.7;
@@ -233,110 +338,195 @@ float caustic(vec2 p){
   };
 }
 
-export function buildTerrain(): THREE.Group {
-  const group = new THREE.Group();
-  group.name = 'terrain';
+// ---- Meshes built by the streamer (terrainStream.ts) ----
+export function createTerrainMaterial(): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: false, roughness: 0.95, metalness: 0 });
   patchTerrainShader(mat);
-  const CH = 44; // cells per chunk (fewer draw calls)
-  const chunks = Math.ceil(N / CH);
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3();
-  const H = (i: number, j: number) => heights[j * V + i];
-  for (let cj = 0; cj < chunks; cj++) for (let ci = 0; ci < chunks; ci++) {
-    const pos: number[] = [], col: number[] = [], nor: number[] = [];
-    let minH = Infinity, maxH = -Infinity;
-    const sn = new THREE.Vector3();
-    const tri = (ax: number, az: number, ah: number, bx: number, bz: number, bh: number, cx: number, cz: number, ch: number) => {
-      a.set(ax, ah, az); b.set(bx, bh, bz); c.set(cx, ch, cz);
-      e1.subVectors(b, a); e2.subVectors(c, a); nn.crossVectors(e1, e2).normalize();
-      if (nn.y < 0) nn.negate();
-      pos.push(ax, ah, az, bx, bh, bz, cx, ch, cz);
-      if (nn.y < 0.84) {
-        // steep rock: one painted color per facet
-        const color = faceColor((ax + bx + cx) / 3, (az + bz + cz) / 3, (ah + bh + ch) / 3, nn.y);
-        for (let k = 0; k < 3; k++) col.push(color.r, color.g, color.b);
-      } else {
-        // gentle ground: smooth painted gradients (sand → grass, wet sand, paths)
-        for (const [vx, vz, vh] of [[ax, az, ah], [bx, bz, bh], [cx, cz, ch]]) {
-          const color = faceColor(vx, vz, vh, Math.max(nn.y, normalAt(vx, vz, sn).y));
-          col.push(color.r, color.g, color.b);
-        }
-      }
-      // painted look: gentle ground is softly shaded, steep rock keeps crisp facets
-      const facetK = smoothstep(0.9, 0.72, nn.y) * 0.75 + 0.25;
-      for (const [vx, vz] of [[ax, az], [bx, bz], [cx, cz]]) {
-        normalAt(vx, vz, sn).lerp(nn, facetK).normalize();
-        nor.push(sn.x, sn.y, sn.z);
-      }
-      minH = Math.min(minH, ah, bh, ch);
-      maxH = Math.max(maxH, ah, bh, ch);
-    };
-    for (let j = cj * CH; j < Math.min(N, (cj + 1) * CH); j++) for (let i = ci * CH; i < Math.min(N, (ci + 1) * CH); i++) {
-      const x0 = -WORLD.half + i * WORLD.cell, z0 = -WORLD.half + j * WORLD.cell;
-      const x1 = x0 + WORLD.cell, z1 = z0 + WORLD.cell;
-      tri(x0, z0, H(i, j), x0, z1, H(i, j + 1), x1, z0, H(i + 1, j));
-      tri(x1, z0, H(i + 1, j), x0, z1, H(i, j + 1), x1, z1, H(i + 1, j + 1));
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, mat);
-    m.receiveShadow = true;
-    // deep chunks never cast meaningful shadows
-    m.castShadow = maxH > 4;
-    m.name = `chunk_${ci}_${cj}`;
-    group.add(m);
-  }
-  const far = new THREE.Mesh(new THREE.RingGeometry(WORLD.half * 0.95, 4000, 64, 1), new THREE.MeshBasicMaterial({ color: 0x1e5a6e }));
-  far.rotation.x = -Math.PI / 2;
-  far.position.y = -16;
-  group.add(far);
-  return group;
+  return mat;
 }
 
-/** Half-float height texture for the water shader (depth based color/foam). */
-export function buildHeightTexture(size = 256): THREE.DataTexture {
-  const data = new Uint16Array(size * size);
-  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const x = -WORLD.half + (i / (size - 1)) * WORLD.half * 2;
-    const z = -WORLD.half + (j / (size - 1)) * WORLD.half * 2;
-    data[j * size + i] = THREE.DataUtils.toHalfFloat(heightAt(x, z));
-  }
-  const tex = new THREE.DataTexture(data, size, size, THREE.RedFormat, THREE.HalfFloatType);
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.needsUpdate = true;
-  return tex;
-}
+export interface ChunkGeo { geo: THREE.BufferGeometry | null; minH: number; maxH: number }
+
+const SKIRT = 3;
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+const _e1 = new THREE.Vector3(), _e2 = new THREE.Vector3(), _nn = new THREE.Vector3(), _sn = new THREE.Vector3();
 
 /**
- * Ground texture for the grass field: rgb = painted ground color (linear), a = grass density 0..1.
+ * Full-detail chunk (2 m cells) in world coordinates, painted like the original island, with short skirts
+ * around its border that hide cracks against the coarser far tiles. Deep open-sea chunks are skipped
+ * unless `keepDeep` (the ones right around the player, for diving).
+ */
+export function buildNearChunk(ci: number, cj: number, keepDeep: boolean): ChunkGeo {
+  const a = chunkHeights(ci, cj);
+  let minH = Infinity, maxH = -Infinity;
+  for (let k = 0; k < a.length; k++) { const h = a[k]; if (h < minH) minH = h; if (h > maxH) maxH = h; }
+  if (!keepDeep && maxH < -6) return { geo: null, minH, maxH };
+  const cell = WORLD.cell, x0 = ci * CHUNK_M, z0 = cj * CHUNK_M;
+  // per-vertex smoothed normal and gentle-ground color (computed once, shared by the triangles around it)
+  const vn = new Float32Array(CV * CV * 3), vc = new Float32Array(CV * CV * 3);
+  for (let j = 0; j < CV; j++) for (let i = 0; i < CV; i++) {
+    const k = (j * CV + i) * 3, x = x0 + i * cell, z = z0 + j * cell;
+    normalAt(x, z, _sn);
+    vn[k] = _sn.x; vn[k + 1] = _sn.y; vn[k + 2] = _sn.z;
+    const fc = faceColor(x, z, a[j * CV + i], Math.max(0.84, _sn.y));
+    vc[k] = fc.r; vc[k + 1] = fc.g; vc[k + 2] = fc.b;
+  }
+  const nTri = CHUNK_CELLS * CHUNK_CELLS * 2 + 4 * CHUNK_CELLS * 4;
+  const pos = new Float32Array(nTri * 9), col = new Float32Array(nTri * 9), nor = new Float32Array(nTri * 9);
+  let p = 0;
+  const put = (x: number, y: number, z: number, r: number, g: number, b: number, nx: number, ny: number, nz: number) => {
+    pos[p] = x; pos[p + 1] = y; pos[p + 2] = z;
+    col[p] = r; col[p + 1] = g; col[p + 2] = b;
+    nor[p] = nx; nor[p + 1] = ny; nor[p + 2] = nz;
+    p += 3;
+  };
+  const tri = (i0: number, j0: number, i1: number, j1: number, i2: number, j2: number) => {
+    const v0 = j0 * CV + i0, v1 = j1 * CV + i1, v2 = j2 * CV + i2;
+    _a.set(x0 + i0 * cell, a[v0], z0 + j0 * cell); _b.set(x0 + i1 * cell, a[v1], z0 + j1 * cell); _c.set(x0 + i2 * cell, a[v2], z0 + j2 * cell);
+    _e1.subVectors(_b, _a); _e2.subVectors(_c, _a); _nn.crossVectors(_e1, _e2).normalize();
+    if (_nn.y < 0) _nn.negate();
+    const steep = _nn.y < 0.84;
+    let fr = 0, fg = 0, fb = 0;
+    if (steep) {
+      // steep rock: one painted color per facet
+      const fc = faceColor((_a.x + _b.x + _c.x) / 3, (_a.z + _b.z + _c.z) / 3, (_a.y + _b.y + _c.y) / 3, _nn.y);
+      fr = fc.r; fg = fc.g; fb = fc.b;
+    }
+    // painted look: gentle ground is softly shaded, steep rock keeps crisp facets
+    const facetK = smoothstep(0.9, 0.72, _nn.y) * 0.75 + 0.25;
+    const vert = (v: number, P: THREE.Vector3) => {
+      const k = v * 3;
+      _sn.set(vn[k], vn[k + 1], vn[k + 2]).lerp(_nn, facetK).normalize();
+      if (steep) put(P.x, P.y, P.z, fr, fg, fb, _sn.x, _sn.y, _sn.z);
+      else put(P.x, P.y, P.z, vc[k], vc[k + 1], vc[k + 2], _sn.x, _sn.y, _sn.z);
+    };
+    vert(v0, _a); vert(v1, _b); vert(v2, _c);
+  };
+  for (let j = 0; j < CHUNK_CELLS; j++) for (let i = 0; i < CHUNK_CELLS; i++) {
+    tri(i, j, i, j + 1, i + 1, j);
+    tri(i + 1, j, i, j + 1, i + 1, j + 1);
+  }
+  // skirts: a vertical strip hanging below each border edge (both windings)
+  const skirtSeg = (i0: number, j0: number, i1: number, j1: number) => {
+    const v0 = j0 * CV + i0, v1 = j1 * CV + i1;
+    const xa = x0 + i0 * cell, za = z0 + j0 * cell, xb = x0 + i1 * cell, zb = z0 + j1 * cell;
+    const ya = a[v0], yb = a[v1];
+    const k0 = v0 * 3, k1 = v1 * 3;
+    const q: [number, number, number, number][] = [[xa, ya, za, k0], [xb, yb, zb, k1], [xa, ya - SKIRT, za, k0], [xb, yb - SKIRT, zb, k1]];
+    for (const order of [[0, 1, 2], [2, 1, 3], [0, 2, 1], [2, 3, 1]]) for (const o of order) {
+      const [x, y, z, k] = q[o];
+      put(x, y, z, vc[k], vc[k + 1], vc[k + 2], vn[k], vn[k + 1], vn[k + 2]);
+    }
+  };
+  for (let k = 0; k < CHUNK_CELLS; k++) {
+    skirtSeg(k, 0, k + 1, 0);
+    skirtSeg(k, CHUNK_CELLS, k + 1, CHUNK_CELLS);
+    skirtSeg(0, k, 0, k + 1);
+    skirtSeg(CHUNK_CELLS, k, CHUNK_CELLS, k + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.computeBoundingSphere();
+  return { geo: g, minH, maxH };
+}
+
+// ---- Far tiles: 256 m, 8 m cells, flat facets; open sea floor is skipped (the deep water hides it) ----
+export const FAR_CELLS = 32;
+export const FAR_STEP = 8;
+export const FAR_M = FAR_CELLS * FAR_STEP;
+/** far cells per near chunk side */
+const FAR_PER_CHUNK = CHUNK_M / FAR_STEP;
+export const CHUNKS_PER_TILE = FAR_M / CHUNK_M;
+
+export interface FarData {
+  /** 18 floats per kept cell (2 triangles) for position / color / normal */
+  pos: Float32Array; col: Float32Array; nor: Float32Array;
+  /** which near chunk of the tile (0..15) each kept cell belongs to */
+  chunk: Uint8Array;
+  count: number;
+}
+
+export function buildFarData(ti: number, tj: number): FarData {
+  const V = FAR_CELLS + 1;
+  const x0 = ti * FAR_M, z0 = tj * FAR_M;
+  const hs = new Float32Array(V * V);
+  for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
+    const x = x0 + i * FAR_STEP, z = z0 + j * FAR_STEP;
+    hs[j * V + i] = peekHeight(x, z);
+  }
+  const max = FAR_CELLS * FAR_CELLS;
+  const pos = new Float32Array(max * 18), col = new Float32Array(max * 18), nor = new Float32Array(max * 18), chunk = new Uint8Array(max);
+  let c = 0;
+  for (let j = 0; j < FAR_CELLS; j++) for (let i = 0; i < FAR_CELLS; i++) {
+    const h00 = hs[j * V + i], h10 = hs[j * V + i + 1], h01 = hs[(j + 1) * V + i], h11 = hs[(j + 1) * V + i + 1];
+    if (Math.max(h00, h10, h01, h11) < -6) continue;
+    const xa = x0 + i * FAR_STEP, za = z0 + j * FAR_STEP, xb = xa + FAR_STEP, zb = za + FAR_STEP;
+    let o = c * 18;
+    for (let t = 0; t < 2; t++) {
+      if (t === 0) { _a.set(xa, h00, za); _b.set(xa, h01, zb); _c.set(xb, h10, za); }
+      else { _a.set(xb, h10, za); _b.set(xa, h01, zb); _c.set(xb, h11, zb); }
+      _e1.subVectors(_b, _a); _e2.subVectors(_c, _a); _nn.crossVectors(_e1, _e2).normalize();
+      const fc = faceColor((_a.x + _b.x + _c.x) / 3, (_a.z + _b.z + _c.z) / 3, (_a.y + _b.y + _c.y) / 3, _nn.y);
+      for (const P of [_a, _b, _c]) {
+        pos[o] = P.x; pos[o + 1] = P.y; pos[o + 2] = P.z;
+        col[o] = fc.r; col[o + 1] = fc.g; col[o + 2] = fc.b;
+        nor[o] = _nn.x; nor[o + 1] = _nn.y; nor[o + 2] = _nn.z;
+        o += 3;
+      }
+    }
+    chunk[c] = Math.floor(j / FAR_PER_CHUNK) * CHUNKS_PER_TILE + Math.floor(i / FAR_PER_CHUNK);
+    c++;
+  }
+  return { pos, col, nor, chunk, count: c };
+}
+
+/** Geometry of a far tile without the cells covered by near chunks (`hole(localChunk)`). */
+export function farGeometry(d: FarData, hole: (localChunk: number) => boolean): THREE.BufferGeometry | null {
+  let kept = 0;
+  for (let c = 0; c < d.count; c++) if (!hole(d.chunk[c])) kept++;
+  if (!kept) return null;
+  const pos = new Float32Array(kept * 18), col = new Float32Array(kept * 18), nor = new Float32Array(kept * 18);
+  let o = 0;
+  for (let c = 0; c < d.count; c++) {
+    if (hole(d.chunk[c])) continue;
+    pos.set(d.pos.subarray(c * 18, c * 18 + 18), o);
+    col.set(d.col.subarray(c * 18, c * 18 + 18), o);
+    nor.set(d.nor.subarray(c * 18, c * 18 + 18), o);
+    o += 18;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.computeBoundingSphere();
+  return g;
+}
+
+// ---- Samples for the rolling textures of the water and the grass (rollingField.ts) ----
+/** Water depth texture: the height of the ground. */
+export function waterSample(x: number, z: number, out: Float32Array) { out[0] = peekHeight(x, z); }
+
+const _gn = new THREE.Vector3();
+/**
+ * Grass field texel: rgb = painted ground color (linear), a = grass density 0..1, out[4] = ground height.
  * Grass grows on gentle, dry, non-sandy ground away from paths and the camp.
  */
-export function buildGroundTexture(size = 512): THREE.DataTexture {
-  const data = new Uint16Array(size * size * 4);
-  const nrm = new THREE.Vector3();
-  const H = THREE.DataUtils.toHalfFloat;
-  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const x = -WORLD.half + (i / (size - 1)) * WORLD.half * 2;
-    const z = -WORLD.half + (j / (size - 1)) * WORLD.half * 2;
-    const h = heightAt(x, z);
-    const ny = normalAt(x, z, nrm).y;
-    const c = faceColor(x, z, h, ny);
-    const sandLine = 2.6 + n.noise(x * 0.03, z * 0.03) * 0.7;
-    let d = smoothstep(sandLine + 0.1, sandLine + 0.9, h) * smoothstep(0.78, 0.9, ny);
-    for (const p of PATHS) { const dp = distToPolyline(x, z, p); if (dp < 3) d *= smoothstep(1.2, 3, dp); }
+export function groundSample(x: number, z: number, out: Float32Array) {
+  const h = heightAt(x, z);
+  const ny = normalAt(x, z, _gn).y;
+  const c = faceColor(x, z, h, ny);
+  out[0] = c.r; out[1] = c.g; out[2] = c.b;
+  const isle = isleFor(x, z);
+  const sandLine = sandLineAt(x, z, isle);
+  let d = smoothstep(sandLine + 0.1, sandLine + 0.9, h) * smoothstep(0.78, 0.9, ny);
+  if (!isle) {
+    if (d > 0) for (const p of PATHS) { const dp = distToPolyline(x, z, p); if (dp < 3) d *= smoothstep(1.2, 3, dp); }
     d *= smoothstep(9, 14, Math.hypot(x - POI.camp[0], z - POI.camp[1]));
-    d *= 0.75 + 0.25 * n2.noise(x * 0.05 + 3, z * 0.05);
-    const k = (j * size + i) * 4;
-    data[k] = H(c.r); data[k + 1] = H(c.g); data[k + 2] = H(c.b); data[k + 3] = H(clamp(d, 0, 1));
-  }
-  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.HalfFloatType);
-  tex.magFilter = tex.minFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
+  } else if (isle.biome === 'rochosa') d *= 1 - smoothstep(10, 16, h) * 0.85;
+  else if (isle.biome === 'dunas') d *= 0.6;
+  d *= 0.75 + 0.25 * n2.noise(x * 0.05 + 3, z * 0.05);
+  out[3] = clamp(d, 0, 1);
+  out[4] = h;
 }

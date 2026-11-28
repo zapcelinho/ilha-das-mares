@@ -36,7 +36,10 @@ npm run preview    # serve o build em http://localhost:4190 (o Iniciar.cmd faz i
 - `src/game.ts` — laço principal, estados (abertura, menu, jogo, diálogo, foto, cena), integra tudo. **Grande demais
   (2 mil linhas):** código novo deve ir para módulos próprios em `gameplay/`, `world/`, `ui/`, não para cá.
 - `world/` terreno, água, céu/nuvens, ciclos (dia, lua, marés — funções puras em `cycles.ts`), colisão, ruínas,
-  santuário celeste (Capítulo II), grama, acampamento.
+  santuário celeste (Capítulo II), grama, acampamento. **Mundo sem fim:** a altura vem de `worldHeight()` (ilha inicial +
+  arquipélago procedural de `archipelago.ts`), em blocos gerados sob demanda; `terrainStream.ts` monta as malhas perto do
+  jogador, `rollingField.ts` as texturas de água/grama que o seguem, `isleLife.ts` os recursos das ilhas novas. Nada de
+  mapa fixo: não use tamanhos fixos do mundo (`WORLD.half` só descreve a ilha inicial).
 - `entities/` personagem procedural com rig (`characterRig.ts`), jogador, caranguejos, NPC, fauna, vida marinha.
 - `gameplay/` itens e receitas (`items.ts`), inventário, progressão, missões (`quests.ts`, dirigidas por dados),
   recursos coletáveis, fogueiras, árvore de habilidades.
