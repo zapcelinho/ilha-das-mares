@@ -6,7 +6,10 @@ import { RenderPipeline } from './render/pipeline';
 import { Particles } from './render/particles';
 import { mergeStaticChildren } from './render/geo';
 import { CollisionWorld } from './world/collision';
-import { buildTerrain, buildGroundTexture, buildHeightTexture, heightAt, surfaceAt, terrainUniforms } from './world/terrain';
+import { heightAt, surfaceAt, terrainUniforms } from './world/terrain';
+import { WorldStream } from './world/worldStream';
+import { IsleLife } from './world/isleLife';
+import { isleOf } from './world/archipelago';
 import { GrassField } from './world/grass';
 import { Archery } from './gameplay/archery';
 import { Creature, type CreatureKind } from './entities/creature';
@@ -147,6 +150,8 @@ export class Game {
   pond: THREE.Mesh | null = null;
   private pools: { mesh: THREE.Mesh; level: number }[] = [];
   grass!: GrassField;
+  readonly world = new WorldStream();
+  isleLife!: IsleLife;
   readonly archery = new Archery();
   manuella!: Manuella;
   horse!: Horse;
@@ -192,13 +197,14 @@ export class Game {
     await loadProps((f) => progress(0.04 + f * 0.04, 'Separando as ferramentas…'));
     progress(0.08, 'Erguendo a ilha do mar…');
     await tick();
-    const terrain = buildTerrain();
-    this.scene.add(terrain);
+    // the world streams in around the player; at boot, around the starting beach
+    this.world.terrain.prime(POI.playerStart[0], POI.playerStart[1]);
+    this.scene.add(this.world.terrain.group);
     progress(0.25, 'Enchendo o oceano…');
     await tick();
-    const heightTex = buildHeightTexture(256);
-    this.water = new Water(heightTex);
-    this.grass = new GrassField(buildGroundTexture(512), heightTex);
+    this.world.prime(POI.playerStart[0], POI.playerStart[1]);
+    this.water = new Water(this.world.coarse, this.world.fine, 1);
+    this.grass = new GrassField(this.world.fine);
     this.scene.add(this.grass.mesh, this.archery.group);
     this.scene.add(this.water.group);
     this.env = new Environment(this.scene, this.water);
@@ -209,11 +215,12 @@ export class Game {
     this.scene.add(this.resources.group);
     this.pick = new PickHighlight(this.hud.root);
     this.scene.add(this.pick.group);
+    this.isleLife = new IsleLife(this.resources);
     const decor = buildDecor(this.collision, q.vegetationDensity);
     this.decorGlow = decor.glowMat;
     this.scene.add(decor.group);
     // static scenery: compute matrices once, skip per-frame updates
-    for (const grp of [terrain, decor.group, this.resources.group]) grp.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+    for (const grp of [decor.group, this.resources.group]) grp.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
     progress(0.6, 'Assentando pedras antigas…');
     await tick();
     this.structures = buildStructures(this.collision);
@@ -2095,6 +2102,10 @@ export class Game {
   private updateWorld(dt: number, ambientOnly = false) {
     const night = this.env.night;
     const p = this.player;
+    // stream the endless world around the player (in the sky sanctuary, around the spot below it)
+    const jumped = this.world.update(p.pos.x, p.pos.z);
+    this.isleLife.update(p.pos.x, p.pos.z, this.time, jumped);
+    this.env.distant.position.set(this.camera.position.x, 0, this.camera.position.z);
     this.resources.update(dt, this.time, night, p.pos);
     this.particles.update(dt, (x, z) => this.groundY(x, z));
     this.grass.mesh.visible = !this.inSky;
@@ -2213,7 +2224,10 @@ export class Game {
 
   private checkRegion() {
     const p = this.player.pos;
-    const r = REGIONS.find((rg) => Math.hypot(p.x - rg.center[0], p.z - rg.center[1]) < rg.radius);
+    const home = REGIONS.find((rg) => Math.hypot(p.x - rg.center[0], p.z - rg.center[1]) < rg.radius);
+    // beyond the starting island: the procedural islands of the archipelago
+    const isle = home ? null : isleOf(p.x, p.z, 0.95);
+    const r = home ?? (isle ? { id: isle.id, name: isle.name, subtitle: isle.subtitle } : undefined);
     const id = r?.id ?? '';
     if (id && id !== this.currentRegion) {
       if (!this.discovered.has(id)) {

@@ -3,7 +3,30 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e numeração [SemVer](https://semver.org/lang/pt-BR/):
 `MAIOR.MENOR.CORREÇÃO`. Enquanto o jogo estiver em protótipo, a versão fica em `0.x`.
 
-## [Não lançado] — Ajustes de interface e mundo (v0.3.1)
+## [0.4.0] — 2026-11-28 — "Mundo sem fim" (parte 1)
+
+O mapa acabava rápido (primeiro teste com jogador). Agora o mar continua para todos os lados, cheio de ilhas.
+Esta é a primeira parte da v0.4: o "motor" do mundo infinito. O barco e biomas mais ricos vêm nos próximos PRs.
+
+### Adicionado
+- **Arquipélago sem fim** em volta da ilha inicial: uma ilha a cada ~340 m, sempre a mesma no mesmo lugar, em quatro
+  tipos — **praia** (baixa, às vezes um atol com lagoa no meio), **bosque** (colinas verdes e muita madeira),
+  **rochosa** (penhascos lilás em degraus, com cobre) e **dunas** (areia dourada e capim seco).
+- Cada ilha tem nome próprio (ex.: "Ilha da Lua Cheia", "Rochedo das Águias") que aparece na tela ao chegar e conta
+  como região descoberta (+ experiência de exploração).
+- **Bancos de areia** ligam algumas ilhas vizinhas e um deles sai da ilha inicial: aparecem na maré baixa.
+- Árvores, palmeiras, rochas, capim, arbustos, conchas, madeira de praia e cobre nascem nas ilhas novas quando você
+  se aproxima, e dá para coletar tudo como na ilha inicial.
+- O mapa cresce conforme você descobre ilhas e mostra o nome delas; o minimapa desenha o entorno de onde você estiver.
+
+### Alterado
+- O terreno virou **blocos gerados sob demanda**: detalhados perto do jogador, simplificados até onde a névoa alcança,
+  montados aos poucos a cada quadro para não travar. A ilha inicial ficou idêntica.
+- A água e a grama usam janelas de textura que acompanham o jogador.
+- O limite do mundo (a correnteza) passou de 300 m para 12 km do acampamento.
+- O cenário distante (vulcão e silhuetas no horizonte) acompanha a câmera.
+
+## [0.3.1] — 2026-11-28 — Ajustes de interface e mundo
 
 Pedidos do dono depois de jogar a v0.3.
 

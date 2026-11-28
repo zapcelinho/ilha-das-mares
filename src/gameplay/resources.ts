@@ -38,7 +38,22 @@ export interface ResNode {
   stump?: { set: InstancedSet; idx: number }; collider?: Collider; shake: number; height: number;
   /** extra parts hidden when harvested but the main body stays (berries) */
   soft?: { set: InstancedSet; idx: number }[];
+  /** nodes spawned on a procedural island belong to its batch (not saved; they regrow when you come back) */
+  batch?: string;
 }
+
+/** A node to spawn in a batch (procedural islands). `variant` picks one of the type's models. */
+export interface ResSpot { type: ResType; x: number; y: number; z: number; rot: number; scale: number; variant: number; tilt?: number }
+
+interface KitPart { geo: THREE.BufferGeometry; mat: THREE.Material; cast: boolean }
+interface Kit {
+  /** parts vanish when harvested; soft parts too (berries) while the body stays (the bush itself) */
+  variants: { parts: KitPart[]; soft?: KitPart[]; body?: KitPart[]; h: number }[];
+  colliderK: number; tree: boolean;
+}
+
+/** ids of batch nodes start here, so they never collide with (or get saved as) the hand-placed ones */
+const BATCH_ID = 1_000_000;
 
 export class ResourceSystem {
   readonly group = new THREE.Group();
@@ -48,6 +63,11 @@ export class ResourceSystem {
   private treeVariants: { trunk: THREE.BufferGeometry; canopy: THREE.BufferGeometry; h: number }[] = [];
   readonly glowMat = MAT.glow.clone();
   private id = 1;
+  private batchId = BATCH_ID;
+  /** models of every type, reused by island batches */
+  private kit: Partial<Record<ResType, Kit>> = {};
+  private stumpGeo!: THREE.BufferGeometry;
+  private batches = new Map<string, { group: THREE.Group; nodes: ResNode[] }>();
 
   constructor(private collision: CollisionWorld, density: number) {
     this.group.name = 'resources';
@@ -75,6 +95,8 @@ export class ResourceSystem {
     paint(stumpGeo, (c, n) => (n.y > 0.9 ? new THREE.Color(0xe2b27a) : COL.bark.clone().lerp(COL.barkDark, (c.y * 7) % 1)));
     const stumps = new InstancedSet(stumpGeo, MAT.painted, 400, { name: 'stumps' });
     this.group.add(stumps.mesh);
+    this.stumpGeo = stumpGeo;
+    this.kit.arvore = { colliderK: 0.45, tree: true, variants: this.treeVariants.map((t) => ({ h: t.h + 2, parts: [{ geo: t.trunk, mat: MAT.painted, cast: true }, { geo: t.canopy, mat: MAT.foliage, cast: true }] })) };
     const treeSpots = scatter({
       count: 170, seed: 11, minH: 3.0, maxH: 40, minNormalY: 0.84, mask: (x, z) => forestMask(x, z), avoidPaths: 3, minSpacing: 4.2,
       keepOut: [{ p: POI.pond, r: 14 }, { p: POI.redTree, r: 18 }],
@@ -95,6 +117,7 @@ export class ResourceSystem {
     const palmV = beachPalms() ?? [0, 1, 2].map((i) => palmGeo(200 + i));
     const palmTrunks = this.addSets(palmV.map((p) => p.trunk), MAT.painted, 80, 'palmTrunk');
     const palmLeaves = this.addSets(palmV.map((p) => p.leaves), MAT.palmLeaves, 80, 'palmLeaves');
+    this.kit.palmeira = { colliderK: 0.3, tree: true, variants: palmV.map((t) => ({ h: t.height, parts: [{ geo: t.trunk, mat: MAT.painted, cast: true }, { geo: t.leaves, mat: MAT.palmLeaves, cast: true }] })) };
     const palmSpots = scatter({ count: 55, seed: 21, minH: 1.3, maxH: 4.2, minNormalY: 0.8, minSpacing: 5, keepOut: [{ p: POI.flats, r: 52 }] });
     for (const s of palmSpots) {
       const v = Math.floor(s.r() * palmV.length);
@@ -112,6 +135,7 @@ export class ResourceSystem {
     // ---- driftwood, pebbles, boulders, ores ----
     const simple = (type: ResType, geos: THREE.BufferGeometry[], spots: ReturnType<typeof scatter>, scale: [number, number], colliderK = 0, mat: THREE.Material = MAT.painted) => {
       const sets = this.addSets(geos, mat, spots.length + 1, type);
+      this.kit[type] = { colliderK, tree: false, variants: geos.map((g) => ({ h: 1.2, parts: [{ geo: g, mat, cast: true }] })) };
       for (const s of spots) {
         const v = Math.floor(s.r() * geos.length);
         const sc = range(s.r, scale[0], scale[1]);
@@ -135,6 +159,7 @@ export class ResourceSystem {
     const bushV = [0, 1, 2].map((i) => bushGeo(900 + i));
     const bushSets = this.addSets(bushV.map((b) => b.bush), MAT.foliage, 60, 'bush');
     const berrySets = this.addSets(bushV.map((b) => b.berries), MAT.painted, 60, 'berries', false);
+    this.kit.arbusto = { colliderK: 0, tree: false, variants: bushV.map((b) => ({ h: 1.4, parts: [], body: [{ geo: b.bush, mat: MAT.foliage, cast: true }], soft: [{ geo: b.berries, mat: MAT.painted, cast: false }] })) };
     for (const s of scatter({ count: 46, seed: 91, minH: 3, maxH: 20, minNormalY: 0.85, mask: (x, z) => forestMask(x, z) * 0.9 + 0.1, avoidPaths: 2 })) {
       const v = Math.floor(s.r() * 3);
       const sc = range(s.r, 0.9, 1.3);
@@ -163,10 +188,82 @@ export class ResourceSystem {
     void density;
   }
 
-  private node(type: ResType, x: number, y: number, z: number, scale: number, height: number): ResNode {
-    const n: ResNode = { id: this.id++, type, x, y, z, rot: 0, scale, hp: RES[type].hits, alive: true, respawnAt: 0, parts: [], shake: 0, height };
+  private node(type: ResType, x: number, y: number, z: number, scale: number, height: number, batch?: string): ResNode {
+    const n: ResNode = { id: batch ? this.batchId++ : this.id++, type, x, y, z, rot: 0, scale, hp: RES[type].hits, alive: true, respawnAt: 0, parts: [], shake: 0, height, batch };
     this.nodes.push(n);
     return n;
+  }
+
+  hasBatch(key: string) { return this.batches.has(key); }
+
+  /** Spawns a group of nodes (a procedural island's trees, rocks…) that can later be removed together. */
+  spawnBatch(key: string, spots: ResSpot[]) {
+    if (this.batches.has(key)) return;
+    const group = new THREE.Group();
+    group.name = `batch_${key}`;
+    const sets = new Map<string, InstancedSet>();
+    const count = new Map<string, number>();
+    const tag = (type: ResType, v: number, role: string, i: number) => `${type}|${v}|${role}|${i}`;
+    // count instances per model first, so every InstancedMesh is allocated once at its exact size
+    for (const sp of spots) {
+      const kit = this.kit[sp.type]!;
+      const v = kit.variants[sp.variant % kit.variants.length];
+      const roles: [string, KitPart[] | undefined][] = [['p', v.parts], ['s', v.soft], ['b', v.body]];
+      for (const [role, list] of roles) list?.forEach((_, i) => { const t = tag(sp.type, sp.variant % kit.variants.length, role, i); count.set(t, (count.get(t) ?? 0) + 1); });
+    }
+    const setFor = (t: string, part: KitPart) => {
+      let set = sets.get(t);
+      if (!set) {
+        set = new InstancedSet(part.geo, part.mat, count.get(t) ?? 1, { cast: part.cast, name: t });
+        group.add(set.mesh);
+        sets.set(t, set);
+      }
+      return set;
+    };
+    const trees = spots.filter((sp) => this.kit[sp.type]!.tree).length;
+    const stumps = trees ? new InstancedSet(this.stumpGeo, MAT.painted, trees, { name: 'stumps' }) : null;
+    if (stumps) group.add(stumps.mesh);
+    const nodes: ResNode[] = [];
+    for (const sp of spots) {
+      const kit = this.kit[sp.type]!;
+      const vi = sp.variant % kit.variants.length;
+      const v = kit.variants[vi];
+      const m = composeM(sp.x, sp.y - (kit.tree ? 0.12 : 0.05 * sp.scale), sp.z, sp.rot, sp.scale, sp.tilt ?? 0, 0);
+      const node = this.node(sp.type, sp.x, sp.y, sp.z, sp.scale, v.h * sp.scale, key);
+      v.parts.forEach((part, i) => { const set = setFor(tag(sp.type, vi, 'p', i), part); node.parts.push({ set, idx: set.add(m) }); });
+      v.body?.forEach((part, i) => { setFor(tag(sp.type, vi, 'b', i), part).add(m); });
+      if (v.soft) node.soft = v.soft.map((part, i) => { const set = setFor(tag(sp.type, vi, 's', i), part); return { set, idx: set.add(m) }; });
+      if (kit.tree && stumps) {
+        node.stump = { set: stumps, idx: stumps.add(composeM(sp.x, sp.y - 0.12, sp.z, sp.rot, sp.type === 'palmeira' ? sp.scale * 0.6 : sp.scale)) };
+        stumps.setVisible(node.stump.idx, false);
+        node.collider = this.collision.addCircle(sp.x, sp.z, kit.colliderK * sp.scale, sp.y - 1, sp.y + 4, { tag: 'tree' });
+      } else if (kit.colliderK > 0) {
+        node.collider = this.collision.addCircle(sp.x, sp.z, kit.colliderK * sp.scale, sp.y - 1, sp.y + sp.scale * 0.8, { walkable: true, tag: 'rock' });
+      }
+      nodes.push(node);
+    }
+    for (const set of sets.values()) set.finalize();
+    stumps?.finalize();
+    group.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
+    this.group.add(group);
+    this.batches.set(key, { group, nodes });
+  }
+
+  /** Removes a batch: its meshes, colliders and nodes (their geometry is shared and stays). */
+  removeBatch(key: string) {
+    const b = this.batches.get(key);
+    if (!b) return;
+    for (const n of b.nodes) {
+      if (n.collider) this.collision.remove(n.collider);
+      this.shaking.delete(n);
+    }
+    const gone = new Set(b.nodes);
+    let w = 0;
+    for (let r = 0; r < this.nodes.length; r++) if (!gone.has(this.nodes[r])) this.nodes[w++] = this.nodes[r];
+    this.nodes.length = w;
+    b.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); });
+    this.group.remove(b.group);
+    this.batches.delete(key);
   }
 
   /** Nearest harvestable node in front of the player. */
@@ -270,7 +367,7 @@ export class ResourceSystem {
   }
 
   toJSON(now: number) {
-    return this.nodes.filter((n) => !n.alive).map((n) => [n.id, Math.max(0, n.respawnAt - now)]);
+    return this.nodes.filter((n) => !n.alive && !n.batch).map((n) => [n.id, Math.max(0, n.respawnAt - now)]);
   }
   load(data: [number, number][] | undefined, now: number) {
     if (!data) return;

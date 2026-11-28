@@ -4,7 +4,8 @@ export type V2 = [number, number];
 export const WORLD = {
   half: 220, // terrain spans -half..half (meters)
   cell: 2,
-  boundaryRadius: 300, // the current pushes the player back beyond this
+  /** the current pushes the player back beyond this (float32 precision is still fine there, see docs/TECNICO.md) */
+  boundaryRadius: 12000,
   seed: 7,
 };
 
