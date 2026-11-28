@@ -2,8 +2,8 @@
 
 ## Conteúdo do jogo
 
-Quase todo o conteúdo visual e sonoro foi **gerado por código** neste projeto. A única exceção são alguns modelos 3D de
-itens, listados na seção seguinte. Nenhuma textura, HDRI ou arquivo de áudio externo foi incluído:
+A maior parte do conteúdo visual e todo o som foram **gerados por código** neste projeto. As exceções são os modelos 3D
+importados (todos CC0), listados na seção seguinte. Nenhuma textura, HDRI ou arquivo de áudio externo foi incluído:
 
 | Recurso | Origem |
 | --- | --- |
