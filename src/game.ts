@@ -18,6 +18,7 @@ import { Player, type MoveIntent } from './entities/player';
 import { Crab } from './entities/crab';
 import { Npc } from './entities/npc';
 import { Fauna } from './entities/fauna';
+import { SeaLife } from './entities/seaLife';
 import { CameraRig } from './camera/cameraRig';
 import { Cinematic, type Shot } from './camera/cinematic';
 import { Inventory } from './gameplay/inventory';
@@ -78,6 +79,7 @@ export class Game {
   crabs: Crab[] = [];
   guardian!: Crab;
   fauna = new Fauna();
+  seaLife: SeaLife | null = null;
   camRig!: CameraRig;
   readonly audio = new AudioEngine();
   readonly hud = new Hud();
@@ -231,6 +233,8 @@ export class Game {
     await tick();
     renderIcons();
     this.scene.add(this.particles.mesh, this.fauna.group);
+    this.seaLife = new SeaLife();
+    this.scene.add(this.seaLife.group);
     this.player = new Player(this.collision);
     this.scene.add(this.player.object);
     this.npc = new Npc(this.collision);
@@ -1821,6 +1825,7 @@ export class Game {
     this.particles.update(dt, (x, z) => this.groundY(x, z));
     this.grass.mesh.visible = !this.inSky;
     this.fauna.update(dt, this.time, night, this.env.rain);
+    this.seaLife?.update(dt, this.time, night, this.env.waterLevel);
     this.npc.update(dt, this.days, p.pos, this.env.waterLevel);
     {
       // grass carpet follows the camera, biased forward so the view ahead is full
@@ -1882,6 +1887,11 @@ export class Game {
     // boat bobs on the tide
     s.boat.position.y = this.env.waterLevel + 0.05 + Math.sin(this.time * 1.2) * 0.05;
     s.boat.rotation.z = Math.sin(this.time * 0.9) * 0.04;
+    s.boats.forEach((b, i) => {
+      b.position.y = this.env.waterLevel + Math.sin(this.time * 0.8 + i * 2) * 0.07;
+      b.rotation.z = Math.sin(this.time * 0.6 + i) * 0.035;
+      b.rotation.x = Math.sin(this.time * 0.5 + i) * 0.02;
+    });
     if (s.waterfall) { s.waterfall.mat.uniforms.uTime.value = this.time; s.waterfall.mat.uniforms.uLight.value.copy(this.env.atmo.hemiSky).multiplyScalar(0.6 + (1 - night) * 0.5); }
     if (Math.random() < dt * 10 && s.waterfall) this.particles.burst(s.waterfall.base.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, 0, (Math.random() - 0.5) * 2)), 1, 0xf4ffff, { speed: 1.2, up: 2.5, size: 0.07, life: 0.7 });
     this.updateDoor(dt);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { range, rng } from '../core/math';
 import { COL, blockGeo, crystalGeo, facet, merge, paint, rockGeo, solid, tf } from '../render/geo';
+import { bakeProp, type PropName } from '../render/assets';
 import { MAT, std } from '../render/materials';
 import type { CollisionWorld } from './collision';
 import { POI } from './layout';
@@ -68,6 +69,8 @@ export interface Structures {
   campfire: { pos: THREE.Vector3; light: THREE.PointLight; flames: THREE.Mesh[]; ember: THREE.Mesh };
   lantern: { light: THREE.PointLight; glass: THREE.Mesh };
   boat: THREE.Object3D;
+  /** extra boats that bob on the tide (sailboat moored off the pier) */
+  boats: THREE.Object3D[];
   waterfall: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; base: THREE.Vector3 } | null;
   pondLevel: number;
   symbolPlates: THREE.Mesh[];
@@ -432,7 +435,62 @@ export function buildStructures(collision: CollisionWorld): Structures {
     group.add(p);
   }
   collision.addBox(qx, qz + pierLen / 2, 1.1, pierLen / 2 + 0.2, 0, deckY - 1.2, deckY + 0.06, { walkable: true, tag: 'pier' });
-  const boat = new THREE.Group();
+  // Quaternius ships pack (CC0), repainted: Dona Nai's rowboat and a sailboat moored off the pier end
+  const boatPalette: Record<string, [string, number]> = {
+    Wood: ['base', 0xc98a52], DarkWood: ['base', 0x8a5634], LightWood: ['base', 0xd9a86a],
+    Sail: ['base', 0xf3e6cc], Steel: ['base', 0x5b5866], String: ['base', 0xc9b48a],
+  };
+  /** baked prop scaled so its longest horizontal side is `len`, keel at y = 0 */
+  const bakedBoat = (name: PropName, len: number) => {
+    const g = bakeProp(name, boatPalette);
+    const geo = g && Object.values(g)[0];
+    if (!geo) return null;
+    const bb = geo.boundingBox!;
+    const long = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
+    const m = new THREE.Mesh(geo, MAT.painted);
+    m.scale.setScalar(len / long);
+    // longest side along local Z, like the procedural hull
+    if (bb.max.x - bb.min.x > bb.max.z - bb.min.z) m.rotation.y = Math.PI / 2;
+    m.position.y = -bb.min.y * (len / long) - 0.35;
+    m.castShadow = m.receiveShadow = true;
+    const o = new THREE.Group();
+    o.add(m);
+    return o;
+  };
+  const boats: THREE.Object3D[] = [];
+  const sail = bakedBoat('BoatWSail', 6.5);
+  if (sail) {
+    sail.position.set(qx - 6.5, 0, qz + pierLen - 3);
+    sail.rotation.y = -0.35;
+    group.add(sail);
+    boats.push(sail);
+    collision.addBox(sail.position.x, sail.position.z, 1.1, 3.0, sail.rotation.y, -3, 3.5, { walkable: false, tag: 'boat' });
+  }
+  // wooden stairs from the end of the deck down into the water (east side, by the rowboat)
+  {
+    const g = bakeProp('Dock_Stairs', boatPalette);
+    const geo = g && Object.values(g)[0];
+    if (geo) {
+      const bb = geo.boundingBox!;
+      const k = (deckY + 0.06 + 1.2) / (bb.max.y - bb.min.y);
+      const m = new THREE.Mesh(geo, MAT.painted);
+      m.scale.setScalar(k);
+      m.position.set(qx + 1.1 - bb.min.z * k, deckY + 0.06 - bb.max.y * k, qz + pierLen - 2.5 + ((bb.max.x + bb.min.x) / 2) * k);
+      m.rotation.y = Math.PI / 2;
+      m.castShadow = m.receiveShadow = true;
+      group.add(m);
+      // walkable treads: about 0.35 m per step, from the deck down past the low-tide line
+      const run = (bb.max.z - bb.min.z) * k * 0.82, steps = 9, top = deckY + 0.06;
+      for (let i = 1; i <= steps; i++) {
+        // each tread box reaches back to the deck edge, so there are no seams to fall through
+        const reach = (i * run) / steps;
+        collision.addBox(qx + 1.1 + reach / 2, m.position.z, reach / 2, 1.0, 0, -4, top - i * 0.35, { walkable: true, tag: 'pier' });
+      }
+    }
+  }
+  const glbBoat = bakedBoat('Boat', 3.8);
+  const boat = glbBoat ?? new THREE.Group();
+  if (!glbBoat) {
   const hull = new THREE.Mesh(facet(new THREE.SphereGeometry(1, 8, 4, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)).scale(0.75, 0.45, 1.9), std(0xc98a52));
   hull.castShadow = true;
   boat.add(hull);
@@ -440,6 +498,7 @@ export function buildStructures(collision: CollisionWorld): Structures {
   boat.add(rim);
   const bench = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.06, 0.3), std(0x9a6338));
   bench.position.y = -0.12; boat.add(bench);
+  }
   boat.position.set(qx + 2.6, 0, qz + 16);
   boat.rotation.y = 0.15;
   group.add(boat);
@@ -552,6 +611,7 @@ export function buildStructures(collision: CollisionWorld): Structures {
     campfire: { pos: firePos, light: fireLight, flames, ember },
     lantern: { light: lanternLight, glass },
     boat,
+    boats,
     waterfall,
     pondLevel,
     symbolPlates: [symbol, circ],
