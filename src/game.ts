@@ -53,6 +53,7 @@ function loadName() { try { return localStorage.getItem(NAME_KEY) || 'Zap'; } ca
 import { readSave, writeSave, type SaveData } from './save/save';
 import { iconImg, renderIcons } from './ui/icons';
 import { fitHeight, hasProp, loadProps, prop } from './render/assets';
+import { buildCampProps } from './world/campProps';
 
 type State = 'loading' | 'intro' | 'menu' | 'play' | 'panel' | 'dialog' | 'photo' | 'dead' | 'rest' | 'cutscene';
 
@@ -209,6 +210,8 @@ export class Game {
       this.fires.addMain(s.campfire.pos, s.campfire.light, s.campfire.ember.material as THREE.MeshBasicMaterial, 16);
       this.scene.add(this.fires.group);
       this.buildChestModels();
+      const campProps = buildCampProps(this.collision);
+      if (campProps) this.scene.add(campProps);
       // Chapter II: the sanctuary in the sky (shown once the door opens)
       this.sanct = buildSanctuary(this.collision);
       this.sanct.group.visible = false;

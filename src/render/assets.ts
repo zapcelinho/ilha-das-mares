@@ -11,8 +11,10 @@ export const PROP_FILES = [
   'Chest_Closed', 'Chest_Open', 'Clownfish', 'BlueTang',
   // scenery (models/cenario)
   'PalmTree_1', 'PalmTree_2', 'PalmTree_3', 'PalmTree_4', 'Coconut_Half', 'Plant_1', 'Plant_3', 'Bush_1',
+  'Cauldron', 'Bench_1', 'Barrel', 'Bags', 'Package_1', 'MarketStand_1', 'Crate', 'Bag_Open',
 ] as const;
-const SCENERY = new Set<string>(['PalmTree_1', 'PalmTree_2', 'PalmTree_3', 'PalmTree_4', 'Coconut_Half', 'Plant_1', 'Plant_3', 'Bush_1']);
+const SCENERY = new Set<string>(['PalmTree_1', 'PalmTree_2', 'PalmTree_3', 'PalmTree_4', 'Coconut_Half', 'Plant_1', 'Plant_3', 'Bush_1',
+  'Cauldron', 'Bench_1', 'Barrel', 'Bags', 'Package_1', 'MarketStand_1', 'Crate', 'Bag_Open']);
 export type PropName = (typeof PROP_FILES)[number];
 
 const lib = new Map<PropName, { scene: THREE.Group; clips: THREE.AnimationClip[] }>();

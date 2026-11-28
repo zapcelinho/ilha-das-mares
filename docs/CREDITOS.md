@@ -28,6 +28,7 @@ Em `public/models/itens/` e `public/models/cenario/`, carregados por `src/render
 | FishingRod_Lvl1, Clownfish, BlueTang | vara de pesca, ícones de peixe | Quaternius — Cute Fish Pack | CC0 1.0 |
 | PalmTree_1–4, Plant_1, Plant_3, Bush_1 (em `public/models/cenario/`) | palmeiras da praia, plantas e arbustos | Quaternius — Nature Pack | CC0 1.0 |
 | Coconut_Half (em `public/models/cenario/`) | cocos caídos na areia | Quaternius — Crops Pack | CC0 1.0 |
+| Cauldron, Bench_1, Barrel, Bags, Bag_Open, Package_1, Crate, MarketStand_1 (em `public/models/cenario/`) | caldeirão, banco, barris, sacos, caixote e barraca de troca do acampamento | Quaternius — Medieval Village Pack | CC0 1.0 |
 
 Autor: [Quaternius](https://quaternius.com) (domínio público, crédito opcional). Arquivos obtidos do espelho
 [trebeljahr/quaternius-showcase](https://github.com/trebeljahr/quaternius-showcase). Algumas cores foram ajustadas no
