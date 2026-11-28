@@ -18,7 +18,7 @@ itens, listados na seção seguinte. Nenhuma textura, HDRI ou arquivo de áudio 
 
 ## Modelos 3D importados
 
-Em `public/models/itens/`, carregados por `src/render/assets.ts` (se algum falhar, o jogo volta ao modelo feito por código):
+Em `public/models/itens/` e `public/models/cenario/`, carregados por `src/render/assets.ts` (se algum falhar, o jogo volta ao modelo feito por código):
 
 | Arquivo | Uso no jogo | Origem | Licença |
 | --- | --- | --- | --- |
@@ -26,10 +26,13 @@ Em `public/models/itens/`, carregados por `src/render/assets.ts` (se algum falha
 | Spear, Shield_Round | lança, escudo de madeira | Quaternius — Medieval Weapons Pack | CC0 1.0 |
 | Chest_Closed, Chest_Open, Potion3_Filled | baú da ilhota, ícone do tônico | Quaternius — RPG Items Pack | CC0 1.0 |
 | FishingRod_Lvl1, Clownfish, BlueTang | vara de pesca, ícones de peixe | Quaternius — Cute Fish Pack | CC0 1.0 |
+| PalmTree_1–4, Plant_1, Plant_3, Bush_1 (em `public/models/cenario/`) | palmeiras da praia, plantas e arbustos | Quaternius — Nature Pack | CC0 1.0 |
+| Coconut_Half (em `public/models/cenario/`) | cocos caídos na areia | Quaternius — Crops Pack | CC0 1.0 |
 
 Autor: [Quaternius](https://quaternius.com) (domínio público, crédito opcional). Arquivos obtidos do espelho
 [trebeljahr/quaternius-showcase](https://github.com/trebeljahr/quaternius-showcase). Algumas cores foram ajustadas no
-código (ex.: lâminas de metal viram pedra) para combinar com a ilha.
+código (ex.: lâminas de metal viram pedra) para combinar com a ilha. A vegetação é convertida em geometria
+com cores por vértice na paleta da ilha, para usar o mesmo material (vento, luz de contorno) das plantas feitas por código.
 
 A direção de arte segue as referências internas da Vertere Games (concept arts da ilha ao pôr do sol, do caranguejo de
 pedra e do jovem explorador). Nenhum nome, marca ou personagem de terceiros foi usado.

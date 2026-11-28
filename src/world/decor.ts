@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { range, rng } from '../core/math';
 import { COL, bladesGeo, facet, flowerGeo, merge, paint, rockGeo, solid, tf, treeGeo } from '../render/geo';
 import { MAT } from '../render/materials';
+import { bakeProp } from '../render/assets';
 import type { CollisionWorld } from './collision';
 import { POI } from './layout';
 import { InstancedSet, composeM, forestMask, scatter } from './scatter';
@@ -33,6 +34,22 @@ export function buildDecor(collision: CollisionWorld, density: number): { group:
   // beach grass
   const beachGrass = [bladesGeo(2100, 12, 0.7, 0.3, 0x9aa25a, 0xe6dc9a)];
   add(beachGrass, MAT.grass, scatter({ count: D(500), seed: 2101, minH: 1.8, maxH: 3.2, minNormalY: 0.85 }), [0.8, 1.3]);
+  // ---- beach dressing from the Quaternius nature packs (CC0), repainted in the island palette ----
+  {
+    const one = (g: Record<string, THREE.BufferGeometry> | null) => (g ? Object.values(g) : []);
+    // fallen coconut halves on the sand, white flesh up
+    const coco = one(bakeProp('Coconut_Half', { DarkBrown: ['base', 0x8a5a36], White: ['base', 0xf6ecd9] },
+      new THREE.Matrix4().makeRotationX(-Math.PI / 2).premultiply(new THREE.Matrix4().makeScale(0.45, 0.45, 0.45)).premultiply(new THREE.Matrix4().makeTranslation(0, 0.15, 0))));
+    if (coco.length) add(coco, MAT.painted, scatter({ count: D(70), seed: 3101, minH: 1.6, maxH: 3.8, minNormalY: 0.85, avoidPaths: 1 }), [0.8, 1.2], true, 0.03);
+    // low beach plants where the sand meets the grass
+    const leafy = { Green: ['leaves', 0x7fb35a], DarkGreen: ['leaves', 0x5f9a55] } as Record<string, [string, number]>;
+    const plants = [...one(bakeProp('Plant_1', leafy)), ...one(bakeProp('Plant_3', leafy))];
+    if (plants.length) add(plants, MAT.foliage, scatter({ count: D(260), seed: 3201, minH: 2.4, maxH: 6, minNormalY: 0.82, avoidPaths: 1.2 }), [0.9, 1.6], true);
+    // round bushes a little further inland
+    const bush = one(bakeProp('Bush_1', { Green: ['leaves', 0x6fa856] }));
+    if (bush.length) add(bush, MAT.foliage, scatter({ count: D(70), seed: 3301, minH: 3.5, maxH: 12, minNormalY: 0.82, avoidPaths: 2, minSpacing: 3, keepOut: [{ p: POI.pond, r: 12 }] }), [0.9, 1.5], true, -0.05);
+  }
+
   // flowers (coral, rose, white, yellow)
   const flowers = [flowerGeo(1, 0xf2665a), flowerGeo(2, 0xe68c9b), flowerGeo(3, 0xfdf3e6), flowerGeo(4, 0xffd166), flowerGeo(5, 0xb48fd8)];
   add(flowers, MAT.painted, scatter({ count: D(900), seed: 2201, minH: 3, maxH: 30, minNormalY: 0.85, avoidPaths: 1.4, mask: (x, z) => 1.1 - forestMask(x, z) * 0.6 }), [0.8, 1.4]);

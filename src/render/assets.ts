@@ -4,22 +4,26 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const PROP_FILES = [
   'Axe', 'Spear', 'WoodenTorch', 'Shield_Round', 'FishingRod_Lvl1', 'Bandages', 'Potion3_Filled',
   'Chest_Closed', 'Chest_Open', 'Clownfish', 'BlueTang',
+  // scenery (models/cenario)
+  'PalmTree_1', 'PalmTree_2', 'PalmTree_3', 'PalmTree_4', 'Coconut_Half', 'Plant_1', 'Plant_3', 'Bush_1',
 ] as const;
+const SCENERY = new Set<string>(['PalmTree_1', 'PalmTree_2', 'PalmTree_3', 'PalmTree_4', 'Coconut_Half', 'Plant_1', 'Plant_3', 'Bush_1']);
 export type PropName = (typeof PROP_FILES)[number];
 
 const lib = new Map<PropName, { scene: THREE.Group; clips: THREE.AnimationClip[] }>();
 
 export async function loadProps(onProgress?: (frac: number) => void): Promise<number> {
   const loader = new GLTFLoader();
-  const base = `${import.meta.env.BASE_URL}models/itens/`;
+  const base = (name: string) => `${import.meta.env.BASE_URL}models/${SCENERY.has(name) ? 'cenario' : 'itens'}/`;
   let done = 0;
   await Promise.all(PROP_FILES.map(async (name) => {
     try {
-      const g = await loader.loadAsync(`${base}${name}.glb`);
+      const g = await loader.loadAsync(`${base(name)}${name}.glb`);
       g.scene.traverse((o) => {
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;
@@ -97,4 +101,60 @@ export function fitHeight(obj: THREE.Object3D, len: number) {
   const s = len / Math.max(1e-6, b.max.y - b.min.y);
   obj.scale.multiplyScalar(s);
   return s;
+}
+
+/**
+ * Flatten a static prop into vertex-coloured geometries, one per group, so it can use the island's own
+ * shared materials (flat shading, rim light, wind) and be instanced like the procedural vegetation.
+ * `palette` maps a GLB material name to [group, colour]; unknown materials keep their colour in group 'base'.
+ */
+export function bakeProp(name: PropName, palette: Record<string, [string, number | THREE.Color]>, pre?: THREE.Matrix4): Record<string, THREE.BufferGeometry> | null {
+  const src = lib.get(name);
+  if (!src) return null;
+  src.scene.updateMatrixWorld(true);
+  const groups = new Map<string, THREE.BufferGeometry[]>();
+  src.scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const mats = ([] as THREE.Material[]).concat(m.material);
+    const geo = m.geometry;
+    // split by material group when a mesh carries several
+    const ranges = geo.groups.length ? geo.groups : [{ start: 0, count: geo.index ? geo.index.count : geo.attributes.position.count, materialIndex: 0 }];
+    for (const r of ranges) {
+      const mat = mats[r.materialIndex ?? 0] as THREE.MeshStandardMaterial;
+      let part = geo.index ? geo.toNonIndexed() : geo.clone();
+      if (geo.index) {
+        // toNonIndexed keeps vertex order = index order, so the range maps 1:1
+        part = sliceGeo(part, r.start, r.count);
+      } else part = sliceGeo(part, r.start, r.count);
+      for (const k of Object.keys(part.attributes)) if (k !== 'position' && k !== 'normal') part.deleteAttribute(k);
+      part.applyMatrix4(m.matrixWorld);
+      if (pre) part.applyMatrix4(pre);
+      if (!part.attributes.normal) part.computeVertexNormals();
+      const [grp, col] = palette[mat.name] ?? ['base', mat.color];
+      const c = new THREE.Color(col);
+      const n = part.attributes.position.count, arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+      part.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      if (!groups.has(grp)) groups.set(grp, []);
+      groups.get(grp)!.push(part);
+    }
+  });
+  const out: Record<string, THREE.BufferGeometry> = {};
+  for (const [k, list] of groups) {
+    const g = mergeGeometries(list, false);
+    if (g) { g.computeBoundingSphere(); g.computeBoundingBox(); out[k] = g; }
+  }
+  return out;
+}
+
+function sliceGeo(g: THREE.BufferGeometry, start: number, count: number) {
+  const n = g.attributes.position.count;
+  if (start === 0 && count >= n) return g;
+  const out = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(g.attributes)) {
+    const at = a as THREE.BufferAttribute;
+    out.setAttribute(k, new THREE.BufferAttribute((at.array as Float32Array).slice(start * at.itemSize, (start + count) * at.itemSize), at.itemSize));
+  }
+  return out;
 }

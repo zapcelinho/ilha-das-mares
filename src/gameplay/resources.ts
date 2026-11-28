@@ -4,6 +4,7 @@ import {
   COL, bladesGeo, bushGeo, driftwoodGeo, merge, oreGeo, palmGeo, paint, rockGeo, shellGeo, solid, treeGeo, trunkGeo, facet, type TreeKind,
 } from '../render/geo';
 import { MAT } from '../render/materials';
+import { bakeProp, type PropName } from '../render/assets';
 import type { CollisionWorld, Collider } from '../world/collision';
 import { POI } from '../world/layout';
 import { InstancedSet, composeM, forestMask, scatter } from '../world/scatter';
@@ -91,12 +92,12 @@ export class ResourceSystem {
     }
 
     // ---- palms ----
-    const palmV = [0, 1, 2].map((i) => palmGeo(200 + i));
+    const palmV = beachPalms() ?? [0, 1, 2].map((i) => palmGeo(200 + i));
     const palmTrunks = this.addSets(palmV.map((p) => p.trunk), MAT.painted, 80, 'palmTrunk');
     const palmLeaves = this.addSets(palmV.map((p) => p.leaves), MAT.palmLeaves, 80, 'palmLeaves');
     const palmSpots = scatter({ count: 55, seed: 21, minH: 1.3, maxH: 4.2, minNormalY: 0.8, minSpacing: 5, keepOut: [{ p: POI.flats, r: 52 }] });
     for (const s of palmSpots) {
-      const v = Math.floor(s.r() * 3);
+      const v = Math.floor(s.r() * palmV.length);
       const sc = range(s.r, 0.85, 1.15);
       // palms lean towards the sea
       const toSea = Math.atan2(s.x, s.z);
@@ -289,4 +290,38 @@ export class ResourceSystem {
     if (n.stump) n.stump.set.setVisible(n.stump.idx, true);
     if (n.collider) n.collider.active = false;
   }
+}
+
+/**
+ * Quaternius palms (CC0) baked into the island palette: warm banded trunk, bright fronds, coconuts.
+ * Re-oriented so they lean along +X like the procedural ones (placement turns that side to the sea).
+ */
+function beachPalms(): { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry; height: number }[] | null {
+  const palette: Record<string, [string, number]> = {
+    Wood: ['trunk', 0xa27450], Coconuts: ['trunk', 0x7a4e2e],
+    Green: ['leaves', 0x86bd5c], DarkGreen: ['leaves', 0x5a9450],
+  };
+  const out: { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry; height: number }[] = [];
+  // [model, scale to island size, turn so the lean points +X]
+  const list: [PropName, number, number][] = [['PalmTree_1', 1.35, 0], ['PalmTree_2', 1.55, Math.PI / 2], ['PalmTree_3', 1.4, 0], ['PalmTree_4', 1.5, 0]];
+  for (const [name, k, turn] of list) {
+    const pre = new THREE.Matrix4().makeRotationY(turn).premultiply(new THREE.Matrix4().makeScale(k, k, k));
+    const g = bakeProp(name, palette, pre);
+    if (!g?.trunk || !g.leaves) continue;
+    // a touch of light/dark banding on the trunk, like the hand-made palms
+    const pos = g.trunk.attributes.position, col = g.trunk.attributes.color;
+    for (let i = 0; i < pos.count; i++) {
+      const band = Math.sin(pos.getY(i) * 7) > 0 ? 1.08 : 0.88;
+      col.setXYZ(i, col.getX(i) * band, col.getY(i) * band, col.getZ(i) * band);
+    }
+    // frond tips a little lighter
+    const lp = g.leaves.attributes.position, lc = g.leaves.attributes.color;
+    const top = g.leaves.boundingBox!.max.y;
+    for (let i = 0; i < lp.count; i++) {
+      const t = Math.max(0, 1 - (top - lp.getY(i)) / 2.5) * 0.25;
+      lc.setXYZ(i, lc.getX(i) + t * 0.2, lc.getY(i) + t * 0.2, lc.getZ(i) + t * 0.05);
+    }
+    out.push({ trunk: g.trunk, leaves: g.leaves, height: g.leaves.boundingBox!.max.y });
+  }
+  return out.length ? out : null;
 }
