@@ -1,0 +1,96 @@
+# Documentação técnica
+
+## Pilha
+
+| Peça | Versão | Por quê |
+| --- | --- | --- |
+| Three.js | 0.187 | Renderização WebGL 2, pós-processamento (EffectComposer, GTAO, Bloom, OutputPass) |
+| Vite | 8.4 | Servidor de desenvolvimento e build |
+| TypeScript | 7.0 | Tipagem estrita (`npm run typecheck`) |
+| Vitest | 5.1 | Testes da lógica do jogo |
+
+Nenhum asset externo é baixado: terreno, vegetação, ruínas, personagens, criaturas, céu, água e áudio são gerados
+por código (veja [CREDITOS.md](CREDITOS.md)). Isso mantém a direção de arte do GDD (low-poly facetado com cor pintada,
+"um tom base, um de sombra e um de luz por material") e elimina riscos de licença.
+
+## Decisões principais
+
+- **WebGLRenderer em vez de WebGPURenderer.** O WebGPU ainda não está disponível em todos os navegadores/GPUs integradas;
+  o WebGL 2 roda em qualquer máquina atual e o estilo não exige recursos exclusivos do WebGPU.
+- **Física própria em vez de Rapier.** O jogo precisa de um controlador de personagem robusto sobre um heightfield com
+  colisores estáticos (cilindros e caixas orientadas), sem pilhas de corpos rígidos nem ragdolls. Um mundo de colisão
+  cinemático (`src/world/collision.ts`, com hash espacial) é mais leve, determinístico e fácil de depurar do que trazer um
+  motor de física completo em WASM. A amostragem de altura reproduz exatamente os triângulos renderizados, então os pés
+  nunca flutuam nem afundam. Se no futuro houver objetos físicos (barcos, caixas empurráveis), o Rapier entra ao lado sem
+  substituir o controlador.
+- **Tone mapping Neutral (Khronos PBR Neutral)** preserva as cores pastel da paleta; ACES deixava a areia alaranjada.
+- **Água por profundidade:** uma textura de altura do terreno alimenta o shader da água, que calcula profundidade por pixel
+  para a cor (raso turquesa → fundo azul), transparência, espuma da arrebentação e ondas. Cáusticas são desenhadas no
+  shader do terreno abaixo do nível da maré.
+- **Marca da maré:** o terreno escurece abaixo da linha da última maré alta (uniforme `uTideHigh`), mostrando por onde o mar passou.
+- **Sombras:** uma luz direcional (sol de dia, lua à noite) com mapa de sombra que acompanha o jogador. Só blocos de terreno
+  com relevo projetam sombra.
+
+## Estrutura de pastas
+
+```
+src/
+  main.ts                 inicialização e tela de carregamento
+  game.ts                 laço principal, estados (abertura, menu, jogo, diálogo, foto, cena), integração dos sistemas
+  core/                   math (rng, damp, ângulos), noise (simplex 2D), input (teclado, mouse, gamepad)
+  config/settings.ts      níveis gráficos, detecção de hardware, preferências persistidas
+  render/                 pipeline (pós-processamento, resolução dinâmica), geo (geometria facetada e pintada,
+                          fusão de malhas), materials (vento na vegetação, materiais compartilhados), particles
+  world/                  layout (pontos de interesse e regiões), terrain, water, sky, atmosphere (paleta por hora),
+                          environment (sol, lua, névoa, clima), cycles (dia, lua, marés — puro), collision,
+                          scatter (distribuição e instancing), decor, structures (ruínas, acampamento, píer, porta)
+  entities/               characterRig (personagem procedural + animação), player, crab (IA), npc, fauna, toolModels
+  gameplay/               items e receitas, inventory, progression, quests, resources (nós coletáveis)
+  camera/                 cameraRig (3ª/1ª pessoa com colisão), cinematic (planos de câmera com legendas)
+  ui/                     HUD, painéis (inventário, personagem, mapa, configurações, controles, pausa), diálogo, mapa
+  audio/audio.ts          áudio 100% sintetizado (Web Audio): ambiência, passos por superfície, efeitos, trilha generativa
+  save/save.ts            salvamento em localStorage
+tests/                    testes (ciclos, inventário, fabricação, progressão, missões, terreno, colisões)
+```
+
+## Como expandir
+
+- **Nova região:** adicione o ponto em `POI` e uma entrada em `REGIONS` (`src/world/layout.ts`); molde o relevo em
+  `islandHeight()` (`src/world/terrain.ts`) e espalhe conteúdo com `scatter()`.
+- **Novo item ou receita:** `ITEMS` e `RECIPES` em `src/gameplay/items.ts` (a interface de fabricação se monta sozinha).
+- **Novo recurso coletável:** entrada em `RES` e bloco de distribuição em `ResourceSystem.build()` (`src/gameplay/resources.ts`).
+- **Nova missão:** acrescente um passo em `QUESTS` (`src/gameplay/quests.ts`) com `done()` e, se quiser, `marker()` para a bússola/mapa.
+- **Novo NPC:** use `CharacterRig` com outra `CharacterLook` (`src/entities/characterRig.ts`) e uma rotina como `Npc`.
+- **Nova criatura:** siga `Crab` (modelo + máquina de estados) e registre em `Game.spawnCrabs()`.
+
+## Desempenho
+
+Técnicas usadas: grama densa posicionada na GPU ao redor da câmera (lê altura, cor e densidade de texturas do terreno; custa ~2–3 ms na Intel UHD); instancing para vegetação, rochas e recursos; fusão de malhas estáticas por material (ruínas, acampamento,
+personagens, nuvens); matrizes estáticas congeladas; terreno em blocos com culling por frustum; entidades distantes ocultas;
+HUD que só toca no DOM quando algo muda; resolução dinâmica (até 60%); quatro níveis de qualidade.
+
+Medições reais (tempo de quadro sincronizado com a GPU, cena do acampamento / das ruínas), feitas no navegador interno
+do ambiente de desenvolvimento, que usa a **Intel UHD Graphics** integrada do notebook, janela de ~1200×890:
+
+| Nível | Acampamento | Ruínas | FPS aprox. |
+| --- | --- | --- | --- |
+| Econômico | 12,4 ms | 11,3 ms | ~80 |
+| Equilibrado | 24,9 ms | 23,3 ms | ~40 (a resolução dinâmica sobe isso) |
+| Alto | 67 ms | 63 ms | ~15 |
+| Ultra | 101 ms | 91 ms | ~10 |
+
+Na GPU integrada o jogo escolhe **Equilibrado** com resolução dinâmica. A RTX 4050 da máquina não foi medida
+(o navegador interno não a usa); os níveis Alto e Ultra (oclusão de ambiente GTAO, MSAA 4×, sombras 4K) foram pensados para ela.
+
+## Ganchos de teste
+
+Em `npm run dev` (ou com `?debug` na URL) o objeto `window.__zap` expõe: `step(segundos)`, `setHour(h)`, `setDay(d)`,
+`teleport(x, z)`, `view(pos, alvo)`, `shot(nome)` (salva PNG em `screenshots/`), `give(item, n)`, `info()`.
+Eles permitem validar o jogo mesmo com a aba em segundo plano.
+
+## Limitações conhecidas
+
+- Multiplayer, servidor com autoridade e economia entre jogadores estão no GDD, mas fora do escopo deste protótipo
+  (a arquitetura de dados — inventário, missões, flags — já é serializável para um servidor no futuro).
+- Céus, subterrâneo e masmorras ainda não existem; a Porta do Sol se abre e aponta para eles.
+- Não há streaming de chunks: a ilha inteira (440 × 440 m) cabe na memória e é renderizada com culling.

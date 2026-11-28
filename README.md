@@ -1,0 +1,73 @@
+# Zap Adventures — A Ilha das Marés
+
+Protótipo jogável do jogo de mundo aberto da **Vertere Games**, feito em Three.js e executado direto no navegador.
+É a "fatia" do GDD: uma ilha com praia, bosque, penhasco, lagoa e ruínas que só aparecem na maré baixa;
+personagem em terceira pessoa; ciclo de dia e noite; lua e marés; coleta, fabricação, combate contra o
+caranguejo de pedra e o primeiro mistério — a Porta do Sol.
+
+## Como jogar
+
+- **Mais fácil:** dê dois cliques em `Iniciar.cmd`. Ele instala o que faltar, prepara o jogo e abre o navegador em `http://localhost:4190`.
+- **Modo desenvolvimento:** `npm install` e depois `npm run dev` (abre em `http://localhost:5190`).
+
+Requisitos: Node.js 20+ (testado com 24.18) e um navegador com WebGL 2 (Chrome, Edge ou Firefox atuais).
+
+> Notebooks com duas placas de vídeo: em *Configurações do Windows → Sistema → Tela → Gráficos*, defina o navegador como
+> **Alto desempenho** para usar a placa dedicada (ex.: RTX). Sem isso o navegador costuma usar a placa integrada.
+
+## Controles
+
+| Ação | Teclado e mouse | Controle |
+| --- | --- | --- |
+| Mover | W A S D | Analógico esquerdo |
+| Câmera | Mouse (clique na tela para capturar) | Analógico direito |
+| Correr | Shift | L3 |
+| Pular / subir na água | Espaço | A |
+| Agachar | C | R3 |
+| Atacar / usar ferramenta | Botão esquerdo | X |
+| Bloquear (aparar no tempo certo) | Botão direito (segurar) | LB |
+| Esquivar (rolar) | Q | B |
+| Interagir / coletar | E | Y |
+| Ferramentas | 1 – 5 (ou Shift + roda) | — |
+| Comer / curar | F | — |
+| Inventário e fabricação | Tab ou I | Start |
+| Mapa | M | Select |
+| Personagem | K | — |
+| Primeira / terceira pessoa | V | — |
+| Zoom da câmera | Roda do mouse | — |
+| Modo foto | P (F captura) | — |
+| Ocultar HUD | H | — |
+| Pausa e configurações | Esc | — |
+
+## O que existe no mundo
+
+- **Enseada do Acampamento** — início: barraca, fogueira (descansar, salvar e passar o tempo), lampião, píer e a pescadora Dona Nai.
+- **Bosque das Copas** — árvores, frutinhas, capim de fibra, cogumelos que brilham à noite e a flor-lume.
+- **Penhasco do Vigia** — rocha em terraços, a árvore rubra (marco visível de toda a ilha), cobre e ferro escuro.
+- **Lagoa da Cascata** — água doce sob a pedra, com cachoeira.
+- **Ruínas das Marés** — arcos, colunas, o anel de pedra, poças de maré, o altar profundo e a Porta do Sol. Só a maré baixa abre o caminho.
+- **Ilhota do Coral** — alcançada pelo banco de areia na maré baixa; santuário dos círculos concêntricos e um baú.
+
+Ciclos: um dia dura 16 minutos reais; duas marés por dia (baixas perto das 5h e das 17h); a lua completa o ciclo em 8 dias.
+Na lua cheia e na nova o mar baixa muito mais (maré viva). À noite os caranguejos ficam mais fortes, mas a flor-lume aparece.
+
+## Configurações
+
+Quatro níveis gráficos (Econômico, Equilibrado, Alto, Ultra), escolhidos automaticamente pelo hardware na primeira execução,
+além de escala de resolução, resolução dinâmica, contador de FPS, campo de visão, sensibilidade e inversão do mouse,
+volumes separados (geral, música, efeitos, ambiente), tela cheia e — para depuração — velocidade do tempo e clima.
+
+## Documentação
+
+- [docs/TECNICO.md](docs/TECNICO.md) — arquitetura, decisões técnicas, como expandir, métricas de desempenho.
+- [docs/CREDITOS.md](docs/CREDITOS.md) — origem e licença de cada recurso.
+- `screenshots/melhores/` — capturas dos melhores momentos; `screenshots/validacao/` — capturas da validação.
+
+## Scripts
+
+| Comando | O que faz |
+| --- | --- |
+| `npm run dev` | Servidor de desenvolvimento (porta 5190) com ganchos de teste em `window.__zap` |
+| `npm run build` | Checagem de tipos + build de produção em `dist/` |
+| `npm run preview` | Serve o build de produção (porta 4190) |
+| `npm test` | Testes automatizados (Vitest) |

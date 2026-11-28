@@ -1,0 +1,28 @@
+// Save/load via localStorage (small JSON). One slot + autosave.
+export interface SaveData {
+  version: 1;
+  savedAt: number;
+  days: number;
+  player: { x: number; y: number; z: number; yaw: number; hp: number; equipped: string };
+  inventory: Record<string, number>;
+  progression: unknown;
+  quest: number;
+  flags: string[];
+  resources: [number, number][];
+  playTime: number;
+}
+
+const KEY = 'ilha-das-mares:save:v1';
+
+export function writeSave(d: SaveData): boolean {
+  try { localStorage.setItem(KEY, JSON.stringify(d)); return true; } catch { return false; }
+}
+export function readSave(): SaveData | null {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as SaveData;
+    return d && d.version === 1 ? d : null;
+  } catch { return null; }
+}
+export function clearSave() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } }

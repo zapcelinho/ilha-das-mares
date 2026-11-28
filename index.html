@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zap Adventures — A Ilha das Marés</title>
+  <meta name="description" content="Um mundo aberto estilizado onde a maré revela segredos." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='26' r='14' fill='%23F6B08F'/><path d='M4 44 Q16 36 32 44 T60 44 V60 H4Z' fill='%233E9297'/></svg>" />
+  <link rel="stylesheet" href="/src/ui/styles.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Loading / gesture gate -->
+  <div id="loading" class="screen">
+    <div class="load-inner">
+      <div class="brand-mark">VERTERE GAMES</div>
+      <div class="load-title">Zap Adventures</div>
+      <div class="load-sub">A Ilha das Marés</div>
+      <div class="load-bar"><div id="load-fill"></div></div>
+      <div id="load-msg" class="load-msg">Moldando a ilha…</div>
+      <button id="btn-enter" class="btn primary hidden">Entrar</button>
+      <div class="load-hint">Use fones de ouvido para a melhor experiência.</div>
+    </div>
+  </div>
+
+  <!-- Cinematic captions -->
+  <div id="caption" class="caption"></div>
+  <div id="letterbox" class="letterbox"><div></div><div></div></div>
+  <button id="btn-skip" class="btn ghost skip hidden">Pular abertura ›</button>
+
+  <!-- Title menu -->
+  <div id="menu" class="screen menu hidden">
+    <div class="menu-left">
+      <div class="brand-mark">VERTERE GAMES apresenta</div>
+      <h1 class="game-title">Zap Adventures</h1>
+      <div class="game-sub">A Ilha das Marés</div>
+      <div class="menu-buttons">
+        <button id="btn-continue" class="btn primary hidden">Continuar jornada</button>
+        <button id="btn-new" class="btn primary">Iniciar jornada</button>
+        <button id="btn-menu-settings" class="btn">Configurações</button>
+        <button id="btn-menu-help" class="btn">Controles</button>
+      </div>
+      <div id="menu-save-info" class="menu-foot"></div>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="compass"><div id="compass-strip"></div><div class="compass-center"></div></div>
+    <div id="clock" class="pill"></div>
+    <div id="quest" class="quest"><div class="quest-label">Objetivo</div><div id="quest-title" class="quest-title"></div><div id="quest-detail" class="quest-detail"></div></div>
+    <div id="bars">
+      <div class="bar hp"><div id="hp-fill"></div><span id="hp-text"></span></div>
+      <div class="bar st"><div id="st-fill"></div></div>
+      <div id="level" class="level"></div>
+    </div>
+    <div id="hotbar"></div>
+    <div id="prompt" class="prompt hidden"></div>
+    <div id="feed" class="feed"></div>
+    <div id="region" class="region"><div id="region-name"></div><div id="region-sub"></div></div>
+    <div id="toast" class="toast"></div>
+    <div id="boss" class="boss hidden"><div class="boss-name">Guardião de Pedra</div><div class="boss-bar"><div id="boss-fill"></div></div></div>
+    <div id="crosshair"></div>
+    <div id="vignette-hurt"></div>
+  </div>
+  <div id="dmg-layer"></div>
+  <div id="fps" class="fps hidden"></div>
+
+  <!-- Dialog -->
+  <div id="dialog" class="dialog hidden">
+    <div id="dialog-name" class="dialog-name"></div>
+    <div id="dialog-text" class="dialog-text"></div>
+    <div id="dialog-opts" class="dialog-opts"></div>
+  </div>
+
+  <!-- Panels -->
+  <div id="panel" class="screen panel-screen hidden">
+    <div class="panel">
+      <div class="panel-tabs" id="panel-tabs"></div>
+      <div class="panel-body" id="panel-body"></div>
+      <div class="panel-foot" id="panel-foot"></div>
+    </div>
+  </div>
+
+  <!-- Death -->
+  <div id="death" class="screen death hidden">
+    <div class="death-title">Você desmaiou</div>
+    <div class="death-sub">A maré leva, a maré traz. Você acorda junto à fogueira.</div>
+    <button id="btn-revive" class="btn primary">Acordar</button>
+  </div>
+
+  <!-- Photo mode -->
+  <div id="photo-ui" class="photo-ui hidden">
+    <div class="photo-title">Modo foto</div>
+    <label>Hora <input id="photo-hour" type="range" min="0" max="24" step="0.05" /></label>
+    <label>Campo de visão <input id="photo-fov" type="range" min="20" max="100" step="1" /></label>
+    <label>Desfoque de borda <input id="photo-vig" type="range" min="0" max="0.8" step="0.01" /></label>
+    <div class="photo-keys">WASD mover · Mouse olhar · Espaço/Ctrl subir/descer · Shift rápido</div>
+    <div class="photo-btns"><button id="photo-shot" class="btn primary">Capturar (F)</button><button id="photo-exit" class="btn">Sair (P)</button></div>
+  </div>
+  <div id="flash" class="flash"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

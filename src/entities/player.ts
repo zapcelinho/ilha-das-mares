@@ -1,0 +1,259 @@
+import * as THREE from 'three';
+import { clamp, damp, dampAngle } from '../core/math';
+import { CharacterRig, EXPLORER, type ActionKind } from './characterRig';
+import { buildTool } from './toolModels';
+import type { CollisionWorld } from '../world/collision';
+import { heightAt, normalAt } from '../world/terrain';
+import { WORLD } from '../world/layout';
+import { TOOLS, type ToolId } from '../gameplay/items';
+
+export interface MoveIntent {
+  x: number; z: number; // world-space desired direction (len 0..1)
+  sprint: boolean; jump: boolean; crouch: boolean;
+  aimYaw: number; // camera yaw, used when attacking/blocking
+}
+
+const ACTION_DUR: Record<ActionKind, number> = {
+  none: 0, attack: 0.55, gather: 0.6, roll: 0.55, hurt: 0.35, interact: 0.7, block: 999, drink: 0.9, wave: 1.5, fish: 999,
+};
+
+export class Player {
+  readonly rig = new CharacterRig(EXPLORER);
+  readonly object = this.rig.root;
+  readonly pos = new THREE.Vector3();
+  readonly vel = new THREE.Vector3();
+  yaw = 0;
+  grounded = true;
+  swimming = false;
+  wading = 0;
+  crouching = false;
+  sprinting = false;
+  hp = 100; maxHp = 100;
+  stamina = 100; maxStamina = 100;
+  staminaLock = 0;
+  equipped: ToolId = 'mao';
+  action: ActionKind = 'none';
+  actionT = 0; // 0..1
+  private actionTime = 0;
+  private actionDur = 0;
+  combo = 0;
+  private comboWindow = 0;
+  strikeFired = false;
+  invuln = 0;
+  blockStart = -1;
+  dead = false;
+  surfaceY = 0;
+  private stepPhase = 0;
+  onStep: (strength: number) => void = () => {};
+  onStrike: (kind: ActionKind, combo: number) => void = () => {};
+  onLand: (speed: number) => void = () => {};
+  onSplash: () => void = () => {};
+  private toolMeshes = new Map<ToolId, THREE.Object3D | null>();
+  private time = 0;
+  private wasSwimming = false;
+  readonly forward = new THREE.Vector3(0, 0, 1);
+  frozen = false;
+  sitting = false;
+
+  constructor(private collision: CollisionWorld) {
+    for (const id of Object.keys(TOOLS) as ToolId[]) {
+      const m = buildTool(id);
+      if (m) { m.visible = false; this.rig.handR.add(m); }
+      this.toolMeshes.set(id, m);
+    }
+  }
+
+  equip(id: ToolId) {
+    this.equipped = id;
+    for (const [k, m] of this.toolMeshes) if (m) m.visible = k === id;
+  }
+
+  teleport(x: number, z: number, yaw = this.yaw) {
+    this.pos.set(x, this.collision.groundAt(x, z, 999).y, z);
+    this.vel.set(0, 0, 0);
+    this.yaw = yaw;
+    this.object.position.copy(this.pos);
+    this.object.rotation.y = yaw;
+  }
+
+  startAction(kind: ActionKind): boolean {
+    if (this.dead) return false;
+    const busy = this.action !== 'none' && this.action !== 'block' && this.actionT < (this.action === 'attack' ? 0.62 : 1);
+    if (busy && !(kind === 'roll' && this.action !== 'roll')) return false;
+    if (kind === 'roll') {
+      if (this.stamina < 18 || this.swimming) return false;
+      this.useStamina(18);
+      this.invuln = 0.4;
+    }
+    if (kind === 'attack') {
+      if (this.stamina < 8 || this.swimming) return false;
+      this.useStamina(8);
+      this.combo = this.comboWindow > 0 ? (this.combo + 1) % 3 : 0;
+      if (this.equipped === 'lanca') this.combo = 2;
+    }
+    if (kind === 'gather' && this.swimming) return false;
+    if (kind === 'block') this.blockStart = this.time;
+    this.action = kind;
+    this.actionTime = 0;
+    this.actionDur = kind === 'attack' || kind === 'gather' ? TOOLS[this.equipped].speed / 0.55 * ACTION_DUR[kind] : ACTION_DUR[kind];
+    this.actionT = 0;
+    this.strikeFired = false;
+    return true;
+  }
+  endBlock() { if (this.action === 'block') { this.action = 'none'; this.blockStart = -1; } }
+  get blocking() { return this.action === 'block'; }
+  /** true if the block began recently (parry window) */
+  get parrying() { return this.action === 'block' && this.time - this.blockStart < 0.28; }
+
+  useStamina(v: number) {
+    this.stamina = Math.max(0, this.stamina - v);
+    if (this.stamina <= 0) this.staminaLock = 1.2;
+  }
+
+  damage(amount: number) {
+    if (this.invuln > 0 || this.dead) return false;
+    this.hp = Math.max(0, this.hp - amount);
+    this.invuln = 0.5;
+    if (this.hp <= 0) { this.dead = true; this.action = 'none'; }
+    else if (this.action !== 'block') { this.action = 'hurt'; this.actionTime = 0; this.actionDur = ACTION_DUR.hurt; }
+    return true;
+  }
+
+  update(dt: number, intent: MoveIntent, waterLevel: number) {
+    this.time += dt;
+    this.invuln = Math.max(0, this.invuln - dt);
+    this.comboWindow = Math.max(0, this.comboWindow - dt);
+    this.staminaLock = Math.max(0, this.staminaLock - dt);
+
+    // ---- action timeline ----
+    if (this.action !== 'none' && this.action !== 'block' && this.action !== 'fish') {
+      this.actionTime += dt;
+      this.actionT = clamp(this.actionTime / this.actionDur, 0, 1);
+      if ((this.action === 'attack' || this.action === 'gather') && !this.strikeFired && this.actionT > 0.48) {
+        this.strikeFired = true;
+        this.onStrike(this.action, this.combo);
+      }
+      if (this.actionT >= 1) {
+        if (this.action === 'attack') this.comboWindow = 0.45;
+        this.action = 'none';
+      }
+    } else if (this.action === 'block') {
+      this.actionTime += dt; this.actionT = this.actionTime;
+    }
+
+    const frozen = this.frozen || this.dead || this.sitting;
+    // ---- desired velocity ----
+    let ix = frozen ? 0 : intent.x, iz = frozen ? 0 : intent.z;
+    const mag = Math.min(1, Math.hypot(ix, iz));
+    this.crouching = !frozen && intent.crouch && !this.swimming;
+    const canSprint = intent.sprint && this.staminaLock <= 0 && this.stamina > 1 && mag > 0.1 && !this.crouching;
+    this.sprinting = canSprint;
+    let speed = this.swimming ? (canSprint ? 3.6 : 2.4) : this.crouching ? 1.8 : canSprint ? 6.4 : 3.5;
+    if (this.wading > 0) speed *= 1 - this.wading * 0.35;
+    const acting = this.action === 'attack' || this.action === 'gather' || this.action === 'interact' || this.action === 'drink';
+    if (acting) speed *= 0.25;
+    if (this.action === 'block') speed *= 0.45;
+    if (this.action === 'hurt') speed *= 0.3;
+    let tx = ix * speed, tz = iz * speed;
+    if (this.action === 'roll') {
+      const s = 7.5 * (1 - this.actionT * 0.6);
+      tx = Math.sin(this.yaw) * s; tz = Math.cos(this.yaw) * s;
+    }
+    const accel = this.grounded || this.swimming ? (mag > 0.05 ? 11 : 14) : 2.5;
+    this.vel.x = damp(this.vel.x, tx, accel, dt);
+    this.vel.z = damp(this.vel.z, tz, accel, dt);
+
+    // facing
+    if (this.action === 'attack' || this.action === 'block' || this.action === 'gather') {
+      this.yaw = dampAngle(this.yaw, intent.aimYaw, 14, dt);
+    } else if (mag > 0.05 && this.action !== 'roll') {
+      this.yaw = dampAngle(this.yaw, Math.atan2(ix, iz), this.swimming ? 6 : 12, dt);
+    }
+    if (this.action === 'roll' && this.actionTime < 0.05 && mag > 0.05) this.yaw = Math.atan2(ix, iz);
+    this.forward.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+
+    // stamina
+    if (this.sprinting && (Math.hypot(this.vel.x, this.vel.z) > 2)) this.useStamina((this.swimming ? 9 : 14) * dt);
+    else if (this.action !== 'block' && !acting) this.stamina = Math.min(this.maxStamina, this.stamina + (this.swimming ? 6 : 22) * dt);
+
+    // ---- vertical ----
+    const ground = this.collision.groundAt(this.pos.x, this.pos.z, this.pos.y, 0.55, 0.3);
+    const depth = waterLevel - ground.y;
+    this.wading = clamp((depth - 0.25) / 0.9, 0, 1);
+    this.swimming = depth > 1.15;
+    if (this.swimming) {
+      if (!this.wasSwimming) this.onSplash();
+      const targetY = waterLevel - 1.05;
+      this.pos.y = damp(this.pos.y, targetY, 6, dt);
+      this.vel.y = 0;
+      this.grounded = false;
+      if (intent.jump && !frozen && depth < 1.5) { this.vel.y = 5; this.pos.y += 0.1; this.swimming = false; }
+    } else {
+      if (this.grounded && intent.jump && !frozen && this.stamina > 8 && this.action !== 'roll') {
+        this.vel.y = 7.2; this.grounded = false; this.useStamina(8);
+      }
+      this.vel.y -= 24 * dt;
+      this.pos.y += this.vel.y * dt;
+      if (this.pos.y <= ground.y + 0.001) {
+        if (!this.grounded && this.vel.y < -4) this.onLand(-this.vel.y);
+        this.pos.y = ground.y; this.vel.y = 0; this.grounded = true;
+      } else if (this.grounded && this.pos.y - ground.y < 0.45 && this.vel.y <= 0) {
+        // stick to slopes / steps down
+        this.pos.y = ground.y; this.vel.y = 0;
+      } else {
+        this.grounded = false;
+      }
+    }
+    this.wasSwimming = this.swimming;
+
+    // ---- horizontal move with slope + collider handling ----
+    const nx = this.pos.x + this.vel.x * dt, nz = this.pos.z + this.vel.z * dt;
+    const nGround = this.collision.groundAt(nx, nz, this.pos.y, 0.55, 0.3);
+    const rise = nGround.y - this.pos.y;
+    const n = normalAt(nx, nz);
+    const tooSteep = !nGround.onCollider && n.y < 0.6 && rise > 0.05 && !this.swimming;
+    if (rise > 0.6 && !this.swimming && !(this.grounded === false && rise < 0.9)) {
+      // wall-like step: slide along it
+      this.vel.x *= 0.2; this.vel.z *= 0.2;
+    } else if (tooSteep) {
+      // slide along the slope contour
+      const along = new THREE.Vector3(-n.z, 0, n.x).normalize();
+      const d = this.vel.x * along.x + this.vel.z * along.z;
+      this.pos.x += along.x * d * dt; this.pos.z += along.z * d * dt;
+      this.vel.x = along.x * d; this.vel.z = along.z * d;
+    } else {
+      this.pos.x = nx; this.pos.z = nz;
+    }
+    this.collision.resolve(this.pos, 0.32, 1.5, 0.55);
+
+    // world boundary: the current pushes back
+    const r = Math.hypot(this.pos.x, this.pos.z);
+    if (r > WORLD.boundaryRadius) {
+      const k = WORLD.boundaryRadius / r;
+      this.pos.x *= k; this.pos.z *= k;
+    }
+    // safety: never below terrain
+    const th = heightAt(this.pos.x, this.pos.z);
+    if (this.pos.y < th - 0.05 && !this.swimming) this.pos.y = th;
+
+    this.surfaceY = this.swimming ? waterLevel : ground.y;
+
+    // ---- footsteps ----
+    const hs = Math.hypot(this.vel.x, this.vel.z);
+    if ((this.grounded || this.swimming) && hs > 0.5) {
+      const prev = this.stepPhase;
+      this.stepPhase += dt * hs * (this.swimming ? 0.45 : 0.62);
+      if (Math.floor(prev) !== Math.floor(this.stepPhase)) this.onStep(clamp(hs / 6, 0.3, 1));
+    }
+
+    // ---- apply to rig ----
+    this.object.position.copy(this.pos);
+    this.object.rotation.y = this.yaw;
+    this.rig.animate(dt, {
+      speed: hs, grounded: this.grounded, swimming: this.swimming, crouch: this.crouching, vy: this.vel.y,
+      action: this.action, actionT: this.actionT, combo: this.combo, sitting: this.sitting,
+    });
+  }
+
+  get reach() { return TOOLS[this.equipped].reach; }
+}

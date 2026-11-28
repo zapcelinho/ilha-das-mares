@@ -1,0 +1,1247 @@
+import * as THREE from 'three';
+import { clamp, damp, lerp, smoothstep } from './core/math';
+import { Input } from './core/input';
+import { detectQuality, loadSettings, saveSettings, QUALITY, type Settings } from './config/settings';
+import { RenderPipeline } from './render/pipeline';
+import { Particles } from './render/particles';
+import { mergeStaticChildren } from './render/geo';
+import { CollisionWorld } from './world/collision';
+import { buildTerrain, buildGroundTexture, buildHeightTexture, heightAt, surfaceAt, terrainUniforms } from './world/terrain';
+import { GrassField } from './world/grass';
+import { Water } from './world/water';
+import { Environment } from './world/environment';
+import { buildDecor } from './world/decor';
+import { buildStructures, type Structures } from './world/structures';
+import { POI, REGIONS, TIDE_POOLS, type V2 } from './world/layout';
+import { CYCLES, daysUntilHour, daysUntilLowTide, formatClock, hourOf, moonPhaseName, tideAmplitude, tideLevel, tideName } from './world/cycles';
+import { Player, type MoveIntent } from './entities/player';
+import { Crab } from './entities/crab';
+import { Npc } from './entities/npc';
+import { Fauna } from './entities/fauna';
+import { CameraRig } from './camera/cameraRig';
+import { Cinematic, type Shot } from './camera/cinematic';
+import { Inventory } from './gameplay/inventory';
+import { Progression, xpForLevel } from './gameplay/progression';
+import { QuestLog, QUESTS } from './gameplay/quests';
+import { ResourceSystem, RES, type ResNode } from './gameplay/resources';
+import { HOTBAR, ITEMS, RECIPES, TOOLS, type ItemId, type ToolId } from './gameplay/items';
+import { AudioEngine } from './audio/audio';
+import { Hud, type CompassMarker } from './ui/hud';
+import { Panels, type PanelTab } from './ui/panels';
+import { WorldMap } from './ui/map';
+import { DialogBox, type DialogLine } from './ui/dialog';
+import { readSave, writeSave, type SaveData } from './save/save';
+import { iconImg, renderIcons } from './ui/icons';
+
+type State = 'loading' | 'intro' | 'menu' | 'play' | 'panel' | 'dialog' | 'photo' | 'dead' | 'rest' | 'cutscene';
+
+const $ = (id: string) => document.getElementById(id)!;
+const START_DAYS = 3 + 14 / 24; // day 3, 14:00 — the full moon arrives tomorrow night
+
+export class Game {
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 6000);
+  readonly canvas = $('game') as HTMLCanvasElement;
+  readonly pipeline: RenderPipeline;
+  readonly input: Input;
+  settings: Settings;
+  readonly collision = new CollisionWorld();
+  water!: Water;
+  env!: Environment;
+  resources!: ResourceSystem;
+  structures!: Structures;
+  particles = new Particles(700);
+  player!: Player;
+  npc!: Npc;
+  crabs: Crab[] = [];
+  guardian!: Crab;
+  fauna = new Fauna();
+  camRig!: CameraRig;
+  readonly audio = new AudioEngine();
+  readonly hud = new Hud();
+  readonly panels: Panels;
+  readonly map = new WorldMap();
+  readonly dialog = new DialogBox();
+  readonly inv = new Inventory();
+  readonly prog = new Progression();
+  readonly quests = new QuestLog();
+  flags = new Set<string>();
+  discovered = new Set<string>();
+  state: State = 'loading';
+  days = START_DAYS;
+  time = 0;
+  playTime = 0;
+  private cinematic: Cinematic | null = null;
+  private menuOrbit = 0;
+  private currentRegion = '';
+  private lastSave = 0;
+  private hitStop = 0;
+  private pendingPick: { node: ResNode } | null = null;
+  private gatherTarget: ResNode | null = null;
+  private restTarget = 0;
+  private fps = { frames: 0, acc: 0, value: 0, ms: 0 };
+  private photoCam = { pos: new THREE.Vector3(), yaw: 0, pitch: 0 };
+  photoClamp = true;
+  private doorAnim = -1;
+  private beam: THREE.Mesh | null = null;
+  private socketCrystals: THREE.Object3D[] = [];
+  private combatTimer = 0;
+  private lastFrame = performance.now();
+  pond: THREE.Mesh | null = null;
+  private pools: { mesh: THREE.Mesh; level: number }[] = [];
+  grass!: GrassField;
+  private hudTick = 0;
+  private decorGlow!: THREE.MeshStandardMaterial;
+  private underwater = 0;
+
+
+  constructor() {
+    this.pipeline = new RenderPipeline(this.canvas, this.scene, this.camera);
+    this.input = new Input(this.canvas);
+    this.settings = loadSettings(detectQuality(this.pipeline.gl));
+    this.pipeline.onStruggle = () => this.lowerQuality();
+    this.panels = new Panels({
+      inv: this.inv, prog: this.prog, settings: this.settings,
+      craft: (i) => this.craft(i), use: (id) => this.useItem(id),
+      drawMap: (c) => this.drawMap(c), applySettings: () => this.applySettings(),
+      resume: () => this.closePanel(), save: () => this.save(true), toMenu: () => this.toMenu(),
+      photo: () => { this.closePanel(); this.enterPhoto(); }, fullscreen: () => this.toggleFullscreen(),
+      uiClick: () => this.audio.uiClick(), stats: () => this.statsLine(), gpu: gpuName(this.pipeline.gl),
+    });
+  }
+
+  // ======================= boot =======================
+  async boot(progress: (p: number, msg: string) => void) {
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    progress(0.08, 'Erguendo a ilha do mar…');
+    await tick();
+    const terrain = buildTerrain();
+    this.scene.add(terrain);
+    progress(0.25, 'Enchendo o oceano…');
+    await tick();
+    const heightTex = buildHeightTexture(256);
+    this.water = new Water(heightTex);
+    this.grass = new GrassField(buildGroundTexture(512), heightTex);
+    this.scene.add(this.grass.mesh);
+    this.scene.add(this.water.group);
+    this.env = new Environment(this.scene, this.water);
+    progress(0.4, 'Plantando o bosque…');
+    await tick();
+    const q = QUALITY[this.settings.quality];
+    this.resources = new ResourceSystem(this.collision, q.vegetationDensity);
+    this.scene.add(this.resources.group);
+    const decor = buildDecor(this.collision, q.vegetationDensity);
+    this.decorGlow = decor.glowMat;
+    this.scene.add(decor.group);
+    // static scenery: compute matrices once, skip per-frame updates
+    for (const grp of [terrain, decor.group, this.resources.group]) grp.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+    progress(0.6, 'Assentando pedras antigas…');
+    await tick();
+    this.structures = buildStructures(this.collision);
+    this.scene.add(this.structures.group);
+    {
+      const s = this.structures;
+      const keep = new Set<THREE.Object3D>([s.door.slabL, s.door.slabR, s.door.symbol, s.door.inner, ...s.door.sockets, ...s.campfire.flames, s.lantern.glass]);
+      if (s.waterfall) keep.add(s.waterfall.mesh);
+      mergeStaticChildren(s.group, keep);
+    }
+    this.pond = this.water.addPond(POI.pond[0], POI.pond[1], 15, this.structures.pondLevel);
+    for (const [x, z, r] of TIDE_POOLS) {
+      let rim = Infinity;
+      for (let k = 0; k < 16; k++) rim = Math.min(rim, heightAt(x + Math.cos(k / 16 * 6.283) * r, z + Math.sin(k / 16 * 6.283) * r));
+      const level = rim - 0.06;
+      this.pools.push({ mesh: this.water.addPond(x, z, r * 1.08, level), level });
+    }
+    progress(0.72, 'Acordando os habitantes…');
+    await tick();
+    renderIcons();
+    this.scene.add(this.particles.mesh, this.fauna.group);
+    this.player = new Player(this.collision);
+    this.scene.add(this.player.object);
+    this.npc = new Npc(this.collision);
+    this.npc.addTo(this.scene);
+    this.spawnCrabs();
+    this.camRig = new CameraRig(this.camera, this.collision);
+    this.wirePlayer();
+    this.inv.onChange = (id, d) => { if (d > 0) this.hud.pickup(id, d); this.hud.hotbarUpdate(this.player.equipped, (t) => this.owns(t)); };
+    this.prog.onLevelUp = (lvl) => { this.audio.levelUp(); this.hud.toast(`Nível de sobrevivência <b>${lvl}</b> — vida e fôlego aumentaram`, 3.5, true); this.player.maxHp = this.prog.maxHp + this.amuletBonus(); this.player.maxStamina = this.prog.maxStamina; this.player.hp = this.player.maxHp; };
+    this.prog.onSkillUp = (s, lvl) => this.hud.message(`<b style="color:#9fe6e0">▲</b> ${s[0].toUpperCase() + s.slice(1)} chegou ao nível ${lvl}`);
+    this.quests.onAdvance = (done, next) => {
+      this.prog.gain('exploracao', done.xp);
+      this.audio.quest();
+      this.hud.toast(`✦ ${done.title} — concluído`, 3.2, true);
+      this.hud.setQuest(next.title, next.detail(this.questCtx()));
+      this.save(false);
+    };
+    progress(0.86, 'Compilando a luz do entardecer…');
+    await tick();
+    this.applySettings();
+    this.player.teleport(POI.playerStart[0], POI.playerStart[1], Math.PI * 0.85);
+    // warm-up render so shaders compile before the reveal
+    this.env.update(this.days, 0.016, 0, this.player.pos, this.camera, this.pipeline.renderer);
+    this.camera.position.set(260, 60, 340);
+    this.camera.lookAt(0, 10, 0);
+    this.pipeline.renderer.compile(this.scene, this.camera);
+    this.pipeline.render();
+    progress(1, 'Pronto.');
+    window.addEventListener('resize', () => this.pipeline.resize(true));
+    this.bindUi();
+    requestAnimationFrame(this.loop);
+  }
+
+  private spawnCrabs() {
+    const cands: V2[] = [[-12, 128], [38, 114], [66, 84], [92, 72], [86, 18], [118, -56], [150, -84], [-84, 122], [20, 126], [136, 44], [104, 8]];
+    let seed = 10;
+    for (const [x, z] of cands) {
+      const h = heightAt(x, z);
+      if (h < -1.3 || h > 3.2) continue;
+      const c = new Crab(new THREE.Vector3(x, h, z), false, seed++);
+      this.crabs.push(c);
+    }
+    this.guardian = new Crab(new THREE.Vector3(POI.plaza[0] + 2, heightAt(POI.plaza[0] + 2, POI.plaza[1]), POI.plaza[1]), true, 99);
+    this.guardian.aggroRange = 13;
+    this.crabs.push(this.guardian);
+    for (const c of this.crabs) {
+      this.scene.add(c.object);
+      c.onAttack = (cr) => this.crabAttack(cr);
+      c.onAlert = () => { this.audio.crabAlert(); this.combatTimer = 6; };
+      c.onDeath = (cr) => this.crabDied(cr);
+    }
+  }
+
+  private wirePlayer() {
+    const p = this.player;
+    p.onStep = (s) => {
+      const surf = p.swimming || p.wading > 0.1 ? 'water' : this.surfaceUnderPlayer();
+      this.audio.step(surf, s);
+      if (surf === 'sand' || surf === 'path') this.particles.burst(p.pos.clone().add(new THREE.Vector3(0, 0.05, 0)), 2, 0xe8cfa6, { speed: 0.8, up: 1.2, size: 0.05, life: 0.5, gravity: 6 });
+      if (surf === 'water') this.particles.burst(new THREE.Vector3(p.pos.x, this.env.waterLevel + 0.05, p.pos.z), 4, 0xe8fbff, { speed: 1.5, up: 2.2, size: 0.06, life: 0.5 });
+    };
+    p.onLand = (v) => { this.audio.land(); if (v > 9) this.camRig.addShake(0.3); };
+    p.onSplash = () => { this.audio.splash(); this.particles.burst(new THREE.Vector3(p.pos.x, this.env.waterLevel, p.pos.z), 14, 0xe8fbff, { speed: 2.5, up: 4, size: 0.08 }); };
+    p.onStrike = (kind) => this.onStrike(kind);
+  }
+
+  // ======================= UI wiring =======================
+  private bindUi() {
+    $('btn-new').addEventListener('click', () => { this.audio.uiClick(); this.newGame(); });
+    $('btn-continue').addEventListener('click', () => { this.audio.uiClick(); this.continueGame(); });
+    $('btn-menu-settings').addEventListener('click', () => { this.audio.uiClick(); this.openPanel('config'); });
+    $('btn-menu-help').addEventListener('click', () => { this.audio.uiClick(); this.openPanel('controles'); });
+    $('btn-skip').addEventListener('click', () => this.cinematic?.skip());
+    $('btn-revive').addEventListener('click', () => this.revive());
+    document.querySelectorAll('.btn').forEach((b) => b.addEventListener('mouseenter', () => this.audio.uiHover()));
+    this.canvas.addEventListener('click', () => { if (this.state === 'play' || this.state === 'photo') this.input.requestLock(); });
+    document.addEventListener('pointerlockchange', () => {
+      // losing pointer lock while playing = pause (Esc in browsers)
+      if (!document.pointerLockElement && this.state === 'play' && !this.ignoreUnlock) this.openPanel('pausa');
+      this.ignoreUnlock = false;
+    });
+    $('photo-shot').addEventListener('click', () => this.takePhoto());
+    $('photo-exit').addEventListener('click', () => this.exitPhoto());
+    const hour = $('photo-hour') as HTMLInputElement;
+    hour.addEventListener('input', () => { this.days = Math.floor(this.days) + Number(hour.value) / 24; });
+    ($('photo-fov') as HTMLInputElement).addEventListener('input', (e) => { this.camera.fov = Number((e.target as HTMLInputElement).value); this.camera.updateProjectionMatrix(); });
+    ($('photo-vig') as HTMLInputElement).addEventListener('input', () => { /* handled in grade */ });
+    const save = readSave();
+    if (save) {
+      $('btn-continue').classList.remove('hidden');
+      $('btn-new').classList.remove('primary');
+      const d = new Date(save.savedAt);
+      $('menu-save-info').textContent = `Último salvamento: ${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · Dia ${Math.floor(save.days)}`;
+    }
+  }
+  private ignoreUnlock = false;
+
+  // ======================= flow =======================
+  /** Called after the user's first click (audio unlock). */
+  async enter() {
+    await this.audio.start().catch(() => {});
+    this.applyAudio();
+    this.playIntro();
+  }
+
+  private captionEl = $('caption');
+  private setCaption = (text: string | null, title = false) => {
+    if (!text) { this.captionEl.classList.remove('show'); return; }
+    this.captionEl.className = 'caption' + (title ? ' title' : '');
+    this.captionEl.innerHTML = text;
+    void this.captionEl.offsetWidth;
+    this.captionEl.classList.add('show');
+  };
+
+  playIntro() {
+    this.state = 'intro';
+    this.env.fogScale = 0.55;
+    this.days = 3 + 17.1 / 24;
+    this.audio.musicIntensity = 1.3;
+    $('letterbox').classList.add('on');
+    $('btn-skip').classList.remove('hidden');
+    const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const ph = this.player.pos;
+    const shots: Shot[] = [
+      { dur: 8, from: V(300, 70, 380), to: V(185, 38, 245), lookFrom: V(0, 18, 0), lookTo: V(40, 6, 20), fovFrom: 50, fovTo: 55, caption: 'Dizem que a magia caiu do céu…', captionAt: 1.2, captionFor: 5.5 },
+      { dur: 8, from: V(70, 7, 96), to: V(112, 4.5, 50), lookFrom: V(110, 1, 30), lookTo: V(136, 3, 22), fovFrom: 55, fovTo: 50, caption: '…e que o mar guarda o que a lua esconde.', captionAt: 1, captionFor: 5.5 },
+      { dur: 7, from: V(78, 24, -12), to: V(52, 40, -46), lookFrom: V(14, 34, -70), lookTo: V(8, 42, -76), fovFrom: 55, fovTo: 50 },
+      { dur: 9, from: V(-18, 22, 132), to: V(ph.x + 3.5, ph.y + 2.1, ph.z + 5.5), lookFrom: V(-50, 4, 100), lookTo: V(ph.x, ph.y + 1.3, ph.z), fovFrom: 55, fovTo: 45, caption: 'Zap Adventures<small>A Ilha das Marés</small>', captionAt: 3.5, captionFor: 5.2, title: true },
+    ];
+    this.cinematic = new Cinematic(shots, this.camera, this.setCaption);
+  }
+
+  private showMenu() {
+    this.env.fogScale = 0.8;
+    this.state = 'menu';
+    this.cinematic = null;
+    $('letterbox').classList.remove('on');
+    $('btn-skip').classList.add('hidden');
+    this.setCaption(null);
+    $('menu').classList.remove('hidden');
+    this.hud.show(false);
+    this.audio.musicIntensity = 1.1;
+    this.camera.fov = 50; this.camera.updateProjectionMatrix();
+  }
+
+  newGame() {
+    $('menu').classList.add('hidden');
+    this.days = START_DAYS;
+    this.playTime = 0;
+    this.flags.clear();
+    this.discovered.clear();
+    this.inv.load({});
+    this.prog.load({ level: 1, xp: 0, skills: { lenhador: { level: 1, xp: 0 }, mineracao: { level: 1, xp: 0 }, coleta: { level: 1, xp: 0 }, combate: { level: 1, xp: 0 }, exploracao: { level: 1, xp: 0 } } });
+    this.quests.index = 0;
+    this.player.teleport(POI.playerStart[0], POI.playerStart[1], Math.PI * 0.85);
+    this.player.hp = this.player.maxHp = this.prog.maxHp;
+    this.player.maxStamina = this.prog.maxStamina; this.player.stamina = this.player.maxStamina;
+    this.player.equip('mao');
+    this.startPlay();
+    this.hud.toast('Clique na tela para controlar a câmera · <span class="kbd">Tab</span> inventário · <span class="kbd">Esc</span> pausa', 6);
+    this.save(false);
+  }
+
+  continueGame() {
+    const s = readSave();
+    if (!s) return this.newGame();
+    $('menu').classList.add('hidden');
+    this.loadFrom(s);
+    this.startPlay();
+    this.hud.toast('Jornada retomada.', 2.5);
+  }
+
+  private startPlay() {
+    this.env.fogScale = QUALITY[this.settings.quality].drawDistance;
+    this.state = 'play';
+    this.audio.musicIntensity = 0.85;
+    this.camera.fov = this.settings.fov; this.camera.updateProjectionMatrix();
+    this.camRig.yaw = this.player.yaw + Math.PI;
+    this.camRig.pitch = 0.25;
+    this.camRig.snap(this.player.pos);
+    this.hud.show(true);
+    this.hud.hidden = this.settings.hudHidden;
+    this.hud.hotbarUpdate(this.player.equipped, (t) => this.owns(t));
+    this.hud.setQuest(this.quests.current.title, this.quests.current.detail(this.questCtx()));
+    this.applyDoorState();
+    this.input.requestLock();
+  }
+
+  private toMenu() {
+    this.save(false);
+    this.closePanel(false);
+    this.hud.show(false);
+    this.ignoreUnlock = true;
+    this.input.exitLock();
+    this.days = 3 + 17.1 / 24;
+    this.showMenu();
+    $('btn-continue').classList.remove('hidden');
+    $('btn-new').classList.remove('primary');
+  }
+
+  openPanel(tab: PanelTab) {
+    if (this.state === 'play') { this.ignoreUnlock = true; this.input.exitLock(); }
+    const from = this.state;
+    this.panelReturn = from === 'menu' ? 'menu' : 'play';
+    if (from !== 'menu') this.state = 'panel';
+    this.panels.show(tab);
+    this.audio.uiOpen();
+  }
+  private panelReturn: 'menu' | 'play' = 'play';
+  closePanel(lock = true) {
+    this.panels.close();
+    if (this.panelReturn === 'menu') return;
+    this.state = 'play';
+    if (lock) this.input.requestLock();
+  }
+
+  // ======================= items / crafting =======================
+  owns(t: ToolId) { return t === 'mao' || this.inv.has(t as ItemId); }
+  amuletBonus() { return this.inv.has('amuleto') ? 25 : 0; }
+  craft(i: number) {
+    const r = RECIPES[i];
+    if (this.inv.craft(r)) {
+      this.audio.craft();
+      this.prog.gain('coleta', 8);
+      this.hud.toast(`${ITEMS[r.out].icon} ${ITEMS[r.out].name} fabricado!`, 2.2);
+      if (ITEMS[r.out].kind === 'ferramenta') this.player.equip(r.out as ToolId);
+      if (r.out === 'amuleto') { this.player.maxHp = this.prog.maxHp + 25; this.player.hp += 25; }
+      this.hud.hotbarUpdate(this.player.equipped, (t) => this.owns(t));
+    }
+  }
+  useItem(id: ItemId) {
+    const def = ITEMS[id];
+    if (def.kind !== 'consumivel' || !def.heal) return;
+    if (this.player.hp >= this.player.maxHp) { this.hud.toast('Você já está com a vida cheia.', 1.6); return; }
+    if (this.inv.remove(id)) {
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + def.heal);
+      this.audio.eat();
+      this.hud.message(`${def.icon} +${def.heal} de vida`);
+    }
+  }
+
+  // ======================= combat =======================
+  private onStrike(kind: string) {
+    const p = this.player;
+    if (kind === 'gather' && this.gatherTarget) { this.applyGather(this.gatherTarget); return; }
+    // attack: crabs first
+    let hitAny = false;
+    const tool = TOOLS[p.equipped];
+    for (const c of this.crabs) {
+      if (!c.alive) continue;
+      const dx = c.pos.x - p.pos.x, dz = c.pos.z - p.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > tool.reach + c.radius) continue;
+      const dot = (dx * p.forward.x + dz * p.forward.z) / (d || 1);
+      if (dot < 0.35 && d > c.radius) continue;
+      const combo = p.combo === 2 ? 1.35 : 1;
+      const dmg = tool.damage * combo * (1 + (this.prog.skills.combate.level - 1) * 0.04);
+      const stunned = c.state === 'stunned';
+      const dealt = c.takeHit(dmg, p.pos, tool.stoneBonus);
+      hitAny = true;
+      const at = c.pos.clone().add(new THREE.Vector3(0, c.radius, 0));
+      this.hud.damageNumber(at, this.camera, String(dealt), stunned ? 'crit' : dealt < dmg * 0.7 ? 'weak' : '');
+      this.particles.burst(at, 8, dealt < dmg * 0.7 ? 0xa496ae : 0xffd39a, { speed: 3, up: 3, size: 0.08 });
+      if (dealt < dmg * 0.7) this.audio.shellHit(); else this.audio.hit();
+      this.hitStop = 0.06;
+      if (this.settings.cameraShake) this.camRig.addShake(0.25);
+      this.prog.gain('combate', 3);
+      this.combatTimer = 6;
+    }
+    if (!hitAny) {
+      // swinging a fitting tool at a resource also works
+      const node = this.resources.findTarget(p.pos, p.forward, this.env.night > 0.5, tool.reach);
+      if (node && RES[node.type].tools !== 'any') this.applyGather(node);
+      else this.audio.whoosh();
+    }
+  }
+
+  private crabAttack(c: Crab) {
+    const p = this.player;
+    if (p.dead) return;
+    const dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z;
+    const d = Math.hypot(dx, dz);
+    this.audio.crabClack();
+    if (d > c.radius + 1.5 || Math.abs(p.pos.y - c.pos.y) > 2) return;
+    const facingCrab = (-dx * p.forward.x + -dz * p.forward.z) / (d || 1) > 0.3;
+    const head = p.pos.clone().add(new THREE.Vector3(0, 1.6, 0));
+    if (p.invuln > 0 && p.action === 'roll') { this.hud.damageNumber(head, this.camera, 'Esquiva!', 'weak'); return; }
+    if (p.parrying && facingCrab) {
+      c.stun();
+      this.audio.parry();
+      this.hud.damageNumber(head, this.camera, 'Aparado!', 'crit');
+      this.particles.burst(c.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 12, 0xfff2b0, { speed: 4, up: 3, size: 0.06 });
+      this.prog.gain('combate', 6);
+      this.hitStop = 0.12;
+      return;
+    }
+    if (p.blocking && facingCrab) {
+      p.useStamina(18);
+      const dmg = Math.round(c.damage * 0.25);
+      if (p.damage(dmg)) this.hud.damageNumber(head, this.camera, `-${dmg}`, 'weak');
+      this.audio.block();
+      p.pos.addScaledVector(new THREE.Vector3(dx, 0, dz).normalize(), 0.4);
+      return;
+    }
+    if (p.damage(Math.round(c.damage))) {
+      this.audio.hurt();
+      this.hud.damageNumber(head, this.camera, `-${Math.round(c.damage)}`);
+      if (this.settings.cameraShake) this.camRig.addShake(0.5);
+      p.vel.addScaledVector(new THREE.Vector3(dx, 0, dz).normalize(), 6);
+      if (p.dead) this.onDeath();
+    }
+  }
+
+  private crabDied(c: Crab) {
+    this.audio.crabDie();
+    this.particles.burst(c.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 22, 0xa496ae, { speed: 4, up: 5, size: 0.12 });
+    this.prog.gain('combate', c.guardian ? 60 : 18);
+    const drops: [ItemId, number][] = c.guardian ? [['pedra', 4], ['concha', 3], ['cobre', 2]] : [['pedra', 1], ['concha', 1]];
+    for (const [id, n] of drops) this.inv.add(id, n);
+    this.audio.pickup();
+    if (c.guardian) {
+      this.flags.add('guardian_dead');
+      this.hud.toast('O Guardião de Pedra se desfaz em areia e musgo…', 4, true);
+    }
+    c.respawnAt = this.time + (c.guardian ? 1e9 : 150);
+    setTimeout(() => { if (!c.alive) c.object.visible = false; }, 2500);
+  }
+
+  private onDeath() {
+    this.state = 'dead';
+    this.ignoreUnlock = true;
+    this.input.exitLock();
+    setTimeout(() => $('death').classList.remove('hidden'), 1200);
+  }
+  private revive() {
+    $('death').classList.add('hidden');
+    this.player.dead = false;
+    this.player.hp = this.player.maxHp * 0.6;
+    this.player.teleport(POI.campfire[0] + 2.5, POI.campfire[1] + 1.5, Math.PI);
+    this.camRig.snap(this.player.pos);
+    // lose a bit of the gathered resources (cozy penalty)
+    for (const id of ['madeira', 'pedra', 'fibra'] as ItemId[]) { const n = Math.floor(this.inv.count(id) * 0.25); if (n) this.inv.remove(id, n); }
+    this.state = 'play';
+    this.input.requestLock();
+  }
+
+  // ======================= gathering & interactions =======================
+  private applyGather(n: ResNode) {
+    const def = RES[n.type];
+    const tool = this.player.equipped;
+    if (def.tools !== 'any' && !def.tools.includes(tool)) {
+      this.audio.denied();
+      this.hud.toast(def.needMsg ?? 'Ferramenta errada.', 2.6);
+      if (n.type === 'ferro') { this.audio.mine(); this.resources.hit(n); n.hp = def.hits; }
+      return;
+    }
+    const at = new THREE.Vector3(n.x, n.y + Math.min(1.2, n.height * 0.4), n.z);
+    this.particles.burst(at, 7, def.chip, { speed: 2.5, up: 3, size: 0.08 });
+    if (def.sound === 'wood') this.audio.chop(); else if (def.sound === 'stone') this.audio.mine(); else if (def.sound === 'shell') this.audio.shell(); else this.audio.leaf();
+    if (n.type === 'arvore' || n.type === 'palmeira') this.particles.burst(at.clone().setY(n.y + n.height * 0.8), 6, 0x7fb35a, { speed: 2, up: 0.5, size: 0.1, gravity: 3, life: 1.6 });
+    if (this.resources.hit(n)) {
+      const fromDir = new THREE.Vector3(n.x - this.player.pos.x, 0, n.z - this.player.pos.z).normalize();
+      this.resources.harvest(n, this.time, fromDir);
+      const qty = def.qty[0] + Math.floor(Math.random() * (def.qty[1] - def.qty[0] + 1));
+      if (qty > 0) this.inv.add(def.item, qty);
+      if (n.type === 'palmeira' && Math.random() < 0.6) this.inv.add('fruta', 1);
+      this.prog.gain(def.skill, def.xp);
+      if (n.type === 'arvore' || n.type === 'palmeira') { this.audio.treeFall(); this.flags.add('cut_tree'); }
+      else this.audio.pickup();
+    }
+  }
+
+  private interactTarget(): { label: string; warn?: boolean; act: () => void } | null {
+    const p = this.player;
+    const pos = p.pos;
+    const near = (x: number, z: number, r: number) => Math.hypot(x - pos.x, z - pos.z) < r;
+    // NPC
+    if (near(this.npc.pos.x, this.npc.pos.z, 2.6) && Math.abs(this.npc.pos.y - pos.y) < 2) return { label: `Conversar com ${this.npc.name}`, act: () => this.talkNpc() };
+    // fragments
+    for (const f of this.structures.fragments) {
+      if (this.flags.has(`frag_${f.id}`) || !f.mesh.visible) continue;
+      if (near(f.pos.x, f.pos.z, 2.2) && Math.abs(f.pos.y - pos.y) < 2.2) {
+        if (f.pos.y < this.env.waterLevel - 0.3 || (f.id === 1 && this.env.waterLevel > -1.3)) return { label: 'O altar ainda está submerso… só a maré viva (lua cheia ou nova) baixa o bastante', warn: true, act: () => {} };
+        return { label: `Pegar ${f.name}`, act: () => this.takeFragment(f.id) };
+      }
+    }
+    // sun door
+    const door = this.structures.door.pos;
+    if (!this.flags.has('door_open') && near(door.x, door.z, 4.2)) {
+      const n = this.inv.count('fragmento');
+      return n >= 3 ? { label: 'Encaixar os três fragmentos na Porta do Sol', act: () => this.openDoor() }
+        : { label: `A Porta do Sol tem três pedestais vazios (${n}/3 fragmentos)`, warn: true, act: () => this.hud.toast('Três pedestais. Três encaixes do tamanho de um cristal…', 3) };
+    }
+    // chest
+    const ch = this.structures.chest.pos;
+    if (!this.flags.has('chest_open') && near(ch.x, ch.z, 2.2)) return { label: 'Abrir o baú', act: () => this.openChest() };
+    // campfire
+    const fire = this.structures.campfire.pos;
+    if (near(fire.x, fire.z, 3.2)) return { label: 'Descansar na fogueira', act: () => this.restMenu() };
+    // sign
+    const s = this.structures.sign;
+    if (near(s.x, s.z, 2)) return { label: 'Ler a placa', act: () => this.hud.toast('“Ruínas a leste — só na maré baixa. Bosque ao norte. — N.”', 4) };
+    // resources
+    const node = this.resources.findTarget(pos, p.forward, this.env.night > 0.5);
+    if (node) {
+      const def = RES[node.type];
+      const ok = def.tools === 'any' || def.tools.includes(p.equipped);
+      const needTool = def.tools !== 'any' && def.tools.length && !ok && this.owns(def.tools[0]);
+      const label = ok ? `${def.verb} · ${def.name}` : needTool ? `${def.name} — equipe ${TOOLS[def.tools[0] as ToolId].name} (${HOTBAR.indexOf(def.tools[0] as ToolId) + 1})` : `${def.name} — ${def.needMsg ?? ''}`;
+      return { label, warn: !ok, act: () => this.startGather(node) };
+    }
+    return null;
+  }
+
+  private startGather(n: ResNode) {
+    const def = RES[n.type];
+    if (def.tools === 'any') {
+      if (this.player.startAction('interact')) this.pendingPick = { node: n };
+      return;
+    }
+    if (!def.tools.includes(this.player.equipped)) {
+      // auto-equip if owned
+      const t = def.tools[0] as ToolId | undefined;
+      if (t && this.owns(t)) { this.player.equip(t); this.hud.hotbarUpdate(t, (x) => this.owns(x)); }
+      else { this.audio.denied(); this.hud.toast(def.needMsg ?? 'Ferramenta errada.', 2.6); return; }
+    }
+    this.gatherTarget = n;
+    const dx = n.x - this.player.pos.x, dz = n.z - this.player.pos.z;
+    this.player.yaw = Math.atan2(dx, dz);
+    this.player.startAction('gather');
+  }
+
+  private talkNpc() {
+    this.npc.talking = true;
+    this.npc.greet();
+    this.state = 'dialog';
+    this.ignoreUnlock = true;
+    this.input.exitLock();
+    const q = this.quests.current.id;
+    let lines: DialogLine[];
+    if (!this.flags.has('talked_nai')) {
+      lines = [
+        { text: 'Ah, finalmente acordou! O mar te trouxe junto com a madeira de ontem. Eu sou Nai — pesco nesta enseada desde antes de você nascer.' },
+        { text: 'Está vendo aquelas pedras lá longe, a leste? São ruínas. Quando a maré baixa, elas aparecem… e com elas, coisas que brilham.' },
+        { text: 'Mas ninguém vai longe de mãos vazias. Junte madeira de praia, pedras soltas e capim. Com isso, um machado de pedra se faz num instante.' },
+        { text: 'E cuidado com as pedras que andam na areia. Caranguejos de casca de pedra. De frente eles são moles; por trás, a casca é dura feito rocha.' },
+      ];
+      this.flags.add('talked_nai');
+    } else if (q === 'mare' || q === 'guardiao') {
+      lines = [{ text: `Agora a maré está ${tideLevel(this.days) < 0 ? 'baixa — corre que ela volta!' : 'alta. Descanse na fogueira se quiser esperar a vazante.'} A maré baixa duas vezes por dia, perto das 5h e das 17h.` },
+        { text: 'Na praça das ruínas mora um caranguejo enorme. Dizem que ele guarda uma porta com o desenho do sol. Bloqueie no instante do golpe dele e ele fica tonto.' }];
+    } else if (q === 'fragmentos') {
+      lines = [{ text: 'Fragmentos do céu… minha avó dizia que a magia caiu de lá de cima. Um deles só aparece quando a lua está cheia ou nova e o mar baixa de verdade — a maré viva.' },
+        { text: 'E lá no penhasco, perto da árvore vermelha, algo brilha à noite. Eu vejo daqui, quando acendo a fogueira.' }];
+    } else if (this.flags.has('door_open')) {
+      lines = [{ text: 'Você viu a luz no céu? Aquela luz violeta… sempre esteve lá. Talvez a magia nunca tenha sido magia. Talvez alguém lá em cima esteja esperando.' }];
+    } else {
+      lines = [{ text: this.env.night > 0.5 ? 'Noite boa para histórias. Mas também para os caranguejos — à noite eles ficam bravos.' : 'O mar está calmo hoje. Bom dia para coletar.' }];
+    }
+    this.dialog.start(this.npc.name, lines, () => {
+      this.npc.talking = false;
+      this.state = 'play';
+      this.input.requestLock();
+    });
+  }
+
+  private restMenu() {
+    this.state = 'dialog';
+    this.ignoreUnlock = true;
+    this.input.exitLock();
+    this.save(false);
+    const go = (deltaDays: number) => { this.restTarget = this.days + deltaDays; this.state = 'rest'; this.player.sitting = true; };
+    this.dialog.start('Fogueira', [{
+      text: `O fogo estala. Jogo salvo. ${tideName(this.days)}, ${formatClock(this.days)}. Quanto tempo quer descansar?`,
+      options: [
+        { label: 'Até a maré baixa', action: () => go(daysUntilLowTide(this.days) + 0.005) },
+        { label: 'Até o anoitecer', action: () => go(daysUntilHour(this.days, 19.5)) },
+        { label: 'Até o amanhecer', action: () => go(daysUntilHour(this.days, 6.5)) },
+        { label: 'Só aquecer as mãos', action: () => {} },
+      ],
+    }], () => {
+      this.player.hp = this.player.maxHp;
+      if (this.state === 'dialog') { this.state = 'play'; this.input.requestLock(); }
+    });
+  }
+
+  private takeFragment(id: number) {
+    const f = this.structures.fragments[id];
+    this.flags.add(`frag_${id}`);
+    f.mesh.visible = false;
+    f.light.intensity = 0;
+    this.inv.add('fragmento', 1);
+    this.audio.fragment();
+    this.particles.burst(f.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 30, 0x5ff2e8, { speed: 3, up: 4, size: 0.07, gravity: 2, life: 1.6 });
+    this.prog.gain('exploracao', 40);
+    this.hud.toast(`${iconImg("fragmento", "ico big")} ${f.name}<br><small>Morno ao toque. Ele pulsa no ritmo da maré.</small>`, 4, true);
+    this.player.startAction('interact');
+  }
+
+  private openChest() {
+    this.flags.add('chest_open');
+    this.audio.chest();
+    this.inv.add('concha', 4); this.inv.add('cobre', 2); this.inv.add('fibra', 3);
+    this.hud.toast('Dentro do baú: conchas, cobre… e um bilhete: “A porta abre com o que cai do céu.”', 4.5);
+    this.prog.gain('exploracao', 30);
+    this.structures.chest.lid.rotation.x = -1.2;
+  }
+
+  private openDoor() {
+    this.inv.remove('fragmento', 3);
+    this.flags.add('door_open');
+    this.doorAnim = 0;
+    this.audio.door();
+    this.player.startAction('interact');
+    this.applyDoorState();
+    // short cutscene: pull back from the door and follow the beam into the sky
+    const d = this.structures.door.pos;
+    const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    this.state = 'cutscene';
+    this.ignoreUnlock = true;
+    this.input.exitLock();
+    this.hud.show(false);
+    $('letterbox').classList.add('on');
+    this.cinematic = new Cinematic([
+      { dur: 5, from: V(d.x - 6, d.y + 1.6, d.z + 5), to: V(d.x - 13, d.y + 2.6, d.z + 8), lookFrom: V(d.x + 2, d.y + 2.2, d.z), lookTo: V(d.x + 2, d.y + 3, d.z), fovFrom: 50, fovTo: 55 },
+      { dur: 6, from: V(d.x - 30, d.y + 6, d.z + 22), to: V(d.x - 40, d.y + 20, d.z + 34), lookFrom: V(d.x + 2, d.y + 3, d.z), lookTo: V(d.x + 16, d.y + 30, d.z - 14), fovFrom: 55, fovTo: 62, caption: 'A luz subiu… e algo, lá em cima, respondeu.', captionAt: 1.5, captionFor: 4 },
+    ], this.camera, this.setCaption);
+  }
+
+  private applyDoorState() {
+    const open = this.flags.has('door_open');
+    const d = this.structures.door;
+    d.collider.active = !open;
+    // crystals on the sockets
+    if (open && this.socketCrystals.length === 0) {
+      for (const s of d.sockets) {
+        const c = this.structures.fragments[0].mesh.children[0].clone();
+        c.position.copy(s.position).add(new THREE.Vector3(0, 0.25, 0));
+        c.scale.setScalar(0.7);
+        this.structures.group.add(c);
+        this.socketCrystals.push(c);
+      }
+    }
+    for (const f of this.structures.fragments) {
+      const taken = this.flags.has(`frag_${f.id}`);
+      f.mesh.visible = !taken;
+      f.light.intensity = taken ? 0 : 2.5;
+    }
+    if (open && this.doorAnim < 0) this.doorAnim = 99; // already open (loaded save)
+    if (!open) { this.doorAnim = -1; d.slabL.position.z = d.pos.z - 0.95; d.slabR.position.z = d.pos.z + 0.95; }
+    if (this.flags.has('chest_open')) this.structures.chest.lid.rotation.x = -1.2;
+  }
+
+  private updateDoor(dt: number) {
+    const d = this.structures.door;
+    const mat = d.symbol.material as THREE.MeshStandardMaterial;
+    if (this.doorAnim < 0) { mat.emissiveIntensity = this.inv.count('fragmento') * 0.15 * (0.6 + 0.4 * Math.sin(this.time * 2)); return; }
+    this.doorAnim += dt;
+    const t = this.doorAnim;
+    const open = smoothstep(1.5, 5.5, t);
+    d.slabL.position.z = d.pos.z - 0.95 - open * 1.7;
+    d.slabR.position.z = d.pos.z + 0.95 + open * 1.7;
+    mat.emissiveIntensity = smoothstep(0, 1.5, t) * (2.2 + Math.sin(this.time * 3) * 0.4);
+    d.light.intensity = smoothstep(0.5, 3, t) * 9;
+    (d.inner.material as THREE.MeshBasicMaterial).opacity = smoothstep(1.5, 4.5, t) * (0.55 + 0.1 * Math.sin(this.time * 2.5));
+    if (!this.beam) {
+      const g = new THREE.CylinderGeometry(0.6, 1.4, 400, 12, 1, true);
+      g.translate(0, 200, 0);
+      this.beam = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xa98cff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      this.beam.position.set(d.pos.x + 6, 2, d.pos.z);
+      // tilt towards the violet light in the sky
+      const target = this.env.sky.uniforms.uMysteryDir.value.clone();
+      this.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), target);
+      this.scene.add(this.beam);
+    }
+    (this.beam.material as THREE.MeshBasicMaterial).opacity = smoothstep(3, 6, t) * (0.35 + 0.1 * Math.sin(this.time * 4));
+    this.env.sky.uniforms.uMystery.value = Math.max(this.env.sky.uniforms.uMystery.value, smoothstep(3, 7, t) * 1.4);
+    if (t < 6 && this.settings.cameraShake) this.camRig.addShake(dt * 0.8);
+    if (t > 6.5 && !this.flags.has('ending_seen')) {
+      this.flags.add('ending_seen');
+      this.hud.toast('A luz subiu ao céu — e algo, lá em cima, respondeu.<br><small>Capítulo I concluído · continue explorando a ilha</small>', 8, true);
+      this.audio.quest();
+      this.save(false);
+    }
+  }
+
+  // ======================= photo mode =======================
+  enterPhoto() {
+    this.state = 'photo';
+    this.photoCam.pos.copy(this.camera.position);
+    const dir = new THREE.Vector3(); this.camera.getWorldDirection(dir);
+    this.photoCam.yaw = Math.atan2(dir.x, dir.z);
+    this.photoCam.pitch = Math.asin(clamp(dir.y, -1, 1));
+    $('photo-ui').classList.remove('hidden');
+    ($('photo-hour') as HTMLInputElement).value = String(hourOf(this.days));
+    ($('photo-fov') as HTMLInputElement).value = String(this.camera.fov);
+    this.hud.show(false);
+    this.input.requestLock();
+  }
+  exitPhoto() {
+    $('photo-ui').classList.add('hidden');
+    this.camera.fov = this.settings.fov; this.camera.updateProjectionMatrix();
+    this.state = 'play';
+    this.hud.show(true);
+    this.input.requestLock();
+  }
+  takePhoto() {
+    const ui = $('photo-ui');
+    ui.style.visibility = 'hidden';
+    const url = this.pipeline.capture();
+    ui.style.visibility = '';
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ilha-das-mares-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
+    a.click();
+    const f = $('flash'); f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 60);
+    this.audio.uiClick();
+  }
+
+  // ======================= save =======================
+  save(manual: boolean) {
+    if (this.state === 'loading' || this.state === 'intro') return;
+    const p = this.player;
+    const d: SaveData = {
+      version: 1, savedAt: Date.now(), days: this.days,
+      player: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, hp: p.hp, equipped: p.equipped },
+      inventory: this.inv.toJSON(), progression: this.prog.toJSON(), quest: this.quests.index,
+      flags: [...this.flags, ...[...this.discovered].map((r) => `region_${r}`)], resources: this.resources.toJSON(this.time) as [number, number][], playTime: this.playTime,
+    };
+    const ok = writeSave(d);
+    this.lastSave = this.time;
+    if (manual) this.hud.toast(ok ? 'Jogo salvo.' : 'Não foi possível salvar (armazenamento bloqueado).', 2);
+  }
+  private loadFrom(s: SaveData) {
+    this.days = s.days;
+    this.playTime = s.playTime ?? 0;
+    this.inv.load(s.inventory);
+    this.prog.load(s.progression as any);
+    this.quests.index = s.quest;
+    this.flags = new Set(s.flags.filter((f) => !f.startsWith('region_')));
+    this.discovered = new Set(s.flags.filter((f) => f.startsWith('region_')).map((f) => f.slice(7)));
+    this.resources.load(s.resources, this.time);
+    this.player.maxHp = this.prog.maxHp + this.amuletBonus();
+    this.player.maxStamina = this.prog.maxStamina;
+    this.player.teleport(s.player.x, s.player.z, s.player.yaw);
+    this.player.hp = Math.max(30, s.player.hp);
+    this.player.equip(this.owns(s.player.equipped as ToolId) ? (s.player.equipped as ToolId) : 'mao');
+    if (this.flags.has('guardian_dead')) { this.guardian.hp = 0; (this.guardian as any).state = 'dead'; this.guardian.object.visible = false; this.guardian.respawnAt = 1e12; }
+    this.applyDoorState();
+  }
+
+  // ======================= settings =======================
+  /** Automatic fallback when the machine can't hold ~40 FPS even at the lowest dynamic resolution. */
+  private lowerQuality() {
+    if (!this.settings.autoQuality || this.state !== 'play') return;
+    const order: Settings['quality'][] = ['ultra', 'alto', 'equilibrado', 'economico'];
+    const i = order.indexOf(this.settings.quality);
+    if (i < 0 || i >= order.length - 1) return;
+    this.settings.quality = order[i + 1];
+    this.pipeline.dynScale = 0.85;
+    this.applySettings();
+    this.hud.toast(`Qualidade ajustada para <b>${QUALITY[this.settings.quality].label}</b> para o jogo rodar mais liso`, 3.5);
+  }
+
+  applySettings() {
+    const s = this.settings;
+    saveSettings(s);
+    const q = QUALITY[s.quality];
+    this.pipeline.userScale = s.resolutionScale;
+    this.pipeline.apply(s);
+    this.grass?.setDensity(q.grassBlades, q.grassRadius);
+    this.env?.setShadowQuality(q.shadowMap, q.shadows);
+    if (this.env) this.env.fogScale = q.drawDistance;
+    terrainUniforms.uCaustics.value = q.caustics ? 1 : 0;
+    if (this.state === 'play' || this.state === 'panel') { this.camera.fov = s.fov; this.camera.updateProjectionMatrix(); }
+    this.hud.showFps(s.showFps);
+    this.hud.hidden = s.hudHidden;
+    this.applyAudio();
+  }
+  private applyAudio() {
+    const s = this.settings;
+    Object.assign(this.audio.volumes, { master: s.volMaster, music: s.volMusic, sfx: s.volSfx, amb: s.volAmbience, muted: s.muted });
+    this.audio.applyVolumes();
+  }
+  toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else document.documentElement.requestFullscreen().catch(() => {});
+  }
+
+  // ======================= helpers =======================
+  private questCtx() {
+    return { inv: this.inv, flags: this.flags, fragments: [0, 1, 2].filter((i) => this.flags.has(`frag_${i}`)).length, npcPos: [this.npc.pos.x, this.npc.pos.z] as V2 };
+  }
+  private surfaceUnderPlayer() {
+    const p = this.player.pos;
+    const g = this.collision.groundAt(p.x, p.z, p.y + 0.1);
+    if (g.onCollider) return g.onCollider.tag === 'pier' ? 'wood' : 'stone';
+    return surfaceAt(p.x, p.z, this.env.waterLevel);
+  }
+  private statsLine() {
+    const h = Math.floor(this.playTime / 3600), m = Math.floor((this.playTime % 3600) / 60);
+    return `Tempo de jogo ${h}h${String(m).padStart(2, '0')} · ${QUALITY[this.settings.quality].label}`;
+  }
+  private drawMap(c: HTMLCanvasElement) {
+    const q = this.quests.current;
+    const mk = q.marker?.(this.questCtx());
+    const markers = mk ? [{ x: mk[0], z: mk[1], label: q.title, color: '#f2665a' }] : [];
+    this.map.draw(c, this.env.waterLevel, { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw }, markers, this.discovered);
+  }
+  private weatherTarget(): number {
+    const s = this.settings.weather;
+    if (s === 'chuva') return 1;
+    if (s === 'limpo') return 0;
+    const day = Math.floor(this.days);
+    if (day <= 3) return 0;
+    const r = Math.abs(Math.sin(day * 91.17) * 43758.5) % 1;
+    const h = hourOf(this.days);
+    const start = 10 + r * 8;
+    return r < 0.3 && h > start && h < start + 2.5 ? 1 : 0;
+  }
+
+  // ======================= main loop =======================
+  private loop = () => {
+    requestAnimationFrame(this.loop);
+    const now = performance.now();
+    const rawDt = Math.min(0.05, (now - this.lastFrame) / 1000);
+    this.lastFrame = now;
+    this.frame(rawDt);
+    // fps
+    this.fps.frames++; this.fps.acc += rawDt; this.fps.ms = damp(this.fps.ms, rawDt * 1000, 5, rawDt);
+    if (this.fps.acc > 0.5) {
+      this.fps.value = this.fps.frames / this.fps.acc; this.fps.frames = 0; this.fps.acc = 0;
+      if (this.settings.showFps) {
+        const info = this.pipeline.renderer.info;
+        this.hud.setFps(`${this.fps.value.toFixed(0)} FPS · ${this.panels['host'].gpu.split(' —')[0]} · ${this.fps.ms.toFixed(1)} ms · ${info.render.calls} draws · ${(info.render.triangles / 1000).toFixed(0)}k tris · res ${(this.pipeline.dynScale * 100).toFixed(0)}%`);
+      }
+    }
+    if (this.state === 'play') this.pipeline.adapt(rawDt * 1000, this.settings.dynamicResolution);
+  };
+
+  /** One simulation + render step (also used by the test hooks). */
+  frame(rawDt: number) {
+    const input = this.input;
+    input.pollGamepad();
+    let dt = rawDt;
+    if (this.hitStop > 0) { this.hitStop -= rawDt; dt = rawDt * 0.05; }
+    this.time += rawDt;
+
+    // global keys
+    this.handleKeys();
+
+    const st = this.state;
+    if (st === 'intro' && this.cinematic) {
+      this.cinematic.update(rawDt);
+      if (this.cinematic.done) this.showMenu();
+    } else if (st === 'cutscene' && this.cinematic) {
+      this.cinematic.update(rawDt);
+      this.player.update(dt, { x: 0, z: 0, sprint: false, jump: false, crouch: false, aimYaw: this.player.yaw }, this.env.waterLevel);
+      this.updateWorld(dt);
+      if (this.cinematic.done) {
+        this.cinematic = null;
+        this.state = 'play';
+        $('letterbox').classList.remove('on');
+        this.hud.show(true);
+        this.camRig.snap(this.player.pos);
+        this.input.requestLock();
+      }
+    } else if (st === 'menu') {
+      // slow drift over the cove: pier, camp, forest and the red tree on the cliff
+      this.menuOrbit += rawDt * 0.05;
+      const s = Math.sin(this.menuOrbit), c2 = Math.cos(this.menuOrbit * 0.7);
+      this.camera.position.set(-4 + s * 10, 11 + c2 * 1.2, 152 + s * 4);
+      this.camera.lookAt(-44 + s * 4, 6, 88);
+    }
+
+    if (st === 'play' || st === 'rest') {
+      this.playTime += rawDt;
+      const speed = st === 'rest' ? 1 / 0.12 * (CYCLES.dayLengthSec / 24 / 40) : this.settings.timeSpeed;
+      if (st === 'rest') {
+        this.days = Math.min(this.restTarget, this.days + rawDt * (1 / 24) / 0.18); // ~1 game hour per 0.18 s
+        if (this.days >= this.restTarget) {
+          this.state = 'play';
+          this.player.sitting = false;
+          this.player.hp = this.player.maxHp;
+          this.hud.toast(`${formatClock(this.days)} · ${tideName(this.days)}`, 2.5);
+          this.input.requestLock();
+          this.save(false);
+        }
+      } else this.days += (dt / CYCLES.dayLengthSec) * speed;
+      this.updatePlay(dt);
+    } else if (st === 'photo') {
+      this.updatePhoto(rawDt);
+    } else if (st === 'dialog') {
+      this.dialog.update(rawDt);
+      this.updateWorld(dt);
+      this.cameraFollow(dt, true);
+    } else if (st === 'dead' || st === 'panel') {
+      this.updateWorld(dt * (st === 'panel' ? 0 : 1));
+      if (st === 'dead') this.cameraFollow(dt, true);
+    }
+    if (st === 'intro' || st === 'menu' || st === 'loading') this.updateWorld(dt, true);
+
+    // environment + render
+    const focus = st === 'intro' || st === 'menu' ? new THREE.Vector3(this.camera.position.x, 0, this.camera.position.z) : this.player.pos;
+    this.env.rainTarget = st === 'intro' || st === 'menu' ? 0 : this.weatherTarget();
+    this.env.update(this.days, rawDt, this.time, focus, this.camera, this.pipeline.renderer);
+    this.underwater = damp(this.underwater, this.camera.position.y < this.env.waterLevel - 0.05 ? 1 : 0, 10, rawDt);
+    this.pipeline.setUnderwater(this.underwater * 0.6);
+    this.updateAudio(rawDt);
+    this.hud.update(rawDt);
+    this.pipeline.render();
+    input.endFrame();
+  }
+
+  private handleKeys() {
+    const i = this.input;
+    const st = this.state;
+    const k = (c: string) => i.wasPressed(c);
+    if (st === 'dialog') {
+      if (k('KeyE') || k('Enter') || k('Space') || i.padPressed(0)) this.dialog.advance();
+      if (k('Escape')) this.dialog.close();
+      return;
+    }
+    if (st === 'panel') {
+      if (k('Escape') || (k('Tab') && this.panels.tab === 'inventario') || (k('KeyI') && this.panels.tab === 'inventario') || (k('KeyM') && this.panels.tab === 'mapa') || (k('KeyK') && this.panels.tab === 'personagem')) this.closePanel();
+      else if (k('Tab') || k('KeyI')) this.panels.show('inventario');
+      else if (k('KeyM')) this.panels.show('mapa');
+      return;
+    }
+    if (st === 'menu' && this.panels.open && k('Escape')) { this.panels.close(); return; }
+    if (st === 'photo') {
+      if (k('KeyP') || k('Escape')) this.exitPhoto();
+      if (k('KeyF')) this.takePhoto();
+      return;
+    }
+    if ((st === 'intro' || st === 'cutscene') && (k('Escape') || k('Space') || k('Enter'))) this.cinematic?.skip();
+    if (st !== 'play') return;
+    if (k('Tab') || k('KeyI') || i.padPressed(9)) this.openPanel('inventario');
+    else if (k('KeyM') || i.padPressed(8)) this.openPanel('mapa');
+    else if (k('KeyK')) this.openPanel('personagem');
+    else if (k('Escape')) this.openPanel('pausa');
+    else if (k('KeyP')) this.enterPhoto();
+    if (k('KeyH')) { this.settings.hudHidden = !this.settings.hudHidden; this.hud.hidden = this.settings.hudHidden; saveSettings(this.settings); }
+    if (k('KeyV')) { this.camRig.firstPerson = !this.camRig.firstPerson; }
+    if (k('KeyF')) this.useItem(this.inv.has('tonico') && this.player.hp < this.player.maxHp * 0.4 ? 'tonico' : this.inv.has('fruta') ? 'fruta' : 'bandagem');
+    HOTBAR.forEach((t, idx) => {
+      if (k(`Digit${idx + 1}`)) {
+        if (this.owns(t)) { this.player.equip(t); this.audio.uiClick(); }
+        else this.hud.toast(`Você ainda não tem: ${TOOLS[t].name}`, 1.8);
+        this.hud.hotbarUpdate(this.player.equipped, (x) => this.owns(x));
+      }
+    });
+    if (i.wheel && i.isDown('ShiftLeft')) {
+      // shift+wheel cycles tools
+      const owned = HOTBAR.filter((t) => this.owns(t));
+      const cur = owned.indexOf(this.player.equipped);
+      this.player.equip(owned[(cur + (i.wheel > 0 ? 1 : -1) + owned.length) % owned.length]);
+      this.hud.hotbarUpdate(this.player.equipped, (x) => this.owns(x));
+    }
+  }
+
+  private updatePlay(dt: number) {
+    const i = this.input, p = this.player;
+    const sens = 0.0022 * this.settings.sensitivity;
+    let lookDX = i.mouseDX * sens + i.padLook.x * 2.4 * dt;
+    let lookDY = i.mouseDY * sens * (this.settings.invertY ? -1 : 1) + i.padLook.y * 1.8 * dt * (this.settings.invertY ? -1 : 1);
+    if (this.state === 'rest') { lookDX = 0.04 * dt; lookDY = 0; }
+    // movement relative to camera
+    let mx = 0, mz = 0;
+    if (this.state === 'play') {
+      if (i.isDown('KeyW') || i.isDown('ArrowUp')) mz += 1;
+      if (i.isDown('KeyS') || i.isDown('ArrowDown')) mz -= 1;
+      if (i.isDown('KeyA') || i.isDown('ArrowLeft')) mx -= 1;
+      if (i.isDown('KeyD') || i.isDown('ArrowRight')) mx += 1;
+      mx += i.padMove.x; mz -= i.padMove.y;
+    }
+    const len = Math.hypot(mx, mz);
+    if (len > 1) { mx /= len; mz /= len; }
+    const fwd = new THREE.Vector3(this.camRig.lookDir.x, 0, this.camRig.lookDir.z).normalize();
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    const intent: MoveIntent = {
+      x: fwd.x * mz + right.x * mx, z: fwd.z * mz + right.z * mx,
+      sprint: i.isDown('ShiftLeft') || i.isDown('ShiftRight') || i.pad(10),
+      jump: i.wasPressed('Space') || i.padPressed(0),
+      crouch: i.isDown('KeyC') || i.isDown('ControlLeft') || i.pad(11),
+      aimYaw: this.camRig.aimYaw,
+    };
+    if (this.state === 'play' && !p.dead) {
+      if ((i.mouseClicked(0) || i.padPressed(2)) && (i.locked || i.usingPad)) {
+        const target = this.resources.findTarget(p.pos, p.forward, this.env.night > 0.5, TOOLS[p.equipped].reach);
+        const nearCrab = this.crabs.some((c) => c.alive && c.state !== 'disguised' && c.pos.distanceTo(p.pos) < 6);
+        if (target && !nearCrab && RES[target.type].tools !== 'any' && (RES[target.type].tools as ToolId[]).includes(p.equipped)) this.startGather(target);
+        else if (p.startAction('attack')) this.audio.whoosh();
+      }
+      if (i.mouse(2) || i.pad(4)) { if (p.action !== 'block' && p.action !== 'roll') p.startAction('block'); }
+      else p.endBlock();
+      if (i.wasPressed('KeyQ') || i.wasPressed('AltLeft') || i.padPressed(1)) { if (p.startAction('roll')) this.audio.whoosh(); }
+      const target = this.interactTarget();
+      this.hud.setPrompt(target ? `<kbd>E</kbd>${target.label}` : null, target?.warn);
+      if (target && (i.wasPressed('KeyE') || i.padPressed(3))) { this.audio.uiClick(); target.act(); }
+    } else this.hud.setPrompt(null);
+
+    p.update(dt, intent, this.env.waterLevel);
+    // pending pick-ups (interact animation)
+    if (this.pendingPick && p.action === 'interact' && p.actionT > 0.45) {
+      const n = this.pendingPick.node;
+      this.pendingPick = null;
+      if (n.alive) this.applyGather(n);
+    } else if (this.pendingPick && p.action !== 'interact') this.pendingPick = null;
+    if (p.action !== 'gather') this.gatherTarget = this.gatherTarget && p.action === 'none' ? null : this.gatherTarget;
+
+    this.camRig.update(dt, p.pos, { dx: lookDX, dy: lookDY, zoom: i.isDown('ShiftLeft') ? 0 : i.wheel }, this.env.waterLevel, (v) => p.rig.setHeadVisible(v));
+    this.updateWorld(dt);
+    this.updateHud();
+    this.quests.update(this.questCtx());
+    this.checkRegion();
+    if (this.time - this.lastSave > 60) this.save(false);
+  }
+
+  private cameraFollow(dt: number, slowOrbit: boolean) {
+    this.camRig.update(dt, this.player.pos, { dx: slowOrbit ? 0.02 * dt : 0, dy: 0, zoom: 0 }, this.env.waterLevel, (v) => this.player.rig.setHeadVisible(v));
+  }
+
+  private updateWorld(dt: number, ambientOnly = false) {
+    const night = this.env.night;
+    const p = this.player;
+    this.resources.update(dt, this.time, night, p.pos);
+    this.particles.update(dt, (x, z) => Math.max(heightAt(x, z), this.env.waterLevel - 0.05));
+    this.fauna.update(dt, this.time, night, this.env.rain);
+    this.npc.update(dt, this.days, p.pos, this.env.waterLevel);
+    {
+      // grass carpet follows the camera, biased forward so the view ahead is full
+      const cam = this.camera.position, fwd = new THREE.Vector3();
+      this.camera.getWorldDirection(fwd);
+      fwd.y = 0; fwd.normalize().multiplyScalar(this.grass.uniforms.uRadius.value * 0.35);
+      this.grass.update(new THREE.Vector3(cam.x + fwd.x, 0, cam.z + fwd.z), this.env.waterLevel);
+    }
+    this.npc.object.visible = this.state === 'menu' || this.state === 'intro' || this.npc.pos.distanceTo(p.pos) < 90;
+    if (!ambientOnly) {
+      for (const c of this.crabs) {
+        if (!c.alive) {
+          if (this.time > c.respawnAt && c.pos.distanceTo(p.pos) > 30) c.revive();
+          c.update(dt, p.pos, false, this.collision, (x, z) => heightAt(x, z), false);
+          continue;
+        }
+        const near = c.pos.distanceTo(p.pos) < 85;
+        c.object.visible = near;
+        if (!near && c.state === 'disguised') continue;
+        const submerged = this.env.waterLevel - heightAt(c.pos.x, c.pos.z) > (c.guardian ? 1.3 : 0.8) && c.state === 'disguised';
+        c.nightBoost = night > 0.5 ? 1.5 : 1;
+        c.update(dt, p.pos, !p.dead, this.collision, (x, z) => heightAt(x, z), !submerged && this.state === 'play');
+      }
+      const g = this.guardian;
+      const engaged = g.alive && g.state !== 'disguised' && g.state !== 'idle' && g.pos.distanceTo(p.pos) < 25;
+      this.hud.bossBar(engaged ? g.hp / g.maxHp : null);
+      if (engaged) this.combatTimer = 4;
+      this.combatTimer = Math.max(0, this.combatTimer - dt);
+    }
+    // lights by time of day
+    const s = this.structures;
+    const flick = 0.85 + Math.sin(this.time * 13) * 0.08 + Math.sin(this.time * 7.3) * 0.07;
+    s.campfire.light.intensity = (2.5 + night * 9) * flick;
+    s.campfire.flames.forEach((f, i) => { f.scale.y = 0.8 + Math.sin(this.time * (9 + i) + i) * 0.25; f.rotation.y += dt * (1 + i * 0.3); });
+    if (Math.random() < dt * 8) this.particles.burst(s.campfire.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 1, 0xffa040, { speed: 0.3, up: 2.2, size: 0.04, gravity: -0.5, life: 1.6 });
+    s.lantern.light.intensity = night * 5 * flick;
+    (s.lantern.glass.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.3 + night * 2.5;
+    this.decorGlow.emissiveIntensity = night * 1.6;
+    // the night-only fragment
+    const f2 = s.fragments[2];
+    if (!this.flags.has('frag_2')) { f2.mesh.visible = night > 0.45; f2.light.intensity = night > 0.45 ? 3 * night : 0; }
+    for (const f of s.fragments) if (f.mesh.visible) { f.mesh.children[0].rotation.y += dt * 0.6; f.mesh.children[0].position.y = Math.sin(this.time * 2 + f.id) * 0.06; }
+    for (const p of this.pools) p.mesh.visible = this.env.waterLevel < p.level - 0.02;
+    // boat bobs on the tide
+    s.boat.position.y = this.env.waterLevel + 0.05 + Math.sin(this.time * 1.2) * 0.05;
+    s.boat.rotation.z = Math.sin(this.time * 0.9) * 0.04;
+    if (s.waterfall) { s.waterfall.mat.uniforms.uTime.value = this.time; s.waterfall.mat.uniforms.uLight.value.copy(this.env.atmo.hemiSky).multiplyScalar(0.6 + (1 - night) * 0.5); }
+    if (Math.random() < dt * 10 && s.waterfall) this.particles.burst(s.waterfall.base.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, 0, (Math.random() - 0.5) * 2)), 1, 0xf4ffff, { speed: 1.2, up: 2.5, size: 0.07, life: 0.7 });
+    this.updateDoor(dt);
+  }
+
+  private updateHud() {
+    const p = this.player;
+    this.hud.bars(p.hp, p.maxHp, p.stamina, p.maxStamina, this.prog.level, this.prog.xp, xpForLevel(this.prog.level));
+    // text widgets refresh at ~12 Hz (DOM writes are the costly part of the HUD)
+    if (this.time - this.hudTick < 0.08) return;
+    this.hudTick = this.time;
+    this.hud.setClock(formatClock(this.days), Math.floor(this.days), tideName(this.days), moonPhaseName(this.days), this.env.night > 0.5);
+    const q = this.quests.current;
+    const ctx = this.questCtx();
+    this.hud.setQuest(q.title, q.detail(ctx));
+    const markers: CompassMarker[] = [];
+    const mk = q.marker?.(ctx);
+    if (mk) markers.push({ x: mk[0], z: mk[1], label: q.title, kind: 'poi' });
+    markers.push({ x: POI.campfire[0], z: POI.campfire[1], label: 'Acampamento', kind: 'home' });
+    this.hud.compass(this.camRig.aimYaw, markers, p.pos.x, p.pos.z);
+    this.hud.hotbarUpdate(p.equipped, (t) => this.owns(t));
+    // ruins reached at low tide
+    if (!this.flags.has('reached_ruins') && Math.hypot(p.pos.x - POI.plaza[0], p.pos.z - POI.plaza[1]) < 22 && this.env.waterLevel < -0.2) this.flags.add('reached_ruins');
+  }
+
+  private checkRegion() {
+    const p = this.player.pos;
+    const r = REGIONS.find((rg) => Math.hypot(p.x - rg.center[0], p.z - rg.center[1]) < rg.radius);
+    const id = r?.id ?? '';
+    if (id && id !== this.currentRegion) {
+      if (!this.discovered.has(id)) {
+        this.discovered.add(id);
+        this.prog.gain('exploracao', 25);
+        this.audio.quest();
+      }
+      this.hud.showRegion(r!.name, r!.subtitle);
+    }
+    this.currentRegion = id;
+  }
+
+  private updatePhoto(dt: number) {
+    const i = this.input;
+    const c = this.photoCam;
+    c.yaw -= i.mouseDX * 0.002 * this.settings.sensitivity;
+    c.pitch = clamp(c.pitch - i.mouseDY * 0.002 * this.settings.sensitivity * (this.settings.invertY ? -1 : 1), -1.4, 1.4);
+    const fwd = new THREE.Vector3(Math.sin(c.yaw) * Math.cos(c.pitch), Math.sin(c.pitch), Math.cos(c.yaw) * Math.cos(c.pitch));
+    const right = new THREE.Vector3(-Math.cos(c.yaw), 0, Math.sin(c.yaw));
+    const sp = (i.isDown('ShiftLeft') ? 18 : 5) * dt;
+    if (i.isDown('KeyW')) c.pos.addScaledVector(fwd, sp);
+    if (i.isDown('KeyS')) c.pos.addScaledVector(fwd, -sp);
+    if (i.isDown('KeyA')) c.pos.addScaledVector(right, sp);
+    if (i.isDown('KeyD')) c.pos.addScaledVector(right, -sp);
+    if (i.isDown('Space')) c.pos.y += sp;
+    if (i.isDown('ControlLeft') || i.isDown('KeyC')) c.pos.y -= sp;
+    // keep within a sane radius of the player
+    const off = c.pos.clone().sub(this.player.pos);
+    if (this.photoClamp && off.length() > 60) c.pos.copy(this.player.pos).addScaledVector(off.normalize(), 60);
+    c.pos.y = Math.max(c.pos.y, heightAt(c.pos.x, c.pos.z) + 0.3);
+    this.camera.position.copy(c.pos);
+    this.camera.lookAt(c.pos.clone().add(fwd));
+    this.player.rig.setHeadVisible(true);
+    this.player.update(0.0001, { x: 0, z: 0, sprint: false, jump: false, crouch: false, aimYaw: 0 }, this.env.waterLevel);
+    this.updateWorld(dt);
+  }
+
+  private updateAudio(dt: number) {
+    if (!this.audio.ready) return;
+    const cam = this.camera.position;
+    const dir = new THREE.Vector3(); this.camera.getWorldDirection(dir);
+    // how much sea is around the listener
+    let sea = 0;
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      if (heightAt(cam.x + Math.cos(a) * 25, cam.z + Math.sin(a) * 25) < this.env.waterLevel) sea++;
+    }
+    const wf = this.structures.waterfall;
+    this.audio.update(dt, {
+      listener: { x: cam.x, y: cam.y, z: cam.z, fx: dir.x, fz: dir.z },
+      ocean: lerp(0.15, 1, sea / 8), wind: clamp((cam.y - 5) / 30, 0, 1), rain: this.env.rain, night: this.env.night,
+      combat: this.combatTimer > 0 && this.state === 'play',
+      fire: { x: this.structures.campfire.pos.x, y: this.structures.campfire.pos.y + 0.5, z: this.structures.campfire.pos.z },
+      waterfall: wf ? { x: wf.base.x, y: wf.base.y + 2, z: wf.base.z } : null,
+      underwater: this.underwater > 0.5,
+    });
+  }
+
+  // ======================= dev / test hooks =======================
+  debug() {
+    return {
+      game: this,
+      step: (sec = 1, fps = 30) => { for (let t = 0; t < sec; t += 1 / fps) this.frame(1 / fps); return this.state; },
+      setHour: (h: number) => { this.days = Math.floor(this.days) + h / 24; this.frame(0.016); return formatClock(this.days); },
+      setDay: (d: number) => { this.days = d; this.frame(0.016); return { clock: formatClock(this.days), tide: tideLevel(this.days).toFixed(2), amp: tideAmplitude(this.days).toFixed(2), moon: moonPhaseName(this.days) }; },
+      teleport: (x: number, z: number, yaw?: number) => { this.player.teleport(x, z, yaw); this.camRig.snap(this.player.pos); this.frame(0.016); return this.player.pos.toArray(); },
+      view: (pos: [number, number, number], look: [number, number, number]) => { this.state = 'photo'; this.photoClamp = false; this.photoCam.pos.set(...pos); const d = new THREE.Vector3(...look).sub(new THREE.Vector3(...pos)).normalize(); this.photoCam.yaw = Math.atan2(d.x, d.z); this.photoCam.pitch = Math.asin(d.y); this.frame(0.016); },
+      cam: (yaw: number, pitch: number, dist?: number) => { this.camRig.yaw = yaw; this.camRig.pitch = pitch; if (dist) this.camRig.distance = dist; this.frame(0.016); },
+      shot: async (name: string) => { const url = this.pipeline.capture(); await fetch(`/__shot?name=${encodeURIComponent(name)}`, { method: 'POST', body: url }); return name; },
+      give: (id: ItemId, n = 1) => this.inv.add(id, n),
+      flag: (f: string) => this.flags.add(f),
+      info: () => ({ state: this.state, pos: this.player.pos.toArray().map((v) => +v.toFixed(2)), clock: formatClock(this.days), tide: +this.env.waterLevel.toFixed(2), hp: this.player.hp, quest: this.quests.current.id, fps: +this.fps.value.toFixed(1), calls: this.pipeline.renderer.info.render.calls, tris: this.pipeline.renderer.info.render.triangles }),
+      quests: QUESTS.map((q) => q.id),
+    };
+  }
+}
+
+/** Human-readable GPU the browser is actually using (helps spot laptops running on the integrated GPU). */
+function gpuName(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
+  try {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const raw = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    const name = raw.replace(/^ANGLE \([^,]+,\s*/, '').split(/ \(0x| Direct3D| vs_| OpenGL|,/)[0].replace(/\((R|TM)\)/g, '').replace(/\s+/g, ' ').trim();
+    return /intel|uhd|iris/i.test(name) ? `${name} — integrada (mais lenta)` : name;
+  } catch { return 'desconhecida'; }
+}

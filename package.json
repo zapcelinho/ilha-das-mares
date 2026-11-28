@@ -1,0 +1,24 @@
+{
+  "name": "ilha-das-mares",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Zap Adventures — A Ilha das Marés: protótipo de mundo aberto estilizado em Three.js",
+  "scripts": {
+    "dev": "vite --port 5190",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4190",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

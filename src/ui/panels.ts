@@ -1,0 +1,180 @@
+import { ITEMS, RECIPES, type ItemId } from '../gameplay/items';
+import type { Inventory } from '../gameplay/inventory';
+import { SKILL_NAMES, xpForLevel, type Progression, type Skill } from '../gameplay/progression';
+import { QUALITY, type QualityLevel, type Settings } from '../config/settings';
+
+const $ = (id: string) => document.getElementById(id)!;
+
+export type PanelTab = 'inventario' | 'personagem' | 'mapa' | 'config' | 'controles' | 'pausa';
+
+export interface PanelHost {
+  inv: Inventory;
+  prog: Progression;
+  settings: Settings;
+  craft(recipeIdx: number): void;
+  use(id: ItemId): void;
+  drawMap(canvas: HTMLCanvasElement): void;
+  applySettings(): void;
+  resume(): void;
+  save(): void;
+  toMenu(): void;
+  photo(): void;
+  fullscreen(): void;
+  uiClick(): void;
+  stats(): string;
+  gpu: string;
+}
+
+const CONTROLS: [string, string][] = [
+  ['Mover', 'W A S D'], ['Câmera', 'Mouse'], ['Correr', 'Shift'], ['Pular / nadar para cima', 'Espaço'],
+  ['Agachar', 'C'], ['Atacar / coletar com ferramenta', 'Botão esquerdo'], ['Bloquear (aparar no tempo certo)', 'Botão direito'],
+  ['Esquivar (rolar)', 'Q'], ['Interagir / coletar', 'E'], ['Ferramentas', '1 – 5'], ['Comer fruta', 'F'],
+  ['Inventário e fabricação', 'Tab ou I'], ['Mapa', 'M'], ['Personagem', 'K'], ['1ª / 3ª pessoa', 'V'], ['Zoom da câmera', 'Roda do mouse'],
+  ['Modo foto', 'P'], ['Ocultar HUD', 'H'], ['Pausa / menu', 'Esc'], ['Controle (gamepad)', 'Suportado: A pular, X atacar, B esquivar, Y interagir'],
+];
+
+export class Panels {
+  readonly el = $('panel');
+  private tabs = $('panel-tabs');
+  private body = $('panel-body');
+  private foot = $('panel-foot');
+  tab: PanelTab | null = null;
+  constructor(private host: PanelHost) {}
+
+  get open() { return this.tab !== null; }
+
+  show(tab: PanelTab) {
+    this.tab = tab;
+    this.el.classList.remove('hidden');
+    this.render();
+  }
+  close() {
+    this.tab = null;
+    this.el.classList.add('hidden');
+  }
+
+  render() {
+    const t = this.tab;
+    if (!t) return;
+    const tabDefs: [PanelTab, string][] = t === 'pausa'
+      ? [['pausa', 'Pausa'], ['config', 'Configurações'], ['controles', 'Controles']]
+      : [['inventario', 'Inventário'], ['personagem', 'Personagem'], ['mapa', 'Mapa'], ['config', 'Configurações'], ['controles', 'Controles']];
+    this.tabs.innerHTML = tabDefs.map(([id, name]) => `<div class="tab ${id === t ? 'active' : ''}" data-tab="${id}">${name}</div>`).join('');
+    this.tabs.querySelectorAll<HTMLElement>('.tab').forEach((el) => el.addEventListener('click', () => { this.host.uiClick(); this.show(el.dataset.tab as PanelTab); }));
+    this.foot.innerHTML = `<span>Esc para fechar</span><span>${this.host.stats()}</span>`;
+    switch (t) {
+      case 'inventario': this.renderInventory(); break;
+      case 'personagem': this.renderCharacter(); break;
+      case 'mapa': this.renderMap(); break;
+      case 'config': this.renderSettings(); break;
+      case 'controles': this.renderControls(); break;
+      case 'pausa': this.renderPause(); break;
+    }
+  }
+
+  private renderInventory() {
+    const inv = this.host.inv;
+    const items = inv.entries();
+    const grid = items.length
+      ? items.map(([id, n]) => `<div class="item" data-id="${id}" title="${ITEMS[id].desc}"><div class="ic">${ITEMS[id].icon}</div><div class="nm">${ITEMS[id].name}</div><div class="qt">${n}</div></div>`).join('')
+      : '<div class="desc">Sua bolsa está vazia. Recolha madeira de praia, pedras soltas e capim.</div>';
+    const recipes = RECIPES.map((r, i) => {
+      const can = inv.canCraft(r);
+      const owned = r.unique && inv.has(r.out);
+      const need = Object.entries(r.needs).map(([id, n]) => {
+        const ok = inv.has(id as ItemId, n as number);
+        return `<span class="${ok ? '' : 'miss'}">${ITEMS[id as ItemId].icon} ${inv.count(id as ItemId)}/${n}</span>`;
+      }).join(' · ');
+      return `<div class="recipe"><div class="ic">${ITEMS[r.out].icon}</div><div class="info"><div class="nm">${ITEMS[r.out].name}</div><div class="need">${owned ? 'Já fabricado' : need}</div></div>
+        <button class="btn ${can ? 'primary' : ''}" data-craft="${i}" ${can ? '' : 'disabled'}>Fabricar</button></div>`;
+    }).join('');
+    this.body.innerHTML = `<div class="cols"><div><h3 class="h">Bolsa</h3><div class="grid">${grid}</div>
+      <p class="desc" id="item-desc" style="margin-top:16px">Clique em um item consumível para usá-lo.</p></div>
+      <div><h3 class="h">Fabricação</h3>${recipes}</div></div>`;
+    this.body.querySelectorAll<HTMLElement>('[data-craft]').forEach((b) => b.addEventListener('click', () => { this.host.craft(Number(b.dataset.craft)); this.render(); }));
+    this.body.querySelectorAll<HTMLElement>('.item').forEach((el) => {
+      el.addEventListener('mouseenter', () => { const d = ITEMS[el.dataset.id as ItemId]; $('item-desc').innerHTML = `<b>${d.name}</b> — ${d.desc}`; });
+      el.addEventListener('click', () => { this.host.use(el.dataset.id as ItemId); this.render(); });
+    });
+  }
+
+  private renderCharacter() {
+    const p = this.host.prog;
+    const rows = (Object.keys(p.skills) as Skill[]).map((s) => {
+      const sk = p.skills[s];
+      const need = Math.round(xpForLevel(sk.level) * 0.6);
+      return `<div class="row"><span class="nm">${SKILL_NAMES[s]}</span><div class="bar"><div style="width:${(sk.xp / need) * 100}%"></div></div><span>Nv ${sk.level}</span></div>`;
+    }).join('');
+    this.body.innerHTML = `<div class="cols"><div><h3 class="h">Explorador — Nível ${p.level}</h3>
+      <div class="skills"><div class="row"><span class="nm">Sobrevivência</span><div class="bar"><div style="width:${(p.xp / xpForLevel(p.level)) * 100}%"></div></div><span>Nv ${p.level}</span></div></div>
+      <p class="desc">Vida máxima ${p.maxHp} · Fôlego ${p.maxStamina}</p>
+      <p class="desc">O nível de sobrevivência sobe com tudo o que você faz: explorar, coletar, lutar e fabricar. Ele define se você aguenta estar num lugar.</p></div>
+      <div><h3 class="h">Profissões</h3><div class="skills">${rows}</div>
+      <p class="desc">Profissões evoluem com a prática. Um dia, ninguém dominará todas — e precisaremos uns dos outros.</p></div></div>`;
+  }
+
+  private renderMap() {
+    this.body.innerHTML = '<div class="map-wrap"><canvas id="map-canvas"></canvas></div>';
+    this.host.drawMap(document.getElementById('map-canvas') as HTMLCanvasElement);
+  }
+
+  private renderSettings() {
+    const s = this.host.settings;
+    const range = (key: keyof Settings, label: string, min: number, max: number, step: number) =>
+      `<div class="set-row"><span>${label}</span><input type="range" data-k="${key}" min="${min}" max="${max}" step="${step}" value="${s[key]}"></div>`;
+    const check = (key: keyof Settings, label: string) => `<div class="set-row"><span>${label}</span><input type="checkbox" data-k="${key}" ${s[key] ? 'checked' : ''}></div>`;
+    const q = (Object.keys(QUALITY) as QualityLevel[]).map((k) => `<option value="${k}" ${k === s.quality ? 'selected' : ''}>${QUALITY[k].label}</option>`).join('');
+    this.body.innerHTML = `<div class="settings-grid">
+      <div class="set-sec">Gráficos</div>
+      <div class="set-row"><span>Qualidade</span><select data-k="quality">${q}</select></div>
+      ${range('resolutionScale', 'Escala de resolução', 0.5, 1.25, 0.05)}
+      ${check('dynamicResolution', 'Resolução dinâmica')}
+      ${check('showFps', 'Mostrar FPS')}
+      <div class="set-row"><span>Placa de vídeo em uso</span><span style="font-size:12px;opacity:.8;max-width:260px;text-align:right">${this.host.gpu}</span></div>
+      ${range('fov', 'Campo de visão', 50, 90, 1)}
+      ${check('cameraShake', 'Tremor de câmera')}
+      <div class="set-row"><span>Tela cheia</span><button class="btn" id="btn-fs" style="padding:6px 14px">Alternar</button></div>
+      <div class="set-sec">Controles</div>
+      ${range('sensitivity', 'Sensibilidade do mouse', 0.2, 2.5, 0.05)}
+      ${check('invertY', 'Inverter eixo vertical')}
+      <div class="set-sec">Áudio</div>
+      ${range('volMaster', 'Volume geral', 0, 1, 0.01)}
+      ${range('volMusic', 'Música', 0, 1, 0.01)}
+      ${range('volSfx', 'Efeitos', 0, 1, 0.01)}
+      ${range('volAmbience', 'Ambiente', 0, 1, 0.01)}
+      ${check('muted', 'Silenciar tudo')}
+      <div class="set-sec">Mundo (depuração)</div>
+      ${range('timeSpeed', 'Velocidade do tempo', 0, 60, 1)}
+      <div class="set-row"><span>Clima</span><select data-k="weather"><option value="auto" ${s.weather === 'auto' ? 'selected' : ''}>Automático</option><option value="limpo" ${s.weather === 'limpo' ? 'selected' : ''}>Céu limpo</option><option value="chuva" ${s.weather === 'chuva' ? 'selected' : ''}>Chuva</option></select></div>
+    </div>`;
+    this.body.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-k]').forEach((el) => {
+      el.addEventListener('input', () => {
+        const k = el.dataset.k as keyof Settings;
+        const v = el instanceof HTMLInputElement ? (el.type === 'checkbox' ? el.checked : Number(el.value)) : el.value;
+        (s as any)[k] = v;
+        if (k === 'quality') s.autoQuality = false;
+        this.host.applySettings();
+      });
+    });
+    $('btn-fs').addEventListener('click', () => this.host.fullscreen());
+  }
+
+  private renderControls() {
+    this.body.innerHTML = `<h3 class="h">Controles</h3><div class="help-grid">${CONTROLS.map(([a, k]) => `<div><span>${a}</span><span class="kbd">${k}</span></div>`).join('')}</div>
+      <p class="desc" style="margin-top:18px">Dicas: a maré sobe e desce duas vezes por dia. Na lua cheia e na lua nova o mar baixa muito mais (maré viva). À noite os caranguejos ficam mais fortes, mas a flor-lume aparece. Descanse na fogueira para salvar e passar o tempo.</p>`;
+  }
+
+  private renderPause() {
+    this.body.innerHTML = `<div class="pause-list">
+      <button class="btn primary" id="p-resume">Voltar ao jogo</button>
+      <button class="btn" id="p-save">Salvar agora</button>
+      <button class="btn" id="p-photo">Modo foto</button>
+      <button class="btn" id="p-fs">Tela cheia</button>
+      <button class="btn" id="p-menu">Menu inicial</button></div>`;
+    $('p-resume').addEventListener('click', () => this.host.resume());
+    $('p-save').addEventListener('click', () => { this.host.save(); this.render(); });
+    $('p-photo').addEventListener('click', () => this.host.photo());
+    $('p-fs').addEventListener('click', () => this.host.fullscreen());
+    $('p-menu').addEventListener('click', () => this.host.toMenu());
+  }
+}
