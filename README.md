@@ -24,7 +24,7 @@ Requisitos: Node.js 20+ (testado com 24.18) e um navegador com WebGL 2 (Chrome, 
 | Câmera | Mouse (clique na tela para capturar) | Analógico direito |
 | Correr | Shift | L3 |
 | Pular / subir na água | Espaço | A |
-| Agachar | C | R3 |
+| Agachar / levantar (alterna) | C | R3 |
 | Atacar / usar ferramenta | Botão esquerdo | X |
 | Bloquear (aparar no tempo certo) | Botão direito (segurar) | LB |
 | Esquivar (rolar) | Q | B |

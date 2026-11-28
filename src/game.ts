@@ -405,7 +405,7 @@ export class Game {
     this.skills.load(undefined);
     this.fires.load(undefined, 16);
     this.torchHours = 0; this.player.setTorch(false);
-    this.lumeLeft = 0; this.healLeft = 0; this.pillarSeq = [];
+    this.lumeLeft = 0; this.healLeft = 0; this.pillarSeq = []; this.crouchOn = false;
     this.inv.load({});
     this.prog.load({ level: 1, xp: 0, skills: { lenhador: { level: 1, xp: 0 }, mineracao: { level: 1, xp: 0 }, coleta: { level: 1, xp: 0 }, combate: { level: 1, xp: 0 }, exploracao: { level: 1, xp: 0 } } });
     this.quests.index = 0;
@@ -708,6 +708,8 @@ export class Game {
     this.cooldowns[a] = def.cd;
   }
   private spinT = 0;
+  /** crouch is a toggle (C / R3 / touch button) */
+  private crouchOn = false;
   /** game hours elapsed in the previous frame */
   private frameHours = 0;
   private meleeMul() { return this.skills.has('golpe_firme') ? 1.15 : 1; }
@@ -1615,13 +1617,17 @@ export class Game {
     }
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
+    // C toggles crouching: stays down until C is pressed again
+    if (this.state === 'play' && (i.wasPressed('KeyC') || i.padPressed(11))) this.crouchOn = !this.crouchOn;
+    if (p.swimming) this.crouchOn = false;
+    this.touch.setCrouch(this.crouchOn);
     const fwd = new THREE.Vector3(this.camRig.lookDir.x, 0, this.camRig.lookDir.z).normalize();
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     const intent: MoveIntent = {
       x: fwd.x * mz + right.x * mx, z: fwd.z * mz + right.z * mx,
       sprint: i.isDown('ShiftLeft') || i.isDown('ShiftRight') || i.pad(10),
       jump: i.wasPressed('Space') || i.padPressed(0),
-      crouch: i.isDown('KeyC') || i.isDown('ControlLeft') || i.pad(11),
+      crouch: this.crouchOn,
       aimYaw: this.camRig.aimYaw,
     };
     if (this.state === 'play' && !p.dead) {

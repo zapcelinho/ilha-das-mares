@@ -1,4 +1,6 @@
 // Procedural stylized character (built from shaped primitives) with a procedural animation rig.
+// The explorer follows the cover art: big expressive eyes, voluminous spiky brown hair, cream short-sleeve tunic
+// with terracotta bands that falls below a doubled rope belt, leather satchel, rolled olive trousers, strap sandals.
 import * as THREE from 'three';
 import { clamp, damp, smoothstep } from '../core/math';
 import { facet, mergeStaticChildren } from '../render/geo';
@@ -6,11 +8,11 @@ import { lightUniforms } from '../render/materials';
 
 export interface CharacterLook {
   skin: number; tunic: number; stripe: number; pants: number; cuff: number; sandal: number;
-  hair: number; rope: number; bag: number; hairStyle: 'spiky' | 'bun'; scale: number; bagSide?: boolean;
+  hair: number; hairLight?: number; rope: number; bag: number; hairStyle: 'spiky' | 'bun'; scale: number; bagSide?: boolean;
 }
 export const EXPLORER: CharacterLook = {
-  skin: 0xf0b48a, tunic: 0xeadbbd, stripe: 0xc8644a, pants: 0x7d9a4e, cuff: 0x8daa5c, sandal: 0x7a4a2c,
-  hair: 0x7a4630, rope: 0xe8d3a0, bag: 0x8a5634, hairStyle: 'spiky', scale: 1, bagSide: true,
+  skin: 0xeab08a, tunic: 0xf1e6d0, stripe: 0xc8573e, pants: 0x6f8a3e, cuff: 0x7f9a4a, sandal: 0x7a4626,
+  hair: 0x6e3c22, hairLight: 0x9a5a34, rope: 0xe9d5a6, bag: 0x7e4a2a, hairStyle: 'spiky', scale: 1, bagSide: true,
 };
 export const ELDER: CharacterLook = {
   skin: 0xd99a72, tunic: 0x7fb0c4, stripe: 0xf6b08f, pants: 0x8a7a9c, cuff: 0x9a8aac, sandal: 0x6a4028,
@@ -39,8 +41,9 @@ function addRim(m: THREE.MeshStandardMaterial) {
   m.customProgramCacheKey = () => 'char-rim';
   return m;
 }
-const mat = (color: number, smooth = false, rough = 0.9) =>
-  addRim(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, flatShading: !smooth }));
+/** Smooth-shaded by default: the reference is a soft stylized render, not low-poly facets. */
+const mat = (color: number, flat = false, rough = 0.85) =>
+  addRim(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, flatShading: flat }));
 
 function mesh(geo: THREE.BufferGeometry, m: THREE.Material, p: [number, number, number] = [0, 0, 0], parent?: THREE.Object3D) {
   const o = new THREE.Mesh(geo, m);
@@ -50,6 +53,15 @@ function mesh(geo: THREE.BufferGeometry, m: THREE.Material, p: [number, number, 
   parent?.add(o);
   return o;
 }
+/** Vertical capsule centred at the origin; `len` is the straight part. */
+const capsule = (r: number, len: number, seg = 10) => new THREE.CapsuleGeometry(r, len, 4, seg);
+/** Revolved silhouette (tunic, trousers): profile points are [radius, y]. */
+const lathe = (pts: [number, number][], seg = 18) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+
+// leg segment lengths (hip → knee → ankle) shared by the model and the ground-contact solver
+const THIGH = 0.34, SHIN = 0.33, ANKLE_H = 0.085;
+/** hip joint height above `body` (hips.y 0.19 + leg offset -0.05) */
+const LEG_TOP = 0.14;
 
 export class CharacterRig {
   readonly root = new THREE.Group();
@@ -62,138 +74,219 @@ export class CharacterRig {
   readonly elbowL = new THREE.Group(); readonly elbowR = new THREE.Group();
   readonly legL = new THREE.Group(); readonly legR = new THREE.Group();
   readonly kneeL = new THREE.Group(); readonly kneeR = new THREE.Group();
+  readonly footL = new THREE.Group(); readonly footR = new THREE.Group();
   readonly handR = new THREE.Group();
   readonly handL = new THREE.Group();
+  private bag: THREE.Group | null = null;
   private phase = 0;
   private time = 0;
-  private sm = { lean: 0, crouch: 0, swim: 0, air: 0, blink: 0 };
+  private sm = { lean: 0, crouch: 0, swim: 0, air: 0, blink: 0, run: 0, move: 0, bodyY: 0.55, land: 0 };
   private eyes: THREE.Object3D[] = [];
   private blinkTimer = 2;
+  private wasAir = false;
 
   constructor(look: CharacterLook = EXPLORER) {
     const M = {
-      skin: mat(look.skin, true, 0.75), tunic: mat(look.tunic), stripe: mat(look.stripe), pants: mat(look.pants),
-      cuff: mat(look.cuff), sandal: mat(look.sandal), hair: mat(look.hair, false, 0.8), rope: mat(look.rope),
-      bag: mat(look.bag), eye: mat(0x3b2418, true, 0.3), white: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-      brow: mat(0x4a2a1c), mouth: mat(0x9a4a3a, true),
+      skin: mat(look.skin, false, 0.6), tunic: mat(look.tunic, false, 0.9), stripe: mat(look.stripe, false, 0.85),
+      pants: mat(look.pants, false, 0.9), cuff: mat(look.cuff, false, 0.9), sandal: mat(look.sandal, false, 0.7),
+      sandalDark: mat(0x5a3218, false, 0.7), hair: mat(look.hair, true, 0.75), hairLight: mat(look.hairLight ?? look.hair, true, 0.7),
+      rope: mat(look.rope, false, 0.95), bag: mat(look.bag, false, 0.6), bagFlap: mat(0x6a3c20, false, 0.55),
+      brass: mat(0xd8a84a, false, 0.35), sclera: new THREE.MeshStandardMaterial({ color: 0xfbf7f2, roughness: 0.3 }),
+      iris: new THREE.MeshStandardMaterial({ color: 0x5a3018, roughness: 0.25 }), pupil: new THREE.MeshBasicMaterial({ color: 0x1a0c06 }),
+      white: new THREE.MeshBasicMaterial({ color: 0xffffff }), brow: mat(0x4a2614), mouth: mat(0x8a3a2a), lace: mat(0x8a5a3a),
+      blush: new THREE.MeshStandardMaterial({ color: 0xf08a78, roughness: 0.6, transparent: true, opacity: 0.35, depthWrite: false }),
     };
     this.root.add(this.body);
     this.body.position.y = 0.55;
     this.body.add(this.hips);
-    this.hips.position.y = 0.19; // hips at 0.74 from feet
+    this.hips.position.y = 0.19; // hips 0.74 above the soles
 
-    // pelvis
-    mesh(facet(new THREE.CylinderGeometry(0.17, 0.165, 0.16, 9)), M.pants, [0, -0.02, 0], this.hips);
-    // legs
-    const buildLeg = (side: number, leg: THREE.Group, knee: THREE.Group) => {
-      leg.position.set(0.09 * side, -0.04, 0);
+    // ---------- trousers (olive, a little baggy) ----------
+    mesh(lathe([[0.0, -0.1], [0.15, -0.1], [0.185, -0.03], [0.19, 0.06], [0.0, 0.06]], 16), M.pants, [0, -0.02, 0], this.hips).scale.z = 0.85;
+    const buildLeg = (side: number, leg: THREE.Group, knee: THREE.Group, foot: THREE.Group) => {
+      leg.position.set(0.092 * side, -0.05, 0);
       this.hips.add(leg);
-      mesh(facet(new THREE.CylinderGeometry(0.088, 0.078, 0.36, 8)), M.pants, [0, -0.18, 0], leg);
-      knee.position.y = -0.36;
+      mesh(lathe([[0.0, -THIGH], [0.08, -THIGH], [0.088, -THIGH * 0.55], [0.095, -0.06], [0.085, 0.02], [0.0, 0.02]], 12), M.pants, [0, 0, 0], leg);
+      knee.position.y = -THIGH;
       leg.add(knee);
-      mesh(facet(new THREE.CylinderGeometry(0.09, 0.088, 0.075, 8)), M.cuff, [0, -0.02, 0], knee);
-      mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.3, 8), M.skin, [0, -0.18, 0], knee);
-      const foot = new THREE.Group();
-      foot.position.y = -0.34;
+      // trousers continue past the knee and are rolled up at mid-calf
+      mesh(lathe([[0.0, -0.13], [0.072, -0.13], [0.08, -0.05], [0.085, 0.02], [0.0, 0.02]], 12), M.pants, [0, 0, 0], knee);
+      const cuff = mesh(new THREE.TorusGeometry(0.07, 0.03, 8, 16), M.cuff, [0, -0.125, 0], knee);
+      cuff.rotation.x = Math.PI / 2;
+      // calf (bare skin) tapering to the ankle
+      mesh(lathe([[0.0, -SHIN], [0.038, -SHIN], [0.046, -SHIN * 0.62], [0.052, -0.16], [0.05, -0.08], [0.0, -0.08]], 12), M.skin, [0, 0, 0], knee);
+      foot.position.y = -SHIN;
       knee.add(foot);
-      mesh(new THREE.BoxGeometry(0.085, 0.05, 0.16), M.skin, [0, -0.01, 0.035], foot);
-      mesh(facet(new THREE.BoxGeometry(0.11, 0.028, 0.2)), M.sandal, [0, -0.045, 0.035], foot);
-      mesh(new THREE.BoxGeometry(0.1, 0.02, 0.03), M.sandal, [0, 0.012, 0.07], foot);
-      mesh(new THREE.BoxGeometry(0.1, 0.02, 0.03), M.sandal, [0, 0.012, -0.01], foot);
+      // foot + sandal (sole, toe strap, cross straps, ankle strap)
+      const f = mesh(capsule(0.042, 0.1, 8), M.skin, [0, -0.035, 0.045], foot);
+      f.rotation.x = Math.PI / 2; f.scale.set(1.05, 1, 0.75);
+      const sole = mesh(new THREE.BoxGeometry(0.105, 0.026, 0.215, 1, 1, 1), M.sandal, [0, -0.064, 0.042], foot);
+      sole.geometry.translate(0, 0, 0);
+      mesh(new THREE.BoxGeometry(0.11, 0.012, 0.205), M.sandalDark, [0, -0.08, 0.042], foot);
+      const toe = mesh(new THREE.TorusGeometry(0.044, 0.011, 5, 12, Math.PI), M.sandal, [0, -0.045, 0.1], foot);
+      toe.rotation.set(0, 0, 0); toe.scale.set(1.05, 0.85, 1);
+      for (const s of [-1, 1]) {
+        const x = mesh(new THREE.BoxGeometry(0.014, 0.012, 0.11), M.sandal, [0, -0.012, 0.03], foot);
+        x.rotation.set(0.35, 0.6 * s, 0);
+      }
+      const ankle = mesh(new THREE.TorusGeometry(0.046, 0.011, 5, 14), M.sandal, [0, 0.0, -0.005], foot);
+      ankle.rotation.x = Math.PI / 2;
     };
-    buildLeg(1, this.legL, this.kneeL);
-    buildLeg(-1, this.legR, this.kneeR);
+    buildLeg(1, this.legL, this.kneeL, this.footL);
+    buildLeg(-1, this.legR, this.kneeR, this.footR);
 
-    // torso
+    // ---------- tunic: cream, short sleeves, hem below the belt ----------
     this.spine.position.y = 0.04;
     this.hips.add(this.spine);
-    mesh(facet(new THREE.CylinderGeometry(0.17, 0.215, 0.5, 10)), M.tunic, [0, 0.2, 0], this.spine);
-    mesh(new THREE.CylinderGeometry(0.218, 0.22, 0.035, 10), M.stripe, [0, -0.035, 0], this.spine);
-    mesh(new THREE.CylinderGeometry(0.205, 0.207, 0.022, 10), M.stripe, [0, 0.0, 0], this.spine);
-    // collar notch
-    mesh(new THREE.BoxGeometry(0.02, 0.06, 0.01), M.stripe, [0, 0.42, 0.17], this.spine).rotation.x = -0.3;
-    // rope belt + knot + tails
-    const belt = mesh(new THREE.TorusGeometry(0.205, 0.024, 5, 18), M.rope, [0, 0.06, 0], this.spine);
-    belt.rotation.x = Math.PI / 2;
-    mesh(facet(new THREE.IcosahedronGeometry(0.04, 0)), M.rope, [0.07, 0.06, 0.2], this.spine);
-    mesh(new THREE.CylinderGeometry(0.014, 0.012, 0.18, 5), M.rope, [0.08, -0.04, 0.205], this.spine).rotation.z = 0.15;
-    mesh(new THREE.CylinderGeometry(0.014, 0.012, 0.14, 5), M.rope, [0.045, -0.02, 0.208], this.spine).rotation.z = -0.1;
+    const tunic = mesh(lathe([
+      [0.0, -0.2], [0.235, -0.2], [0.225, -0.12], [0.2, -0.02], [0.19, 0.08], [0.205, 0.22], [0.21, 0.32], [0.19, 0.4], [0.13, 0.46], [0.07, 0.49], [0.0, 0.49],
+    ], 20), M.tunic, [0, 0, 0], this.spine);
+    tunic.scale.z = 0.82;
+    // terracotta bands at the hem
+    for (const [y, r] of [[-0.185, 0.237], [-0.15, 0.232]] as [number, number][]) {
+      const band = mesh(new THREE.TorusGeometry(r, 0.011, 5, 28), M.stripe, [0, y, 0], this.spine);
+      band.rotation.x = Math.PI / 2; band.scale.y = 0.82;
+    }
+    // V-neck with laces
+    const neckV = mesh(new THREE.ConeGeometry(0.05, 0.13, 3), M.skin, [0, 0.415, 0.158], this.spine);
+    neckV.rotation.set(-0.22, 0, Math.PI); neckV.scale.set(1, 1, 0.25);
+    for (const y of [0.405, 0.375]) {
+      for (const s of [-1, 1]) {
+        const l = mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.06, 4), M.lace, [0, y, 0.165], this.spine);
+        l.rotation.z = 1.2 * s;
+      }
+    }
+    // doubled rope belt with a knot and two hanging tails
+    for (const [y, r] of [[0.07, 0.198], [0.105, 0.2]] as [number, number][]) {
+      const b = mesh(new THREE.TorusGeometry(r, 0.02, 6, 26), M.rope, [0, y, 0], this.spine);
+      b.rotation.x = Math.PI / 2; b.scale.y = 0.84;
+    }
+    mesh(new THREE.SphereGeometry(0.035, 10, 8), M.rope, [0.07, 0.085, 0.165], this.spine);
+    for (const [x, len, rz] of [[0.075, 0.2, 0.12], [0.05, 0.16, -0.12]] as [number, number, number][]) {
+      const t = mesh(capsule(0.013, len, 6), M.rope, [x, 0.085 - len / 2 - 0.02, 0.172], this.spine);
+      t.rotation.z = rz;
+    }
     if (look.bagSide) {
-      // strap across the chest + bag at the hip
-      const strapGeo = new THREE.TorusGeometry(0.205, 0.016, 4, 24);
-      strapGeo.rotateX(Math.PI / 2); strapGeo.scale(1.42, 1, 1.02); strapGeo.rotateZ(0.78);
-      mesh(strapGeo, M.bag, [0, 0.21, 0], this.spine);
+      // leather strap from the right shoulder across the chest to the satchel on the left hip
+      // front and back runs of the strap: right shoulder → left hip
+      const from = new THREE.Vector3(-0.15, 0.43, 0), to = new THREE.Vector3(0.2, 0.02, 0);
+      for (const z of [0.168, -0.168]) {
+        const a = from.clone().setZ(z * 0.85), b = to.clone().setZ(z * 1.12);
+        const len = a.distanceTo(b);
+        const st = mesh(new THREE.BoxGeometry(0.034, len, 0.012), M.bag, [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2], this.spine);
+        st.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      }
+      // over the shoulder
+      const top = mesh(new THREE.TorusGeometry(0.15, 0.012, 5, 14, Math.PI), M.bag, [-0.15, 0.43, 0], this.spine);
+      top.rotation.set(0, Math.PI / 2, 0); top.scale.set(1.1, 0.35, 1);
       const bag = new THREE.Group();
-      bag.position.set(-0.23, 0.02, 0.06);
-      bag.rotation.y = -0.4;
+      bag.position.set(0.215, -0.02, 0.08);
+      bag.rotation.set(0, 0.55, 0);
       this.spine.add(bag);
-      mesh(facet(new THREE.BoxGeometry(0.07, 0.15, 0.17)), M.bag, [0, 0, 0], bag);
-      mesh(facet(new THREE.BoxGeometry(0.08, 0.07, 0.175)), mat(0x9a6440), [0.004, 0.045, 0], bag);
-      mesh(new THREE.BoxGeometry(0.02, 0.03, 0.03), mat(0xd8b060, false, 0.4), [0.04, 0.02, 0], bag);
+      this.bag = bag;
+      const body = mesh(new THREE.BoxGeometry(0.075, 0.17, 0.2, 1, 2, 2), M.bag, [0, 0, 0], bag);
+      body.scale.set(1, 1, 1);
+      const flap = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.205, 12, 1, false, 0, Math.PI), M.bagFlap, [0.012, 0.05, 0], bag);
+      flap.rotation.set(Math.PI / 2, 0, -Math.PI / 2); flap.scale.set(1, 1, 0.55);
+      mesh(new THREE.BoxGeometry(0.012, 0.035, 0.032), M.brass, [0.046, 0.0, 0], bag);
     }
     // neck
-    mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.09, 8), M.skin, [0, 0.47, 0], this.spine);
+    mesh(capsule(0.052, 0.05, 10), M.skin, [0, 0.5, 0], this.spine);
 
-    // arms
+    // ---------- arms: short puffed sleeves with a band, chunky forearms, mitten hands with a thumb ----------
     const buildArm = (side: number, sh: THREE.Group, el: THREE.Group, hand: THREE.Group) => {
-      sh.position.set(0.205 * side, 0.4, 0);
+      sh.position.set(0.2 * side, 0.405, 0);
       sh.rotation.z = 0.12 * side;
       this.spine.add(sh);
-      mesh(facet(new THREE.CylinderGeometry(0.07, 0.065, 0.15, 8)), M.tunic, [0, -0.05, 0], sh);
-      mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.025, 8), M.stripe, [0, -0.115, 0], sh);
-      mesh(new THREE.CylinderGeometry(0.044, 0.04, 0.2, 8), M.skin, [0, -0.15, 0], sh);
-      el.position.y = -0.25;
+      mesh(new THREE.SphereGeometry(0.085, 14, 10), M.tunic, [0, -0.015, 0], sh).scale.set(1, 0.9, 1);
+      mesh(lathe([[0.0, -0.16], [0.088, -0.16], [0.084, -0.06], [0.075, 0.0], [0.0, 0.0]], 14), M.tunic, [0, 0, 0], sh);
+      const band = mesh(new THREE.TorusGeometry(0.086, 0.012, 5, 18), M.stripe, [0, -0.15, 0], sh);
+      band.rotation.x = Math.PI / 2;
+      mesh(capsule(0.047, 0.12, 10), M.skin, [0, -0.17, 0], sh);
+      el.position.y = -0.255;
       sh.add(el);
-      mesh(new THREE.CylinderGeometry(0.04, 0.036, 0.2, 8), M.skin, [0, -0.1, 0], el);
-      const handMesh = mesh(new THREE.SphereGeometry(0.056, 10, 8), M.skin, [0, -0.225, 0.005], el);
-      handMesh.scale.set(0.85, 1.1, 0.7);
+      mesh(capsule(0.044, 0.12, 10), M.skin, [0, -0.09, 0], el);
+      const palm = mesh(new THREE.SphereGeometry(0.056, 12, 10), M.skin, [0, -0.215, 0.006], el);
+      palm.scale.set(0.82, 1.1, 0.68);
+      const thumb = mesh(capsule(0.017, 0.035, 6), M.skin, [-0.035 * side, -0.2, 0.03], el);
+      thumb.rotation.set(0.3, 0, 0.6 * side);
       hand.position.set(0, -0.23, 0.02);
       el.add(hand);
     };
     buildArm(1, this.shoulderL, this.elbowL, this.handL);
     buildArm(-1, this.shoulderR, this.elbowR, this.handR);
 
-    // head
-    this.head.position.y = 0.5;
+    // ---------- head: big round face, large eyes ----------
+    this.head.position.y = 0.52;
     this.spine.add(this.head);
-    const hd = mesh(new THREE.SphereGeometry(0.2, 18, 14), M.skin, [0, 0.17, 0.005], this.head);
-    hd.scale.set(1, 1.05, 0.98);
+    const hd = mesh(new THREE.SphereGeometry(0.205, 28, 22), M.skin, [0, 0.17, 0.005], this.head);
+    hd.scale.set(1, 1.02, 0.97);
     this.headMeshes.push(hd);
+    // soft jaw/cheeks
+    const jaw = mesh(new THREE.SphereGeometry(0.16, 20, 14), M.skin, [0, 0.1, 0.045], this.head);
+    jaw.scale.set(1, 0.8, 0.9);
+    this.headMeshes.push(jaw);
     for (const s of [1, -1]) {
-      this.headMeshes.push(mesh(new THREE.SphereGeometry(0.045, 8, 6), M.skin, [0.19 * s, 0.15, 0], this.head));
-      const eye = mesh(new THREE.SphereGeometry(0.034, 10, 8), M.eye, [0.072 * s, 0.165, 0.178], this.head);
-      eye.scale.set(0.85, 1.15, 0.5);
+      const ear = mesh(new THREE.SphereGeometry(0.045, 10, 8), M.skin, [0.198 * s, 0.15, -0.01], this.head);
+      ear.scale.set(0.55, 1, 0.8);
+      this.headMeshes.push(ear);
+      // eye: sclera + big brown iris + pupil + two highlights (grouped so it can blink)
+      const eye = new THREE.Group();
+      eye.position.set(0.08 * s, 0.16, 0.166);
+      eye.rotation.y = 0.2 * s;
+      this.head.add(eye);
+      const sc = mesh(new THREE.SphereGeometry(0.056, 16, 12), M.sclera, [0, 0, 0], eye); sc.scale.set(0.8, 1.1, 0.42); sc.castShadow = false;
+      const ir = mesh(new THREE.SphereGeometry(0.043, 16, 12), M.iris, [0, -0.004, 0.013], eye); ir.scale.set(0.8, 1.02, 0.4); ir.castShadow = false;
+      const pu = mesh(new THREE.SphereGeometry(0.021, 10, 8), M.pupil, [0, -0.005, 0.025], eye); pu.scale.set(0.85, 1, 0.3); pu.castShadow = false;
+      const h1 = mesh(new THREE.SphereGeometry(0.012, 8, 6), M.white, [0.014 * s, 0.017, 0.031], eye); h1.castShadow = false;
+      const h2 = mesh(new THREE.SphereGeometry(0.006, 6, 4), M.white, [-0.014 * s, -0.019, 0.03], eye); h2.castShadow = false;
       this.eyes.push(eye);
       this.headMeshes.push(eye);
-      const hl = mesh(new THREE.SphereGeometry(0.01, 6, 4), M.white, [0.064 * s, 0.18, 0.194], this.head);
-      hl.castShadow = false;
-      this.eyes.push(hl);
-      this.headMeshes.push(hl);
-      const brow = mesh(new THREE.BoxGeometry(0.075, 0.017, 0.02), M.brow, [0.075 * s, 0.232, 0.178], this.head);
-      brow.rotation.z = -0.12 * s;
+      // thick, slightly arched brows
+      const brow = mesh(new THREE.TorusGeometry(0.05, 0.0095, 5, 10, Math.PI * 0.55), M.brow, [0.078 * s, 0.205, 0.19], this.head);
+      brow.rotation.set(0.1, 0.25 * s, Math.PI / 2 - Math.PI * 0.275 + (s > 0 ? -0.08 : 0.08));
       this.headMeshes.push(brow);
+      // a touch of blush
+      const bl = mesh(new THREE.CircleGeometry(0.028, 12), M.blush, [0.115 * s, 0.105, 0.172], this.head);
+      bl.rotation.y = 0.55 * s; bl.castShadow = false; bl.receiveShadow = false;
+      this.headMeshes.push(bl);
     }
-    this.headMeshes.push(mesh(new THREE.SphereGeometry(0.026, 8, 6), M.skin, [0, 0.125, 0.2], this.head));
-    const mouth = mesh(new THREE.TorusGeometry(0.034, 0.0075, 4, 10, Math.PI * 0.8), M.mouth, [0, 0.085, 0.188], this.head);
-    mouth.rotation.z = Math.PI + Math.PI * 0.1;
-    mouth.rotation.x = -0.25;
+    const nose = mesh(new THREE.SphereGeometry(0.022, 10, 8), M.skin, [0, 0.12, 0.205], this.head);
+    nose.scale.set(1, 0.85, 0.9);
+    this.headMeshes.push(nose);
+    const mouth = mesh(new THREE.TorusGeometry(0.036, 0.0075, 5, 12, Math.PI * 0.75), M.mouth, [0, 0.083, 0.192], this.head);
+    mouth.rotation.set(-0.3, 0, Math.PI + Math.PI * 0.125);
     this.headMeshes.push(mouth);
-    // hair
+
+    // ---------- hair ----------
     const hairParts: THREE.Object3D[] = [];
-    const cap = mesh(facet(new THREE.SphereGeometry(0.218, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.56), 3, 0.012), M.hair, [0, 0.19, -0.015], this.head);
-    cap.rotation.x = -0.32;
+    const cap = mesh(new THREE.SphereGeometry(0.236, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.6), M.hair, [0, 0.19, -0.02], this.head);
+    cap.rotation.x = -0.3;
     hairParts.push(cap);
     if (look.hairStyle === 'spiky') {
-      const spikes: [number, number, number, number, number, number][] = [
-        // x, y, z, rotX, rotZ, size
-        [0, 0.38, -0.02, -0.3, 0, 1.2], [0.1, 0.36, 0.02, -0.1, -0.6, 1], [-0.1, 0.36, 0.0, -0.2, 0.6, 1],
-        [0.05, 0.33, 0.12, 0.9, -0.3, 0.9], [-0.06, 0.32, 0.13, 1.0, 0.35, 0.85], [0.0, 0.3, -0.16, -1.3, 0, 1],
-        [0.14, 0.3, -0.08, -0.8, -0.9, 0.9], [-0.14, 0.3, -0.08, -0.8, 0.9, 0.9], [0.17, 0.22, 0.05, 0.2, -1.4, 0.8],
-        [-0.17, 0.22, 0.05, 0.2, 1.4, 0.8], [0.02, 0.27, 0.17, 1.6, -0.2, 0.75],
+      // [x, y, z, rotX, rotZ, length, width, light]
+      const tufts: [number, number, number, number, number, number, number, number][] = [
+        // crown: big locks swept up and back
+        [0, 0.4, -0.02, -0.5, 0, 0.27, 0.1, 1], [0.1, 0.39, 0.02, -0.25, -0.6, 0.25, 0.095, 0], [-0.1, 0.39, 0.02, -0.25, 0.6, 0.25, 0.095, 1],
+        [0.05, 0.38, -0.11, -0.95, -0.25, 0.26, 0.1, 0], [-0.06, 0.37, -0.11, -1.0, 0.3, 0.26, 0.1, 1],
+        [0.16, 0.34, -0.05, -0.55, -1.05, 0.22, 0.09, 1], [-0.16, 0.34, -0.05, -0.55, 1.05, 0.22, 0.09, 0],
+        [0.03, 0.41, 0.07, 0.25, -0.3, 0.22, 0.085, 0], [-0.04, 0.41, 0.07, 0.3, 0.35, 0.21, 0.085, 1],
+        // back
+        [0, 0.28, -0.2, -1.6, 0, 0.2, 0.1, 0], [0.12, 0.25, -0.18, -1.7, -0.55, 0.18, 0.09, 1], [-0.12, 0.25, -0.18, -1.7, 0.55, 0.18, 0.09, 0],
+        [0.06, 0.18, -0.21, -2.3, -0.2, 0.15, 0.08, 0], [-0.06, 0.18, -0.21, -2.3, 0.2, 0.15, 0.08, 0],
+        // fringe falling over the forehead (pointing forward and down)
+        [0.0, 0.31, 0.15, 1.55, 0.08, 0.18, 0.085, 1], [0.075, 0.305, 0.145, 1.6, -0.4, 0.17, 0.08, 0], [-0.08, 0.3, 0.14, 1.65, 0.45, 0.17, 0.08, 1],
+        [0.135, 0.28, 0.11, 1.45, -0.85, 0.15, 0.075, 0], [-0.14, 0.28, 0.11, 1.45, 0.9, 0.15, 0.075, 0],
+        // sides over the ears
+        [0.2, 0.22, 0.03, 0.45, -2.45, 0.16, 0.075, 0], [-0.2, 0.22, 0.03, 0.45, 2.45, 0.16, 0.075, 1],
+        [0.2, 0.2, -0.08, -0.25, -2.55, 0.15, 0.075, 1], [-0.2, 0.2, -0.08, -0.25, 2.55, 0.15, 0.075, 0],
       ];
-      spikes.forEach(([x, y, z, rx, rz, s], i) => {
-        const c = mesh(facet(new THREE.ConeGeometry(0.075 * s, 0.17 * s, 5), 10 + i, 0.006), M.hair, [x, y, z], this.head);
-        c.rotation.set(rx, i * 0.7, rz);
+      tufts.forEach(([x, y, z, rx, rz, len, w, light], i) => {
+        const g = facet(new THREE.ConeGeometry(w, len, 6, 2), 10 + i, 0.004);
+        g.translate(0, len * 0.35, 0);
+        const c = mesh(g, light ? M.hairLight : M.hair, [x, y, z], this.head);
+        c.rotation.set(rx, i * 0.37, rz);
+        c.scale.set(1, 1, 0.7);
         hairParts.push(c);
       });
     } else {
@@ -205,75 +298,118 @@ export class CharacterRig {
     }
     this.headMeshes.push(...hairParts);
     this.root.scale.setScalar(look.scale);
-    mergeStaticChildren(this.root, new Set(this.eyes));
+    mergeStaticChildren(this.root);
   }
 
   setHeadVisible(v: boolean) { this.head.visible = v; }
 
+  /** Height of the sole below the hip for a leg pose (thigh angle a, knee bend k). */
+  private static legDrop(a: number, k: number) { return THIGH * Math.cos(a) + SHIN * Math.cos(a + k) + ANKLE_H; }
+
   animate(dt: number, a: AnimInput) {
     this.time += dt;
     const sm = this.sm;
-    const run = clamp(a.speed / 6, 0, 1);
-    const moving = smoothstep(0.15, 0.8, a.speed);
+    const tgtRun = clamp((a.speed - 3.6) / 2.6, 0, 1);
+    sm.run = damp(sm.run, tgtRun, 6, dt);
+    sm.move = damp(sm.move, smoothstep(0.15, 1.0, a.speed), 9, dt);
+    const run = sm.run, moving = sm.move;
     sm.swim = damp(sm.swim, a.swimming ? 1 : 0, 6, dt);
-    sm.air = damp(sm.air, !a.grounded && !a.swimming ? 1 : 0, 10, dt);
-    sm.crouch = damp(sm.crouch, a.crouch ? 1 : 0, 10, dt);
-    sm.lean = damp(sm.lean, moving * (0.08 + run * 0.18), 6, dt);
-    const stepRate = a.swimming ? 1.6 : 1.55 + run * 0.9;
-    this.phase += dt * (a.swimming ? 4 : a.speed * 2.15 / Math.max(0.6, 1 + run * 0.15)) * (stepRate / 1.6);
-    const p = this.phase;
-    const sw = Math.sin(p), cw = Math.cos(p);
-    const amp = moving * (0.55 + run * 0.35);
+    const inAir = !a.grounded && !a.swimming;
+    sm.air = damp(sm.air, inAir ? 1 : 0, 10, dt);
+    if (this.wasAir && !inAir && !a.swimming) sm.land = 1;
+    this.wasAir = inAir;
+    sm.land = Math.max(0, sm.land - dt * 4);
+    sm.crouch = damp(sm.crouch, a.crouch ? 1 : 0, 9, dt);
+    sm.lean = damp(sm.lean, moving * (0.05 + run * 0.2) + sm.crouch * 0.12, 6, dt);
 
-    // blink
+    // gait phase: one cycle = two steps. Stride length grows with speed so feet don't slide.
+    const stride = 1.05 + run * 0.55 - sm.crouch * 0.35;
+    this.phase += dt * (a.swimming ? 4 : (a.speed / stride) * Math.PI);
+    const p = this.phase;
+    const s = Math.sin(p), c = Math.cos(p);
+
+    // blink (eye groups squash vertically)
     this.blinkTimer -= dt;
     if (this.blinkTimer < 0) { this.blinkTimer = 2 + Math.random() * 3; sm.blink = 1; }
     sm.blink = Math.max(0, sm.blink - dt * 8);
-    const eyeScale = sm.blink > 0.5 ? 0.15 : 1;
-    for (const e of this.eyes) e.scale.y = (e.scale.x > 0.5 ? 1.15 : 1) * eyeScale;
+    const eyeScale = sm.blink > 0.5 ? 0.12 : 1;
+    for (const e of this.eyes) e.scale.y = eyeScale;
 
-    // base pose
+    // ---------- legs: thigh swing + knee bend in the swing phase + a soft bend while loaded ----------
+    const swing = moving * (0.42 + run * 0.38);
+    const legPose = (ph: number) => {
+      const ss = Math.sin(ph), cc = Math.cos(ph);
+      // thigh: positive = back. Running pulls the knee higher in front.
+      const thigh = ss * swing - run * 0.12 * moving;
+      // swing phase (leg moving forward) is where cc < 0 → lift the foot by bending the knee
+      const lift = Math.max(0, -cc);
+      const knee = moving * (0.12 + run * 0.22) // stance flex: never locked straight while walking
+        + lift * swing * (1.25 + run * 1.0)
+        + Math.max(0, ss) * run * 0.55 * moving; // heel kick behind when running
+      // ankle: keep the sole roughly level, toe pushes off behind
+      const ankle = -(thigh + knee) * 0.85 + Math.max(0, ss) * swing * 0.5;
+      return { thigh, knee, ankle };
+    };
+    const L = legPose(p), R = legPose(p + Math.PI);
+    let legLx = L.thigh, legRx = R.thigh, kneeL = L.knee, kneeR = R.knee;
+    let ankL = L.ankle, ankR = R.ankle;
+    // crouch: deep squat
+    if (sm.crouch > 0.001) {
+      const k = sm.crouch;
+      legLx = legLx * (1 - k * 0.5) - 0.95 * k; legRx = legRx * (1 - k * 0.5) - 0.95 * k;
+      kneeL += 1.55 * k; kneeR += 1.55 * k;
+      ankL = ankL * (1 - k) - 0.55 * k; ankR = ankR * (1 - k) - 0.55 * k;
+    }
+
+    // upper body
     const breathe = Math.sin(this.time * 2.1) * 0.012;
-    let bodyY = 0.55 + Math.abs(sw) * 0.045 * moving - sm.crouch * 0.18;
-    let bodyPitch = sm.lean + sm.crouch * 0.25;
-    let legLx = sw * amp, legRx = -sw * amp;
-    let kneeL = Math.max(0, -cw) * amp * 1.2 + sm.crouch * 0.9;
-    let kneeR = Math.max(0, cw) * amp * 1.2 + sm.crouch * 0.9;
-    legLx -= sm.crouch * 0.6; legRx -= sm.crouch * 0.6;
-    let shLx = -sw * amp * 0.9, shRx = sw * amp * 0.9;
-    let shLz = 0.12, shRz = -0.12;
-    let elL = -0.25 - moving * 0.5 - run * 0.4, elR = -0.25 - moving * 0.5 - run * 0.4;
-    let spineY = Math.sin(p) * 0.08 * moving, spineX = breathe;
-    let headX = -sm.lean * 0.6, headY = 0;
+    let bodyPitch = sm.lean;
+    let shLx = s * swing * (0.9 + run * 0.3), shRx = -s * swing * (0.9 + run * 0.3);
+    let shLz = 0.1 + run * 0.05, shRz = -0.1 - run * 0.05;
+    let elL = -0.2 - moving * 0.35 - run * 0.85 + Math.max(0, -s) * run * 0.3;
+    let elR = -0.2 - moving * 0.35 - run * 0.85 + Math.max(0, s) * run * 0.3;
+    let spineY = s * 0.1 * moving, spineX = breathe + run * 0.06;
+    let hipY = -s * 0.12 * moving, hipZ = c * 0.035 * moving;
+    let headX = -sm.lean * 0.55, headY = 0;
     let rollX = 0;
+    let bodyYOverride: number | null = null;
 
     // air
     if (sm.air > 0.01) {
       const up = clamp(a.vy / 6, -1, 1);
-      legLx = legLx * (1 - sm.air) + (-0.7 + up * 0.2) * sm.air;
-      legRx = legRx * (1 - sm.air) + (0.25) * sm.air;
-      kneeL = kneeL * (1 - sm.air) + 1.1 * sm.air;
-      kneeR = kneeR * (1 - sm.air) + 0.5 * sm.air;
-      shLz += 0.6 * sm.air; shRz -= 0.6 * sm.air;
-      shLx += -0.4 * sm.air; shRx += -0.4 * sm.air;
+      const k = sm.air;
+      legLx = legLx * (1 - k) + (-0.75 + up * 0.2) * k;
+      legRx = legRx * (1 - k) + 0.3 * k;
+      kneeL = kneeL * (1 - k) + 1.2 * k;
+      kneeR = kneeR * (1 - k) + 0.55 * k;
+      ankL = ankL * (1 - k) + 0.2 * k; ankR = ankR * (1 - k) + 0.3 * k;
+      shLz += 0.6 * k; shRz -= 0.6 * k;
+      shLx += -0.4 * k; shRx += -0.4 * k;
+    }
+    // landing squash
+    if (sm.land > 0) {
+      const k = Math.sin(sm.land * Math.PI) * 0.6;
+      kneeL += 0.7 * k; kneeR += 0.7 * k; legLx -= 0.35 * k; legRx -= 0.35 * k; bodyPitch += 0.15 * k;
     }
     // swimming
     if (sm.swim > 0.01) {
-      const s = sm.swim;
+      const k = sm.swim;
       const st = this.time * 3.2;
-      bodyPitch = bodyPitch * (1 - s) + 1.15 * s;
-      bodyY = bodyY * (1 - s) + 0.62 * s;
-      legLx = legLx * (1 - s) + Math.sin(st * 2) * 0.35 * s;
-      legRx = legRx * (1 - s) - Math.sin(st * 2) * 0.35 * s;
-      kneeL = kneeL * (1 - s) + 0.3 * s; kneeR = kneeR * (1 - s) + 0.3 * s;
+      bodyPitch = bodyPitch * (1 - k) + 1.15 * k;
+      bodyYOverride = 0.62;
+      legLx = legLx * (1 - k) + Math.sin(st * 2) * 0.35 * k;
+      legRx = legRx * (1 - k) - Math.sin(st * 2) * 0.35 * k;
+      kneeL = kneeL * (1 - k) + 0.3 * k; kneeR = kneeR * (1 - k) + 0.3 * k;
+      ankL *= 1 - k; ankR *= 1 - k;
       const stroke = Math.sin(st);
-      shLx = shLx * (1 - s) + (-2.6 + stroke * 0.6) * s; shRx = shRx * (1 - s) + (-2.6 + stroke * 0.6) * s;
-      shLz = shLz * (1 - s) + (0.4 + Math.max(0, stroke) * 0.9) * s; shRz = shRz * (1 - s) - (0.4 + Math.max(0, stroke) * 0.9) * s;
-      elL = elL * (1 - s) - 0.2 * s; elR = elR * (1 - s) - 0.2 * s;
-      headX = headX * (1 - s) - 0.9 * s;
+      shLx = shLx * (1 - k) + (-2.6 + stroke * 0.6) * k; shRx = shRx * (1 - k) + (-2.6 + stroke * 0.6) * k;
+      shLz = shLz * (1 - k) + (0.4 + Math.max(0, stroke) * 0.9) * k; shRz = shRz * (1 - k) - (0.4 + Math.max(0, stroke) * 0.9) * k;
+      elL = elL * (1 - k) - 0.2 * k; elR = elR * (1 - k) - 0.2 * k;
+      headX = headX * (1 - k) - 0.9 * k;
     }
     if (a.sitting) {
-      bodyY = 0.22; legLx = -1.5; legRx = -1.5; kneeL = 1.5; kneeR = 1.5; bodyPitch = -0.05; shLx = -0.3; shRx = -0.3; elL = -0.9; elR = -0.9;
+      bodyYOverride = 0.22; legLx = -1.5; legRx = -1.5; kneeL = 1.5; kneeR = 1.5; ankL = 0; ankR = 0;
+      bodyPitch = -0.05; shLx = -0.3; shRx = -0.3; elL = -0.9; elR = -0.9;
     }
 
     // actions
@@ -284,32 +420,31 @@ export class CharacterRig {
         const variant = a.action === 'gather' ? 0 : a.combo % 3;
         const wind = smoothstep(0, 0.35, t), strike = smoothstep(0.35, 0.6, t), back = smoothstep(0.7, 1, t);
         if (variant === 0) {
-          // overhead chop
           shRx = -2.7 * wind + 3.4 * strike * (1 - back) + shRx * back;
           elR = -0.6 * wind + 0.5 * strike;
           spineX += -0.1 * wind + 0.35 * strike * (1 - back);
           bodyPitch += 0.15 * strike * (1 - back);
+          kneeL += 0.25 * strike * (1 - back); kneeR += 0.25 * strike * (1 - back);
         } else if (variant === 1) {
-          // horizontal sweep
           shRx = -1.5 * (wind - back * wind);
           shRz = -0.12 - 1.2 * wind + 1.5 * strike * (1 - back);
           spineY += 0.7 * wind - 1.2 * strike * (1 - back);
+          hipY += 0.25 * wind - 0.35 * strike * (1 - back);
           elR = -0.4;
         } else {
-          // thrust
           shRx = -0.6 * wind - 0.9 * strike * (1 - back);
           elR = -1.6 * wind + 1.5 * strike * (1 - back);
           spineY += 0.4 * wind - 0.5 * strike;
           bodyPitch += 0.12 * strike * (1 - back);
-          legLx -= 0.4 * strike * (1 - back); kneeR += 0.3 * strike;
+          legLx -= 0.4 * strike * (1 - back); kneeR += 0.3 * strike; kneeL += 0.2 * strike;
         }
         shLx = shLx * 0.5 - 0.4 * wind;
         break;
       }
       case 'roll': {
         rollX = t * Math.PI * 2;
-        bodyY = 0.4 + Math.sin(t * Math.PI) * 0.1;
-        legLx = -1.3; legRx = -1.3; kneeL = 1.9; kneeR = 1.9;
+        bodyYOverride = 0.4 + Math.sin(t * Math.PI) * 0.1;
+        legLx = -1.3; legRx = -1.3; kneeL = 1.9; kneeR = 1.9; ankL = 0; ankR = 0;
         shLx = -1.2; shRx = -1.2; elL = -1.6; elR = -1.6; headX = 0.6;
         break;
       }
@@ -318,7 +453,7 @@ export class CharacterRig {
         shRx = shRx * (1 - k) - 1.4 * k; shLx = shLx * (1 - k) - 1.3 * k;
         shRz = shRz * (1 - k) + 0.5 * k; shLz = shLz * (1 - k) - 0.5 * k;
         elR = elR * (1 - k) - 1.3 * k; elL = elL * (1 - k) - 1.3 * k;
-        bodyY -= 0.06 * k; kneeL += 0.3 * k; kneeR += 0.3 * k;
+        kneeL += 0.35 * k; kneeR += 0.35 * k; legLx -= 0.2 * k; legRx -= 0.2 * k;
         break;
       }
       case 'hurt': {
@@ -328,7 +463,7 @@ export class CharacterRig {
       }
       case 'interact': case 'drink': {
         const k = Math.sin(clamp(t, 0, 1) * Math.PI);
-        bodyPitch += 0.45 * k; kneeL += 0.6 * k; kneeR += 0.6 * k; legLx -= 0.3 * k; legRx -= 0.3 * k;
+        bodyPitch += 0.45 * k; kneeL += 0.8 * k; kneeR += 0.8 * k; legLx -= 0.45 * k; legRx -= 0.45 * k;
         shRx = -1.0 * k; elR = -0.3; headX += 0.3 * k;
         break;
       }
@@ -342,15 +477,29 @@ export class CharacterRig {
       }
     }
 
-    this.body.position.y = bodyY;
+    // ---------- ground contact: the lower foot touches the ground, so bent knees lower the hips ----------
+    const dropL = CharacterRig.legDrop(legLx, kneeL), dropR = CharacterRig.legDrop(legRx, kneeR);
+    const support = Math.max(dropL, dropR);
+    // running has a short flight phase: lift a little at mid-stride
+    const flight = run * moving * Math.max(0, Math.cos(2 * p)) * 0.035;
+    let bodyY = support - LEG_TOP + flight;
+    if (sm.air > 0.01) bodyY = bodyY * (1 - sm.air) + (THIGH + SHIN + ANKLE_H - LEG_TOP) * sm.air;
+    if (bodyYOverride !== null) bodyY = bodyYOverride;
+    sm.bodyY = damp(sm.bodyY, bodyY, 22, dt);
+
+    this.body.position.y = sm.bodyY;
     this.body.rotation.x = bodyPitch + rollX;
+    this.hips.rotation.set(0, hipY, hipZ);
     this.legL.rotation.x = legLx; this.legR.rotation.x = legRx;
     this.kneeL.rotation.x = kneeL; this.kneeR.rotation.x = kneeR;
+    this.footL.rotation.x = ankL; this.footR.rotation.x = ankR;
     this.shoulderL.rotation.set(shLx, 0, shLz);
     this.shoulderR.rotation.set(shRx, 0, shRz);
     this.elbowL.rotation.x = elL; this.elbowR.rotation.x = elR;
-    this.spine.rotation.set(spineX, spineY, 0);
+    // the spine counter-rotates the hips so the shoulders stay square to the motion
+    this.spine.rotation.set(spineX, spineY - hipY, -hipZ * 0.6);
     this.head.rotation.set(headX, headY - spineY * 0.6, 0);
     this.spine.scale.y = 1 + breathe * 0.5;
+    if (this.bag) this.bag.rotation.z = -s * 0.12 * moving - run * 0.1;
   }
 }

@@ -61,6 +61,8 @@ export class TouchControls {
   }
 
   setUseReady(ready: boolean) { this.useBtn.classList.toggle('ready', ready); }
+  /** the game owns the crouch toggle; the button just shows it */
+  setCrouch(on: boolean) { this.el.querySelector('[data-key="KeyC"]')?.classList.toggle('on', on); }
 
   private reset() {
     this.stickId = null;
@@ -146,13 +148,13 @@ export class TouchControls {
           this.input.virtualKey(toggle, on);
           return;
         }
-        b.classList.add('on');
+        if (key !== 'KeyC') b.classList.add('on');
         press(true);
       });
       const up = (e: PointerEvent) => {
         e.preventDefault();
         if (toggle) return;
-        b.classList.remove('on');
+        if (key !== 'KeyC') b.classList.remove('on');
         press(false);
       };
       b.addEventListener('pointerup', up);
