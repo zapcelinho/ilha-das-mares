@@ -1,7 +1,42 @@
-import { heightAt } from '../world/terrain';
+import { peekHeight } from '../world/terrain';
 import { POI, REGIONS, WORLD, PATHS } from '../world/layout';
+import { isleAt } from '../world/archipelago';
 
-export const WORLD_HALF = WORLD.half;
+/** Meters from the origin to the edge of the map panel right now (it grows as islands are discovered). */
+let mapExtent: number = WORLD.half;
+export const currentMapExtent = () => mapExtent;
+
+/** Painted map pixels for a grid of heights (N × N) at a given water level. */
+function paintHeights(h: Float32Array, N: number, waterLevel: number): ImageData {
+  const img = new ImageData(N, N);
+  for (let i = 0; i < N * N; i++) {
+    const v = h[i];
+    let r: number, gg: number, b: number;
+    if (v < waterLevel) {
+      const d = Math.min(1, (waterLevel - v) / 10);
+      r = 110 - d * 80; gg = 205 - d * 110; b = 200 - d * 60;
+    } else if (v < 2.8) { r = 240; gg = 214; b = 172; }
+    else if (v < 12) { const k = (v - 2.8) / 9; r = 140 - k * 30; gg = 180 - k * 20; b = 110 - k * 10; }
+    else { const k = Math.min(1, (v - 12) / 25); r = 150 + k * 30; gg = 140 + k * 30; b = 165 + k * 20; }
+    // hillshade
+    const x = i % N, y = Math.floor(i / N);
+    const dzx = (h[y * N + Math.min(N - 1, x + 1)] - v) * 1.5;
+    const shade = Math.max(0.75, Math.min(1.2, 1 - dzx * 0.08));
+    img.data[i * 4] = r * shade; img.data[i * 4 + 1] = gg * shade; img.data[i * 4 + 2] = b * shade; img.data[i * 4 + 3] = 255;
+  }
+  return img;
+}
+
+/** Discovered procedural islands (region ids "ilha_<ci>_<cj>"). */
+function discoveredIsles(discovered: Set<string>) {
+  const out = [];
+  for (const id of discovered) {
+    const m = /^ilha_(-?\d+)_(-?\d+)$/.exec(id);
+    const s = m && isleAt(Number(m[1]), Number(m[2]));
+    if (s) out.push(s);
+  }
+  return out;
+}
 export interface MapMarker { x: number; z: number; label: string; color: string; icon?: string }
 
 /** Player-placed map marks (saved with the game). */
@@ -32,7 +67,7 @@ export function drawPin(ctx: CanvasRenderingContext2D, x: number, y: number, ico
 export class WorldMap {
   private base: HTMLCanvasElement;
   private size = 720;
-  private extent = WORLD.half; // meters from center shown
+  private extent: number = WORLD.half; // meters from center shown
   constructor() {
     this.base = document.createElement('canvas');
     this.base.width = this.base.height = this.size;
@@ -43,9 +78,49 @@ export class WorldMap {
     const N = 240;
     const h = new Float32Array(N * N);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      h[j * N + i] = heightAt(-this.extent + (i / (N - 1)) * this.extent * 2, -this.extent + (j / (N - 1)) * this.extent * 2);
+      h[j * N + i] = peekHeight(-this.extent + (i / (N - 1)) * this.extent * 2, -this.extent + (j / (N - 1)) * this.extent * 2);
     }
     return (this.heights = h);
+  }
+
+  /** Grows the map so the player and every discovered island fit (in 250 m steps, so it rarely re-renders). */
+  fit(px: number, pz: number, discovered: Set<string>) {
+    let need = Math.max(Math.abs(px), Math.abs(pz)) + 80;
+    for (const s of discoveredIsles(discovered)) need = Math.max(need, Math.abs(s.x) + s.radius * 1.3 + 60, Math.abs(s.z) + s.radius * 1.3 + 60);
+    const ext = need <= WORLD.half ? WORLD.half : Math.ceil(need / 250) * 250;
+    if (ext !== this.extent) {
+      this.extent = mapExtent = ext;
+      this.heights = null;
+      this.terrainWater = NaN;
+    }
+  }
+
+  // ---- local terrain around the player for the minimap (the big map is too coarse once it grows) ----
+  private local = document.createElement('canvas');
+  private localKey = { x: NaN, z: NaN, water: NaN, half: 0 };
+  /** Painted terrain around (x, z): returns the canvas and the center/half-size (m) it covers. */
+  localCanvas(x: number, z: number, half: number, waterLevel: number) {
+    const k = this.localKey;
+    if (!(Math.hypot(x - k.x, z - k.z) < half * 0.25) || Math.abs(waterLevel - k.water) > 0.04 || k.half !== half) {
+      const N = 120, step = (half * 2) / (N - 1);
+      const cx = Math.round(x / step) * step, cz = Math.round(z / step) * step;
+      const h = new Float32Array(N * N);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) h[j * N + i] = peekHeight(cx - half + i * step, cz - half + j * step);
+      this.local.width = this.local.height = N;
+      const g = this.local.getContext('2d')!;
+      g.putImageData(paintHeights(h, N, waterLevel), 0, 0);
+      // trails (only on the starting island)
+      if (Math.hypot(cx, cz) < 300 + half) {
+        g.strokeStyle = 'rgba(150,100,60,0.75)'; g.lineWidth = 1;
+        for (const p of PATHS) {
+          g.beginPath();
+          p.forEach(([px, pz], i) => { const u = (px - (cx - half)) / step, v = (pz - (cz - half)) / step; if (i) g.lineTo(u, v); else g.moveTo(u, v); });
+          g.stroke();
+        }
+      }
+      Object.assign(k, { x: cx, z: cz, water: waterLevel, half });
+    }
+    return { canvas: this.local, cx: k.x, cz: k.z, half: k.half };
   }
   toPx(x: number, z: number) { return [((x + this.extent) / (this.extent * 2)) * this.size, ((z + this.extent) / (this.extent * 2)) * this.size]; }
 
@@ -60,22 +135,7 @@ export class WorldMap {
     const N = 240;
     const h = this.ensureHeights();
     const g = this.base.getContext('2d')!;
-    const img = g.createImageData(N, N);
-    for (let i = 0; i < N * N; i++) {
-      const v = h[i];
-      let r: number, gg: number, b: number;
-      if (v < waterLevel) {
-        const d = Math.min(1, (waterLevel - v) / 10);
-        r = 110 - d * 80; gg = 205 - d * 110; b = 200 - d * 60;
-      } else if (v < 2.8) { r = 240; gg = 214; b = 172; }
-      else if (v < 12) { const k = (v - 2.8) / 9; r = 140 - k * 30; gg = 180 - k * 20; b = 110 - k * 10; }
-      else { const k = Math.min(1, (v - 12) / 25); r = 150 + k * 30; gg = 140 + k * 30; b = 165 + k * 20; }
-      // hillshade
-      const x = i % N, y = Math.floor(i / N);
-      const dzx = (h[y * N + Math.min(N - 1, x + 1)] - v) * 1.5;
-      const shade = Math.max(0.75, Math.min(1.2, 1 - dzx * 0.08));
-      img.data[i * 4] = r * shade; img.data[i * 4 + 1] = gg * shade; img.data[i * 4 + 2] = b * shade; img.data[i * 4 + 3] = 255;
-    }
+    const img = paintHeights(h, N, waterLevel);
     const tmp = document.createElement('canvas'); tmp.width = tmp.height = N;
     tmp.getContext('2d')!.putImageData(img, 0, 0);
     g.imageSmoothingEnabled = true;
@@ -90,6 +150,7 @@ export class WorldMap {
 
   draw(target: HTMLCanvasElement, waterLevel: number, player: { x: number; z: number; yaw: number }, markers: MapMarker[], discovered: Set<string>) {
     const ctx = target.getContext('2d')!;
+    this.fit(player.x, player.z, discovered);
     target.width = target.height = this.size;
     ctx.drawImage(this.terrainCanvas(waterLevel), 0, 0);
     // paper vignette
@@ -104,6 +165,13 @@ export class WorldMap {
       ctx.font = 'italic 17px "Palatino Linotype", Georgia, serif';
       ctx.fillStyle = known ? 'rgba(36,29,54,0.9)' : 'rgba(36,29,54,0.35)';
       ctx.fillText(known ? r.name : '???', px, pz - 14);
+    }
+    // procedural islands the player has set foot on
+    for (const s of discoveredIsles(discovered)) {
+      const [px, pz] = this.toPx(s.x, s.z);
+      ctx.font = 'italic 15px "Palatino Linotype", Georgia, serif';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(251,227,196,0.7)'; ctx.strokeText(s.name, px, pz - s.radius * this.pxPerMeter - 6);
+      ctx.fillStyle = 'rgba(36,29,54,0.9)'; ctx.fillText(s.name, px, pz - s.radius * this.pxPerMeter - 6);
     }
     // camp
     const [cx, cz] = this.toPx(POI.campfire[0], POI.campfire[1]);

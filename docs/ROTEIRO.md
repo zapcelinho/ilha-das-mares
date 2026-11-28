@@ -27,14 +27,20 @@ Entregas decididas a partir desse teste:
 
 | Versão | Conteúdo | Situação |
 | --- | --- | --- |
-| v0.3 Ação e montaria | Energia só correndo, nado com fôlego, arco e flechas, lobos/aranhas/cobras, Manuella e o cavalo Caju | Em revisão (PR) |
-| v0.4 Mundo sem fim | Arquipélago gerado em blocos que carregam conforme você navega/cavalga, biomas novos, barco | A seguir |
+| v0.3 Ação e montaria | Energia só correndo, nado com fôlego, arco e flechas, lobos/aranhas/cobras, Manuella e o cavalo Caju | Publicada |
+| v0.4 Mundo sem fim | Arquipélago gerado em blocos que carregam conforme você navega/cavalga, biomas novos, barco | **Em andamento** — parte 1 (mundo em blocos + arquipélago com 4 tipos de ilha) em PR; faltam barco e biomas mais ricos |
 | v0.5 Mexer no mundo | Cavar buracos (terreno deformável), construir casa em peças nos terrenos desbloqueados | Depois |
 
 Notas técnicas para a v0.4: hoje a ilha é um mapa fixo de 440 × 440 m (terreno, água e grama dependem disso). Para
 "infinito" será preciso trocar para **blocos de terreno gerados sob demanda** (com cache e descarregamento), a água
 lendo a altura do bloco em vez de uma textura fixa, e coordenadas recentralizadas para não perder precisão longe da
 origem. É a maior mudança de engenharia do projeto — vai num PR só dela.
+
+Como ficou (parte 1): blocos de terreno sob demanda com cache, água e grama em janelas que seguem o jogador, ilhas
+procedurais com recursos. A recentralização foi avaliada e **não foi necessária**: a precisão de ponto flutuante continua
+boa até o limite de 12 km (ver `docs/TECNICO.md`). Próximos passos da v0.4: **barco** (atravessar o mar entre as ilhas
+sem nadar), biomas com mais identidade (fauna, monstros e decoração próprios de cada tipo de ilha) e "neblina de guerra"
+no mapa (hoje o mapa mostra todas as ilhas, só os nomes dependem de descobrir).
 
 ## Portão 1 — teste com mais jogadores
 

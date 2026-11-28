@@ -47,6 +47,22 @@ export class CollisionWorld {
     this.all.push(c); this.insert(c); return c;
   }
 
+  /** Takes a collider out of the world for good (procedural islands unloading their trees and rocks). */
+  remove(c: Collider) {
+    const [i0, j0, i1, j1] = this.boundsOf(c);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const k = this.key(i, j);
+      const arr = this.cells.get(k);
+      if (!arr) continue;
+      const at = arr.indexOf(c);
+      if (at >= 0) arr.splice(at, 1);
+      if (!arr.length) this.cells.delete(k);
+    }
+    const at = this.all.indexOf(c);
+    if (at >= 0) this.all.splice(at, 1);
+    c.active = false;
+  }
+
   private seen = new Set<number>();
   private out: Collider[] = [];
   query(x: number, z: number, radius: number): Collider[] {

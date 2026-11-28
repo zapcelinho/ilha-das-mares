@@ -24,8 +24,29 @@ por código (veja [CREDITOS.md](CREDITOS.md)). Isso mantém a direção de arte 
   nunca flutuam nem afundam. Se no futuro houver objetos físicos (barcos, caixas empurráveis), o Rapier entra ao lado sem
   substituir o controlador.
 - **Tone mapping Neutral (Khronos PBR Neutral)** preserva as cores pastel da paleta; ACES deixava a areia alaranjada.
-- **Água por profundidade:** uma textura de altura do terreno alimenta o shader da água, que calcula profundidade por pixel
-  para a cor (raso turquesa → fundo azul), transparência, espuma da arrebentação e ondas. Cáusticas são desenhadas no
+- **Mundo sem fim (v0.4):** a altura do mundo é uma função pura, `worldHeight(x, z)` em `world/terrain.ts`: a ilha inicial
+  (desenhada à mão em `islandHeight`) perto da origem, o fundo do mar e o arquipélago procedural de `world/archipelago.ts`
+  (uma ilha possível por célula de 340 m, decidida por hash da célula — sempre a mesma ilha no mesmo lugar; bancos de areia
+  entre vizinhas). As alturas ficam num cache de blocos de 64 m (32 células de 2 m, vértices nas mesmas coordenadas pares
+  da grade antiga, então a ilha inicial não mudou), gerados na primeira consulta e esquecidos por idade (LRU).
+  `heightAt` continua reproduzindo exatamente os triângulos desenhados; `peekHeight` usa a fórmula analítica onde o bloco
+  ainda não existe (mapa, texturas distantes).
+- **Streaming do terreno (`world/terrainStream.ts`):** blocos detalhados (2 m) num raio de 3 blocos (±224 m), com
+  "saias" verticais nas bordas contra rachaduras; além disso, ladrilhos de 256 m com células de 8 m até ~900 m (onde a
+  névoa fecha), sem o fundo do mar (a água funda o esconde) e com buracos onde há bloco detalhado. Tudo é montado numa
+  fila com orçamento de ~3 ms por quadro; um bloco detalhado só é descartado depois que o ladrilho por baixo foi refeito
+  sem o buraco (o chão nunca pisca). Blocos recém-descartados ficam guardados (até 90) para a volta ser instantânea.
+  Teleporte, carregar save e o boot montam tudo de uma vez (`WorldStream.prime`, ~0,5–0,8 s).
+- **Recursos das ilhas novas (`world/isleLife.ts`):** ao chegar a ~260 m da costa, a ilha ganha seus recursos (sempre os
+  mesmos, por semente) como um lote do `ResourceSystem`; a ~420 m o lote é removido (malhas, colisores e nós). Esses nós
+  não entram no save (ids ≥ 1.000.000) e voltam inteiros quando você retorna.
+- **Precisão longe da origem:** as coordenadas **não** são recentralizadas. Avaliado: float32 tem passo de ~1 mm a 12 km,
+  e as funções de ruído dos shaders (água, cáusticas) continuam estáveis nessa faixa; por isso o limite do mundo é 12 km.
+  Se um dia o mundo passar de ~30 km, aí sim será preciso recentralizar (mover o mundo em vez do jogador).
+- **Água por profundidade:** texturas de altura do terreno alimentam o shader da água, que calcula profundidade por pixel
+  para a cor (raso turquesa → fundo azul), transparência, espuma da arrebentação e ondas. São duas janelas que seguem o
+  jogador (`world/rollingField.ts`): uma larga (1,2 km, texel de 3 m) e uma fina (224 m, texel de 0,9 m, a mesma da
+  grama), refeitas em fatias a cada quadro e trocadas de uma vez. Cáusticas são desenhadas no
   shader do terreno abaixo do nível da maré.
 - **Marca da maré:** o terreno escurece abaixo da linha da última maré alta (uniforme `uTideHigh`), mostrando por onde o mar passou.
 - **Sombras:** uma luz direcional (sol de dia, lua à noite) com mapa de sombra que acompanha o jogador. Só blocos de terreno
@@ -43,7 +64,9 @@ src/
                           resolução dinâmica), geo (geometria facetada e pintada, fusão de malhas), materials (vento na
                           vegetação, materiais compartilhados), particles, flame (chama em shader com billboard
                           cilíndrico), spellFx (orbe do Lume, ondas, pedras arremessadas), motes (pólen, vaga-lumes)
-  world/                  layout (pontos de interesse e regiões), terrain, water, sky, atmosphere (paleta por hora),
+  world/                  layout (pontos de interesse e regiões), terrain (altura do mundo, blocos, malhas),
+                          archipelago (ilhas procedurais — puro), terrainStream, rollingField, worldStream,
+                          isleLife (recursos das ilhas novas), water, sky, atmosphere (paleta por hora),
                           environment (sol, lua, névoa, clima), cycles (dia, lua, marés — puro), collision,
                           scatter (distribuição e instancing), decor, structures (ruínas, acampamento, píer, porta),
                           sanctuary (Santuário Celeste do Capítulo II: ilha flutuante, pilares, barreira, núcleo)
@@ -106,4 +129,7 @@ Eles permitem validar o jogo mesmo com a aba em segundo plano.
 - Os céus começam no Santuário Celeste (Capítulo II); subterrâneo, masmorras de grupo e os ramos tecnológicos das classes
   ainda não existem. Os ramos Corpo a corpo e À distância têm bônus e uma habilidade cada; armas de distância (arco,
   besta) ainda não existem: o arremesso usa pedras.
-- Não há streaming de chunks: a ilha inteira (440 × 440 m) cabe na memória e é renderizada com culling.
+- O mapa mostra todas as ilhas (só os nomes dependem de descobrir); ainda não há barco para atravessar o mar entre elas.
+- As ilhas novas ainda não têm fauna, monstros nem decoração próprios do bioma (só recursos coletáveis e grama).
+- Desempenho da v0.4 medido na Intel UHD, Equilibrado, 1024×768, cena do acampamento: 21,7 ms por quadro
+  (v0.3: 21,3 ms) e 457 chamadas de desenho (v0.3: 440). Sobre uma ilha nova ~19 ms; em mar aberto ~15 ms.
