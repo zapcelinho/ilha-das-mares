@@ -7,6 +7,7 @@ caranguejo de pedra e o primeiro mistério — a Porta do Sol.
 
 ## Como jogar
 
+- **Online (sem instalar nada):** https://zapcelinho.github.io/ilha-das-mares/
 - **Mais fácil:** dê dois cliques em `Iniciar.cmd`. Ele instala o que faltar, prepara o jogo e abre o navegador em `http://localhost:4190`.
 - **Modo desenvolvimento:** `npm install` e depois `npm run dev` (abre em `http://localhost:5190`).
 
