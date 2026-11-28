@@ -20,6 +20,13 @@ async function start() {
   msg.textContent = 'A ilha está pronta.';
   const go = () => {
     enter.removeEventListener('click', go);
+    if (game.touch.enabled) {
+      // phones: go fullscreen and landscape when the browser allows it (Android Chrome does; iPhone ignores it)
+      const de = document.documentElement as any;
+      Promise.resolve(de.requestFullscreen?.({ navigationUI: 'hide' }))
+        .then(() => (screen.orientation as any)?.lock?.('landscape'))
+        .catch(() => {});
+    }
     loading.classList.add('fade');
     setTimeout(() => loading.classList.add('hidden'), 1300);
     game.enter();

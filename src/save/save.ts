@@ -10,6 +10,9 @@ export interface SaveData {
   flags: string[];
   resources: [number, number][];
   playTime: number;
+  /** player-placed map marks (added later; optional for old saves) */
+  marks?: { id: number; x: number; z: number; type: 'interesse' | 'recurso' | 'perigo' | 'base' | 'misterio'; label: string }[];
+  mana?: number;
 }
 
 const KEY = 'ilha-das-mares:save:v1';

@@ -30,7 +30,8 @@ export class CameraRig {
 
   update(dt: number, focus: THREE.Vector3, look: { dx: number; dy: number; zoom: number }, waterLevel: number, headVisible: (v: boolean) => void) {
     this.yaw -= look.dx;
-    this.pitch = clamp(this.pitch + look.dy, this.firstPerson ? -1.3 : -0.55, 1.25);
+    // can look straight up (~89°; exactly 90° makes lookAt degenerate) and well down
+    this.pitch = clamp(this.pitch + look.dy, -1.55, 1.3);
     if (!this.firstPerson) this.distance = clamp(this.distance + look.zoom * 0.6, 2.2, 10);
     // smooth focus (keeps motion soft but responsive)
     this.target.x = damp(this.target.x, focus.x, 18, dt);

@@ -39,6 +39,16 @@ Requisitos: Node.js 20+ (testado com 24.18) e um navegador com WebGL 2 (Chrome, 
 | Modo foto | P (F captura) | — |
 | Ocultar HUD | H | — |
 | Pausa e configurações | Esc | — |
+| Fechar qualquer menu | Esc ou botão ✕ | B |
+
+**No celular:** analógico na esquerda para andar, arraste o dedo no resto da tela para girar a câmera, botões de ação à
+direita (atacar, pular, interagir, esquivar, bloquear, correr) e atalhos no alto (mapa, inventário, pausa, comer, agachar).
+Toque nas ferramentas da barra para trocar. Jogue com o celular na horizontal.
+
+**Minimapa e marcações:** o minimapa no canto superior direito gira com a câmera; o relógio no canto dele mostra o sol
+de dia e a lua (com a fase atual) à noite. No mapa (M), escolha um tipo de marcação e clique/toque para marcar
+pontos de interesse, recursos, perigos, bases ou mistérios — eles aparecem no minimapa e na bússola. O nome do
+personagem pode ser trocado no painel Personagem (K).
 
 ## O que existe no mundo
 

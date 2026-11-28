@@ -13,13 +13,18 @@ export class Input {
   private padPrev: boolean[] = [];
   private padNow: boolean[] = [];
   usingPad = false;
+  /** on-screen touch controls (phones/tablets) */
+  usingTouch = false;
+  touchMove = { x: 0, y: 0 };
   enabled = true;
 
   constructor(private canvas: HTMLElement) {
     window.addEventListener('keydown', (e) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if ((e.target as HTMLElement)?.tagName === 'INPUT' && e.code !== 'Escape') return;
       if (['Tab', 'Space', 'AltLeft', 'F1'].includes(e.code) || (e.code.startsWith('Arrow'))) e.preventDefault();
-      if (!this.down.has(e.code)) this.pressed.add(e.code);
+      // use e.repeat (not the held set): browsers swallow the Esc keyup that releases pointer lock,
+      // which used to leave Escape "held" forever so later presses never registered
+      if (!e.repeat) this.pressed.add(e.code);
       this.down.add(e.code);
       this.usingPad = false;
     });
@@ -35,10 +40,32 @@ export class Input {
     window.addEventListener('mouseup', (e) => { if (this.mouseDown[e.button]) this.mouseReleased[e.button] = true; this.mouseDown[e.button] = false; });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('wheel', (e) => { if (this.locked) this.wheel += Math.sign(e.deltaY); }, { passive: true });
-    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === this.canvas; });
+    document.addEventListener('pointerlockchange', () => {
+      this.locked = document.pointerLockElement === this.canvas;
+      if (!this.locked) this.down.delete('Escape');
+    });
+  }
+
+  // ---- virtual input fed by the touch overlay ----
+  virtualKey(code: string, isDown: boolean) {
+    if (isDown) { if (!this.down.has(code)) this.pressed.add(code); this.down.add(code); }
+    else if (this.down.has(code)) { this.down.delete(code); this.released.add(code); }
+  }
+  virtualMouse(btn: number, isDown: boolean) {
+    if (isDown) { if (!this.mouseDown[btn]) this.mousePressed[btn] = true; this.mouseDown[btn] = true; }
+    else { if (this.mouseDown[btn]) this.mouseReleased[btn] = true; this.mouseDown[btn] = false; }
+  }
+  addLook(dx: number, dy: number) { this.mouseDX += dx; this.mouseDY += dy; }
+  /** Drop every held virtual key/button (e.g. when a menu opens over the controls). */
+  releaseAll() {
+    for (const c of this.down) this.released.add(c);
+    this.down.clear();
+    this.mouseDown = [false, false, false];
+    this.touchMove.x = this.touchMove.y = 0;
   }
 
   requestLock() {
+    if (this.usingTouch) return;
     if (document.pointerLockElement !== this.canvas) {
       try {
         const p = (this.canvas as any).requestPointerLock?.({ unadjustedMovement: false });

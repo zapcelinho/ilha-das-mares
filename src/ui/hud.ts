@@ -5,7 +5,7 @@ import { wrapAngle } from '../core/math';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-export interface CompassMarker { x: number; z: number; label: string; kind: 'poi' | 'home' }
+export interface CompassMarker { x: number; z: number; label: string; kind: 'poi' | 'home' | 'mark'; icon?: string }
 
 export class Hud {
   readonly root = $('hud');
@@ -34,15 +34,28 @@ export class Hud {
     this.last[key] = value;
     apply(value);
   }
-  bars(hp: number, maxHp: number, st: number, maxSt: number, lvl: number, xp: number, xpNext: number) {
-    this.put("hp", ((hp / maxHp) * 100).toFixed(1), (v) => (this.hpFill.style.width = `${v}%`));
+  private mpFill = $('mp-fill'); private mpText = $('mp-text');
+  private hpBar = this.hpFill.parentElement!;
+  private xpFill = $('xp-fill'); private xpText = $('xp-text');
+  private nameEl = $('pc-name');
+  bars(hp: number, maxHp: number, st: number, maxSt: number, lvl: number, xp: number, xpNext: number, mp = 0, maxMp = 1) {
+    const f = hp / maxHp;
+    this.put("hp", (f * 100).toFixed(1), (v) => (this.hpFill.style.width = `${v}%`));
+    // green -> yellow -> red as life drops
+    this.put("hpc", f > 0.6 ? 'ok' : f > 0.3 ? 'mid' : 'low', (v) => { this.hpBar.classList.remove('ok', 'mid', 'low'); this.hpBar.classList.add(v); });
     this.put("hpt", `${Math.ceil(hp)}/${maxHp}`, (v) => (this.hpText.textContent = v));
+    this.put("mp", ((mp / maxMp) * 100).toFixed(1), (v) => (this.mpFill.style.width = `${v}%`));
+    this.put("mpt", `${Math.floor(mp)}/${maxMp}`, (v) => (this.mpText.textContent = v));
     this.put("st", ((st / maxSt) * 100).toFixed(1), (v) => (this.stFill.style.width = `${v}%`));
-    this.put("lvl", `Nível ${lvl} <small>· ${Math.floor((xp / xpNext) * 100)}%</small>`, (v) => (this.level.innerHTML = v));
-    this.put("hurt", (Math.max(0, 0.55 - hp / maxHp) * 1.4).toFixed(2), (v) => (this.hurt.style.opacity = v));
+    this.put("lvl", `Nv ${lvl}`, (v) => (this.level.innerHTML = v));
+    const xf = Math.min(1, xp / xpNext);
+    this.put("xp", (xf * 100).toFixed(1), (v) => (this.xpFill.style.width = `${v}%`));
+    this.put("xpt", `Nível ${lvl} · ${Math.floor(xp)} / ${xpNext} XP`, (v) => (this.xpText.textContent = v));
+    this.put("hurt", (Math.max(0, 0.55 - f) * 1.4).toFixed(2), (v) => (this.hurt.style.opacity = v));
   }
-  setClock(time: string, day: number, tide: string, moon: string, night: boolean) {
-    this.put("clock", `<b>${time}</b> · Dia ${day}<br><span class="tide">${tide}</span><br><span class="moon">${moon}${night ? " · noite" : ""}</span>`, (v) => (this.clock.innerHTML = v));
+  setName(name: string) { this.put('name', name, (v) => (this.nameEl.textContent = v)); }
+  setClock(_time: string, day: number, tide: string, moon: string, night: boolean) {
+    this.put("clock", `Dia ${day} · <span class="tide">${tide}</span>${night ? `<br><span class="moon">${moon}</span>` : ''}`, (v) => (this.clock.innerHTML = v));
   }
   setQuest(title: string, detail: string) {
     if (title !== this.lastQuest) {
@@ -134,7 +147,7 @@ export class Hud {
       const d = wrapAngle(yaw - a);
       const dist = Math.hypot(m.x - px, m.z - pz);
       const x = width / 2 + Math.max(-1, Math.min(1, d / (fov / 2))) * width / 2;
-      items.push(`<div class="cmark ${m.kind}" title="${m.label}" style="left:${x}px">${m.kind === 'poi' ? '◆' : '⌂'}<span style="font-size:9px;margin-left:3px;opacity:.8">${dist > 8 ? Math.round(dist) + 'm' : ''}</span></div>`);
+      items.push(`<div class="cmark ${m.kind}" title="${m.label}" style="left:${x}px">${m.icon ?? (m.kind === 'poi' ? '◆' : '⌂')}<span style="font-size:9px;margin-left:3px;opacity:.8">${dist > 8 ? Math.round(dist) + 'm' : ''}</span></div>`);
     }
     this.compassStrip.innerHTML = items.join('');
   }

@@ -12,6 +12,13 @@ export class DialogBox {
   private full = '';
   private onEnd: () => void = () => {};
   open = false;
+  constructor() {
+    // tapping the text (touch screens) finishes the typewriter, like pressing E
+    this.el.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('button')) return;
+      if (this.shown < this.full.length) this.advance();
+    });
+  }
 
   start(name: string, lines: DialogLine[], onEnd: () => void = () => {}) {
     this.nameEl.textContent = name;

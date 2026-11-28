@@ -13,7 +13,7 @@ import { Environment } from './world/environment';
 import { buildDecor } from './world/decor';
 import { buildStructures, type Structures } from './world/structures';
 import { POI, REGIONS, TIDE_POOLS, type V2 } from './world/layout';
-import { CYCLES, daysUntilHour, daysUntilLowTide, formatClock, hourOf, moonPhaseName, tideAmplitude, tideLevel, tideName } from './world/cycles';
+import { CYCLES, daysUntilHour, daysUntilLowTide, formatClock, hourOf, moonPhase, moonPhaseName, tideAmplitude, tideLevel, tideName } from './world/cycles';
 import { Player, type MoveIntent } from './entities/player';
 import { Crab } from './entities/crab';
 import { Npc } from './entities/npc';
@@ -30,6 +30,12 @@ import { Hud, type CompassMarker } from './ui/hud';
 import { Panels, type PanelTab } from './ui/panels';
 import { WorldMap } from './ui/map';
 import { DialogBox, type DialogLine } from './ui/dialog';
+import { TouchControls, isTouchDevice } from './ui/touch';
+import { Minimap } from './ui/minimap';
+import { MARK_TYPES, type MapMark, type MapMarker, type MarkType } from './ui/map';
+
+const NAME_KEY = 'ilha-das-mares:nome';
+function loadName() { try { return localStorage.getItem(NAME_KEY) || 'Zap'; } catch { return 'Zap'; } }
 import { readSave, writeSave, type SaveData } from './save/save';
 import { iconImg, renderIcons } from './ui/icons';
 
@@ -61,6 +67,12 @@ export class Game {
   readonly hud = new Hud();
   readonly panels: Panels;
   readonly map = new WorldMap();
+  readonly minimap = new Minimap(this.map);
+  /** player-placed map marks (saved) */
+  marks: MapMark[] = [];
+  /** mana: shown on the HUD; regenerates (no spell uses it yet) */
+  mana = 50; maxMana = 50;
+  playerName = loadName();
   readonly dialog = new DialogBox();
   readonly inv = new Inventory();
   readonly prog = new Progression();
@@ -93,12 +105,13 @@ export class Game {
   private hudTick = 0;
   private decorGlow!: THREE.MeshStandardMaterial;
   private underwater = 0;
-
+  readonly touch: TouchControls;
 
   constructor() {
     this.pipeline = new RenderPipeline(this.canvas, this.scene, this.camera);
     this.input = new Input(this.canvas);
-    this.settings = loadSettings(detectQuality(this.pipeline.gl));
+    this.touch = new TouchControls(this.input);
+    this.settings = loadSettings(isTouchDevice() ? 'economico' : detectQuality(this.pipeline.gl));
     this.pipeline.onStruggle = () => this.lowerQuality();
     this.panels = new Panels({
       inv: this.inv, prog: this.prog, settings: this.settings,
@@ -107,7 +120,14 @@ export class Game {
       resume: () => this.closePanel(), save: () => this.save(true), toMenu: () => this.toMenu(),
       photo: () => { this.closePanel(); this.enterPhoto(); }, fullscreen: () => this.toggleFullscreen(),
       uiClick: () => this.audio.uiClick(), stats: () => this.statsLine(), gpu: gpuName(this.pipeline.gl),
+      marks: () => this.marks,
+      addMark: (x, z, type, label) => this.addMark(x, z, type, label),
+      removeMark: (id) => { this.marks = this.marks.filter((m) => m.id !== id); this.save(false); },
+      playerPos: () => [this.player.pos.x, this.player.pos.z],
+      playerName: () => this.playerName,
+      setPlayerName: (n) => this.setPlayerName(n),
     });
+    this.hud.setName(this.playerName);
   }
 
   // ======================= boot =======================
@@ -230,6 +250,9 @@ export class Game {
     $('btn-menu-help').addEventListener('click', () => { this.audio.uiClick(); this.openPanel('controles'); });
     $('btn-skip').addEventListener('click', () => this.cinematic?.skip());
     $('btn-revive').addEventListener('click', () => this.revive());
+    $('panel-close').addEventListener('click', () => { this.audio.uiClick(); this.closeAnyPanel(); });
+    // clicking the dimmed backdrop outside the panel also closes it
+    $('panel').addEventListener('click', (e) => { if (e.target === $('panel')) this.closeAnyPanel(); });
     document.querySelectorAll('.btn').forEach((b) => b.addEventListener('mouseenter', () => this.audio.uiHover()));
     this.canvas.addEventListener('click', () => { if (this.state === 'play' || this.state === 'photo') this.input.requestLock(); });
     document.addEventListener('pointerlockchange', () => {
@@ -307,6 +330,8 @@ export class Game {
     this.playTime = 0;
     this.flags.clear();
     this.discovered.clear();
+    this.marks = [];
+    this.mana = this.maxMana;
     this.inv.load({});
     this.prog.load({ level: 1, xp: 0, skills: { lenhador: { level: 1, xp: 0 }, mineracao: { level: 1, xp: 0 }, coleta: { level: 1, xp: 0 }, combate: { level: 1, xp: 0 }, exploracao: { level: 1, xp: 0 } } });
     this.quests.index = 0;
@@ -315,7 +340,9 @@ export class Game {
     this.player.maxStamina = this.prog.maxStamina; this.player.stamina = this.player.maxStamina;
     this.player.equip('mao');
     this.startPlay();
-    this.hud.toast('Clique na tela para controlar a câmera · <span class="kbd">Tab</span> inventário · <span class="kbd">Esc</span> pausa', 6);
+    this.hud.toast(this.touch.enabled
+      ? 'Analógico à esquerda para andar · arraste o dedo para girar a câmera · ✋ interage'
+      : 'Clique na tela para controlar a câmera · <span class="kbd">Tab</span> inventário · <span class="kbd">Esc</span> pausa', 6);
     this.save(false);
   }
 
@@ -361,10 +388,18 @@ export class Game {
     const from = this.state;
     this.panelReturn = from === 'menu' ? 'menu' : 'play';
     if (from !== 'menu') this.state = 'panel';
+    this.panelOpenedAt = this.time;
     this.panels.show(tab);
     this.audio.uiOpen();
   }
   private panelReturn: 'menu' | 'play' = 'play';
+  private panelOpenedAt = -1;
+  /** Close whatever panel is open, from the title menu or from play. */
+  closeAnyPanel() {
+    if (!this.panels.open) return;
+    if (this.state === 'panel') this.closePanel();
+    else this.panels.close();
+  }
   closePanel(lock = true) {
     this.panels.close();
     if (this.panelReturn === 'menu') return;
@@ -784,6 +819,7 @@ export class Game {
       player: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, hp: p.hp, equipped: p.equipped },
       inventory: this.inv.toJSON(), progression: this.prog.toJSON(), quest: this.quests.index,
       flags: [...this.flags, ...[...this.discovered].map((r) => `region_${r}`)], resources: this.resources.toJSON(this.time) as [number, number][], playTime: this.playTime,
+      marks: this.marks, mana: this.mana,
     };
     const ok = writeSave(d);
     this.lastSave = this.time;
@@ -792,6 +828,8 @@ export class Game {
   private loadFrom(s: SaveData) {
     this.days = s.days;
     this.playTime = s.playTime ?? 0;
+    this.marks = (s.marks ?? []).filter((m) => m && MARK_TYPES[m.type]);
+    this.mana = s.mana ?? this.maxMana;
     this.inv.load(s.inventory);
     this.prog.load(s.progression as any);
     this.quests.index = s.quest;
@@ -862,8 +900,20 @@ export class Game {
   private drawMap(c: HTMLCanvasElement) {
     const q = this.quests.current;
     const mk = q.marker?.(this.questCtx());
-    const markers = mk ? [{ x: mk[0], z: mk[1], label: q.title, color: '#f2665a' }] : [];
+    const markers: MapMarker[] = mk ? [{ x: mk[0], z: mk[1], label: q.title, color: '#f2665a' }] : [];
+    markers.push(...this.marks.map((m) => ({ x: m.x, z: m.z, label: m.label, color: MARK_TYPES[m.type].color, icon: MARK_TYPES[m.type].icon })));
     this.map.draw(c, this.env.waterLevel, { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw }, markers, this.discovered);
+  }
+  private addMark(x: number, z: number, type: MarkType, label: string) {
+    const id = this.marks.reduce((a, m) => Math.max(a, m.id), 0) + 1;
+    this.marks.push({ id, x, z, type, label: label.trim().slice(0, 24) || MARK_TYPES[type].name });
+    this.audio.uiClick();
+    this.save(false);
+  }
+  private setPlayerName(n: string) {
+    this.playerName = n.trim().slice(0, 18) || 'Zap';
+    try { localStorage.setItem(NAME_KEY, this.playerName); } catch { /* ignore */ }
+    this.hud.setName(this.playerName);
   }
   private weatherTarget(): number {
     const s = this.settings.weather;
@@ -906,6 +956,7 @@ export class Game {
 
     // global keys
     this.handleKeys();
+    this.touch.setVisible(this.state === 'play');
 
     const st = this.state;
     if (st === 'intro' && this.cinematic) {
@@ -980,12 +1031,14 @@ export class Game {
       return;
     }
     if (st === 'panel') {
-      if (k('Escape') || (k('Tab') && this.panels.tab === 'inventario') || (k('KeyI') && this.panels.tab === 'inventario') || (k('KeyM') && this.panels.tab === 'mapa') || (k('KeyK') && this.panels.tab === 'personagem')) this.closePanel();
+      // the same Esc that released the pointer lock (and opened the pause) must not close it again
+      const esc = k('Escape') && this.time - this.panelOpenedAt > 0.25;
+      if (esc || i.padPressed(1) || (k('Tab') && this.panels.tab === 'inventario') || (k('KeyI') && this.panels.tab === 'inventario') || (k('KeyM') && this.panels.tab === 'mapa') || (k('KeyK') && this.panels.tab === 'personagem')) this.closePanel();
       else if (k('Tab') || k('KeyI')) this.panels.show('inventario');
       else if (k('KeyM')) this.panels.show('mapa');
       return;
     }
-    if (st === 'menu' && this.panels.open && k('Escape')) { this.panels.close(); return; }
+    if (st === 'menu' && this.panels.open && (k('Escape') || i.padPressed(1))) { this.panels.close(); return; }
     if (st === 'photo') {
       if (k('KeyP') || k('Escape')) this.exitPhoto();
       if (k('KeyF')) this.takePhoto();
@@ -1030,7 +1083,7 @@ export class Game {
       if (i.isDown('KeyS') || i.isDown('ArrowDown')) mz -= 1;
       if (i.isDown('KeyA') || i.isDown('ArrowLeft')) mx -= 1;
       if (i.isDown('KeyD') || i.isDown('ArrowRight')) mx += 1;
-      mx += i.padMove.x; mz -= i.padMove.y;
+      mx += i.padMove.x + i.touchMove.x; mz -= i.padMove.y + i.touchMove.y;
     }
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
@@ -1044,7 +1097,7 @@ export class Game {
       aimYaw: this.camRig.aimYaw,
     };
     if (this.state === 'play' && !p.dead) {
-      if ((i.mouseClicked(0) || i.padPressed(2)) && (i.locked || i.usingPad)) {
+      if ((i.mouseClicked(0) || i.padPressed(2)) && (i.locked || i.usingPad || i.usingTouch)) {
         const target = this.resources.findTarget(p.pos, p.forward, this.env.night > 0.5, TOOLS[p.equipped].reach);
         const nearCrab = this.crabs.some((c) => c.alive && c.state !== 'disguised' && c.pos.distanceTo(p.pos) < 6);
         if (target && !nearCrab && RES[target.type].tools !== 'any' && (RES[target.type].tools as ToolId[]).includes(p.equipped)) this.startGather(target);
@@ -1055,10 +1108,12 @@ export class Game {
       if (i.wasPressed('KeyQ') || i.wasPressed('AltLeft') || i.padPressed(1)) { if (p.startAction('roll')) this.audio.whoosh(); }
       const target = this.interactTarget();
       this.hud.setPrompt(target ? `<kbd>E</kbd>${target.label}` : null, target?.warn);
+      this.touch.setUseReady(!!target);
       if (target && (i.wasPressed('KeyE') || i.padPressed(3))) { this.audio.uiClick(); target.act(); }
     } else this.hud.setPrompt(null);
 
     p.update(dt, intent, this.env.waterLevel);
+    this.mana = Math.min(this.maxMana, this.mana + dt * (this.env.night > 0.5 ? 2 : 1));
     // pending pick-ups (interact animation)
     if (this.pendingPick && p.action === 'interact' && p.actionT > 0.45) {
       const n = this.pendingPick.node;
@@ -1138,7 +1193,8 @@ export class Game {
 
   private updateHud() {
     const p = this.player;
-    this.hud.bars(p.hp, p.maxHp, p.stamina, p.maxStamina, this.prog.level, this.prog.xp, xpForLevel(this.prog.level));
+    this.hud.bars(p.hp, p.maxHp, p.stamina, p.maxStamina, this.prog.level, this.prog.xp, xpForLevel(this.prog.level), this.mana, this.maxMana);
+    this.updateMinimap();
     // text widgets refresh at ~12 Hz (DOM writes are the costly part of the HUD)
     if (this.time - this.hudTick < 0.08) return;
     this.hudTick = this.time;
@@ -1150,10 +1206,24 @@ export class Game {
     const mk = q.marker?.(ctx);
     if (mk) markers.push({ x: mk[0], z: mk[1], label: q.title, kind: 'poi' });
     markers.push({ x: POI.campfire[0], z: POI.campfire[1], label: 'Acampamento', kind: 'home' });
+    for (const m of this.marks) markers.push({ x: m.x, z: m.z, label: m.label, kind: 'mark', icon: MARK_TYPES[m.type].icon });
     this.hud.compass(this.camRig.aimYaw, markers, p.pos.x, p.pos.z);
     this.hud.hotbarUpdate(p.equipped, (t) => this.owns(t));
     // ruins reached at low tide
     if (!this.flags.has('reached_ruins') && Math.hypot(p.pos.x - POI.plaza[0], p.pos.z - POI.plaza[1]) < 22 && this.env.waterLevel < -0.2) this.flags.add('reached_ruins');
+  }
+
+  private updateMinimap() {
+    const p = this.player, q = this.quests.current;
+    const markers: MapMarker[] = [{ x: POI.campfire[0], z: POI.campfire[1], label: 'Acampamento', color: '#f6b08f', icon: '🔥' }];
+    for (const m of this.marks) markers.push({ x: m.x, z: m.z, label: m.label, color: MARK_TYPES[m.type].color, icon: MARK_TYPES[m.type].icon });
+    const mk = q.marker?.(this.questCtx());
+    if (mk) markers.push({ x: mk[0], z: mk[1], label: q.title, color: '#f2665a' });
+    this.minimap.update({
+      waterLevel: this.env.waterLevel, px: p.pos.x, pz: p.pos.z, playerYaw: p.yaw, camYaw: this.camRig.aimYaw,
+      markers, time: formatClock(this.days), hour: hourOf(this.days), moonPhase: moonPhase(this.days),
+      moonName: moonPhaseName(this.days), night: this.env.night,
+    });
   }
 
   private checkRegion() {

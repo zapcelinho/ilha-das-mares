@@ -1,6 +1,33 @@
 import { heightAt } from '../world/terrain';
 import { POI, REGIONS, WORLD, PATHS } from '../world/layout';
 
+export const WORLD_HALF = WORLD.half;
+export interface MapMarker { x: number; z: number; label: string; color: string; icon?: string }
+
+/** Player-placed map marks (saved with the game). */
+export type MarkType = 'interesse' | 'recurso' | 'perigo' | 'base' | 'misterio';
+export const MARK_TYPES: Record<MarkType, { icon: string; name: string; color: string }> = {
+  interesse: { icon: '⭐', name: 'Interesse', color: '#f6c453' },
+  recurso: { icon: '⛏️', name: 'Recursos', color: '#7fc8a9' },
+  perigo: { icon: '⚠️', name: 'Perigo', color: '#f2665a' },
+  base: { icon: '🏕️', name: 'Base', color: '#f6b08f' },
+  misterio: { icon: '❓', name: 'Mistério', color: '#a894c1' },
+};
+export interface MapMark { id: number; x: number; z: number; type: MarkType; label: string }
+
+/** Round pin with an emoji, used on the map panel and the minimap. */
+export function drawPin(ctx: CanvasRenderingContext2D, x: number, y: number, icon: string, color: string, r: number) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = r * 0.4; ctx.shadowOffsetY = r * 0.12;
+  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.lineWidth = Math.max(1.5, r * 0.14); ctx.strokeStyle = '#fff8ef'; ctx.stroke();
+  ctx.font = `${Math.round(r * 1.1)}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(icon, x, y + r * 0.06);
+  ctx.restore();
+}
+
 /** Painted world map: terrain rendered once, water level + markers redrawn on open. */
 export class WorldMap {
   private base: HTMLCanvasElement;
@@ -22,7 +49,14 @@ export class WorldMap {
   }
   toPx(x: number, z: number) { return [((x + this.extent) / (this.extent * 2)) * this.size, ((z + this.extent) / (this.extent * 2)) * this.size]; }
 
-  draw(target: HTMLCanvasElement, waterLevel: number, player: { x: number; z: number; yaw: number }, markers: { x: number; z: number; label: string; color: string }[], discovered: Set<string>) {
+  get pxPerMeter() { return this.size / (this.extent * 2); }
+  get sizePx() { return this.size; }
+
+  private terrainWater = NaN;
+  /** Painted terrain + trails for a given water level (cached; shared by the map panel and the minimap). */
+  terrainCanvas(waterLevel: number): HTMLCanvasElement {
+    if (Math.abs(waterLevel - this.terrainWater) < 0.04) return this.base;
+    this.terrainWater = waterLevel;
     const N = 240;
     const h = this.ensureHeights();
     const g = this.base.getContext('2d')!;
@@ -44,18 +78,24 @@ export class WorldMap {
     }
     const tmp = document.createElement('canvas'); tmp.width = tmp.height = N;
     tmp.getContext('2d')!.putImageData(img, 0, 0);
+    g.imageSmoothingEnabled = true;
+    g.clearRect(0, 0, this.size, this.size);
+    g.drawImage(tmp, 0, 0, this.size, this.size);
+    // paths
+    g.strokeStyle = 'rgba(150,100,60,0.75)'; g.setLineDash([6, 5]); g.lineWidth = 2;
+    for (const p of PATHS) { g.beginPath(); p.forEach(([x, z], i) => { const [px, pz] = this.toPx(x, z); if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.stroke(); }
+    g.setLineDash([]);
+    return this.base;
+  }
+
+  draw(target: HTMLCanvasElement, waterLevel: number, player: { x: number; z: number; yaw: number }, markers: MapMarker[], discovered: Set<string>) {
     const ctx = target.getContext('2d')!;
     target.width = target.height = this.size;
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(tmp, 0, 0, this.size, this.size);
+    ctx.drawImage(this.terrainCanvas(waterLevel), 0, 0);
     // paper vignette
     const grad = ctx.createRadialGradient(this.size / 2, this.size / 2, this.size * 0.3, this.size / 2, this.size / 2, this.size * 0.72);
     grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(36,29,54,0.55)');
     ctx.fillStyle = grad; ctx.fillRect(0, 0, this.size, this.size);
-    // paths
-    ctx.strokeStyle = 'rgba(150,100,60,0.75)'; ctx.setLineDash([6, 5]); ctx.lineWidth = 2;
-    for (const p of PATHS) { ctx.beginPath(); p.forEach(([x, z], i) => { const [px, pz] = this.toPx(x, z); if (i) ctx.lineTo(px, pz); else ctx.moveTo(px, pz); }); ctx.stroke(); }
-    ctx.setLineDash([]);
     // regions
     ctx.textAlign = 'center';
     for (const r of REGIONS) {
@@ -75,6 +115,15 @@ export class WorldMap {
     // markers
     for (const m of markers) {
       const [px, pz] = this.toPx(m.x, m.z);
+      if (m.icon) {
+        drawPin(ctx, px, pz, m.icon, m.color, 15);
+        if (m.label) {
+          ctx.font = '600 12px "Segoe UI", sans-serif';
+          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(251,227,196,0.85)'; ctx.strokeText(m.label, px, pz + 30);
+          ctx.fillStyle = '#241d36'; ctx.fillText(m.label, px, pz + 30);
+        }
+        continue;
+      }
       ctx.fillStyle = m.color; ctx.strokeStyle = '#fff8ef'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(px, pz - 10); ctx.lineTo(px + 7, pz); ctx.lineTo(px, pz + 10); ctx.lineTo(px - 7, pz); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#241d36'; ctx.font = '600 12px "Segoe UI", sans-serif'; ctx.fillText(m.label, px, pz + 24);

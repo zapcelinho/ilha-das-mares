@@ -2,8 +2,10 @@ import { ITEMS, RECIPES, type ItemId } from '../gameplay/items';
 import type { Inventory } from '../gameplay/inventory';
 import { SKILL_NAMES, xpForLevel, type Progression, type Skill } from '../gameplay/progression';
 import { QUALITY, type QualityLevel, type Settings } from '../config/settings';
+import { MARK_TYPES, WORLD_HALF, type MapMark, type MarkType } from './map';
 
 const $ = (id: string) => document.getElementById(id)!;
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 export type PanelTab = 'inventario' | 'personagem' | 'mapa' | 'config' | 'controles' | 'pausa';
 
@@ -23,6 +25,12 @@ export interface PanelHost {
   uiClick(): void;
   stats(): string;
   gpu: string;
+  marks(): MapMark[];
+  addMark(x: number, z: number, type: MarkType, label: string): void;
+  removeMark(id: number): void;
+  playerPos(): [number, number];
+  playerName(): string;
+  setPlayerName(name: string): void;
 }
 
 const CONTROLS: [string, string][] = [
@@ -105,17 +113,70 @@ export class Panels {
       const need = Math.round(xpForLevel(sk.level) * 0.6);
       return `<div class="row"><span class="nm">${SKILL_NAMES[s]}</span><div class="bar"><div style="width:${(sk.xp / need) * 100}%"></div></div><span>Nv ${sk.level}</span></div>`;
     }).join('');
-    this.body.innerHTML = `<div class="cols"><div><h3 class="h">Explorador — Nível ${p.level}</h3>
+    this.body.innerHTML = `<div class="cols"><div>
+      <div class="name-row"><span>Nome</span><input id="pc-name-input" class="mk-label" maxlength="18" value="${escapeHtml(this.host.playerName())}" /></div>
+      <h3 class="h">Explorador — Nível ${p.level}</h3>
       <div class="skills"><div class="row"><span class="nm">Sobrevivência</span><div class="bar"><div style="width:${(p.xp / xpForLevel(p.level)) * 100}%"></div></div><span>Nv ${p.level}</span></div></div>
       <p class="desc">Vida máxima ${p.maxHp} · Fôlego ${p.maxStamina}</p>
       <p class="desc">O nível de sobrevivência sobe com tudo o que você faz: explorar, coletar, lutar e fabricar. Ele define se você aguenta estar num lugar.</p></div>
       <div><h3 class="h">Profissões</h3><div class="skills">${rows}</div>
       <p class="desc">Profissões evoluem com a prática. Um dia, ninguém dominará todas — e precisaremos uns dos outros.</p></div></div>`;
+    const inp = $('pc-name-input') as HTMLInputElement;
+    inp.addEventListener('change', () => this.host.setPlayerName(inp.value));
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); });
   }
 
+  private markType: MarkType = 'interesse';
   private renderMap() {
-    this.body.innerHTML = '<div class="map-wrap"><canvas id="map-canvas"></canvas></div>';
-    this.host.drawMap(document.getElementById('map-canvas') as HTMLCanvasElement);
+    const types = (Object.keys(MARK_TYPES) as MarkType[]).map((t) =>
+      `<button class="mk-type ${t === this.markType ? 'on' : ''}" data-type="${t}" title="${MARK_TYPES[t].name}" style="--c:${MARK_TYPES[t].color}">${MARK_TYPES[t].icon}<span>${MARK_TYPES[t].name}</span></button>`).join('');
+    this.body.innerHTML = `<div class="map-layout">
+      <div class="map-tools">
+        <div class="mk-title">Marcações</div>
+        <div class="mk-types">${types}</div>
+        <input id="mk-label" class="mk-label" maxlength="24" placeholder="Nome (opcional)" />
+        <button class="btn" id="mk-here">📍 Marcar onde estou</button>
+        <div class="mk-hint">Clique ou toque no mapa para marcar. Toque numa marcação para removê-la.</div>
+        <div class="mk-list" id="mk-list"></div>
+      </div>
+      <div class="map-wrap"><canvas id="map-canvas"></canvas></div>
+    </div>`;
+    const canvas = $('map-canvas') as HTMLCanvasElement;
+    const redraw = () => { this.host.drawMap(canvas); this.renderMarkList(redraw); };
+    redraw();
+    this.body.querySelectorAll<HTMLElement>('.mk-type').forEach((b) => b.addEventListener('click', () => {
+      this.markType = b.dataset.type as MarkType;
+      this.body.querySelectorAll('.mk-type').forEach((x) => x.classList.toggle('on', x === b));
+      this.host.uiClick();
+    }));
+    const label = () => ($('mk-label') as HTMLInputElement).value;
+    $('mk-here').addEventListener('click', () => {
+      const [x, z] = this.host.playerPos();
+      this.host.addMark(x, z, this.markType, label());
+      ($('mk-label') as HTMLInputElement).value = '';
+      redraw();
+    });
+    canvas.addEventListener('click', (e) => {
+      const r = canvas.getBoundingClientRect();
+      // canvas px (720 space) -> world meters
+      const cx = ((e.clientX - r.left) / r.width) * canvas.width, cy = ((e.clientY - r.top) / r.height) * canvas.height;
+      const x = (cx / canvas.width) * WORLD_HALF * 2 - WORLD_HALF, z = (cy / canvas.height) * WORLD_HALF * 2 - WORLD_HALF;
+      const hitM = (22 / r.width) * WORLD_HALF * 2; // ~22 screen px
+      const hit = this.host.marks().find((m) => Math.hypot(m.x - x, m.z - z) < hitM);
+      if (hit) this.host.removeMark(hit.id);
+      else { this.host.addMark(x, z, this.markType, label()); ($('mk-label') as HTMLInputElement).value = ''; }
+      redraw();
+    });
+  }
+  private renderMarkList(redraw: () => void) {
+    const list = document.getElementById('mk-list');
+    if (!list) return;
+    const marks = this.host.marks();
+    const [px, pz] = this.host.playerPos();
+    list.innerHTML = marks.length
+      ? marks.map((m) => `<div class="mk-row"><span>${MARK_TYPES[m.type].icon} ${escapeHtml(m.label)}</span><small>${Math.round(Math.hypot(m.x - px, m.z - pz))} m</small><button data-del="${m.id}" title="Remover">✕</button></div>`).join('')
+      : '<div class="mk-empty">Nenhuma marcação ainda.</div>';
+    list.querySelectorAll<HTMLElement>('[data-del]').forEach((b) => b.addEventListener('click', () => { this.host.removeMark(Number(b.dataset.del)); this.host.uiClick(); redraw(); }));
   }
 
   private renderSettings() {
