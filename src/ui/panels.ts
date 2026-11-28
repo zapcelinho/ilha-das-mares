@@ -2,7 +2,7 @@ import { ITEMS, RECIPES, type ItemId } from '../gameplay/items';
 import type { Inventory } from '../gameplay/inventory';
 import { SKILL_NAMES, xpForLevel, type Progression, type Skill } from '../gameplay/progression';
 import { QUALITY, type QualityLevel, type Settings } from '../config/settings';
-import { MARK_TYPES, currentMapExtent, type MapMark, type MarkType } from './map';
+import { MARK_TYPES, type MapMark, type MarkType, type WorldMap } from './map';
 import { BRANCHES, SKILL_TREE, type Branch, type SkillTree } from '../gameplay/skills';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -16,7 +16,9 @@ export interface PanelHost {
   settings: Settings;
   craft(recipeIdx: number): void;
   use(id: ItemId): void;
-  drawMap(canvas: HTMLCanvasElement): void;
+  drawMap(canvas: HTMLCanvasElement, sharp?: boolean): void;
+  /** the map panel's view (zoom and drag) */
+  worldMap: WorldMap;
   applySettings(): void;
   resume(): void;
   save(): void;
@@ -43,6 +45,7 @@ export interface PanelHost {
 const CONTROLS: [string, string][] = [
   ['Mover', 'W A S D'], ['Câmera', 'Mouse'], ['Correr', 'Shift'], ['Pular / nadar para cima', 'Espaço'],
   ['Agachar / levantar', 'C'], ['Atacar / coletar com ferramenta', 'Botão esquerdo'], ['Bloquear (aparar no tempo certo)', 'Botão direito'],
+  ['Arco: mirar · atirar', 'Segurar botão direito · botão esquerdo'],
   ['Esquivar (rolar)', 'Q'], ['Interagir / coletar', 'E'], ['Ferramentas (6 = vara de pesca)', '1 – 6'], ['Comer fruta', 'F'],
   ['Inventário e fabricação', 'Tab ou I'], ['Mapa', 'M'], ['Personagem', 'K'], ['Árvore de habilidades', 'J'], ['Acender / apagar a tocha', 'T'],
   ['Magias: Lume · Cura · Pulso', 'Z · X · C'], ['Golpe giratório · Arremesso', 'R · G'], ['1ª / 3ª pessoa', 'V'], ['Zoom da câmera', 'Roda do mouse'],
@@ -179,14 +182,76 @@ export class Panels {
         <div class="mk-types">${types}</div>
         <input id="mk-label" class="mk-label" maxlength="24" placeholder="Nome (opcional)" />
         <button class="btn" id="mk-here">📍 Marcar onde estou</button>
-        <div class="mk-hint">Clique ou toque no mapa para marcar. Toque numa marcação para removê-la.</div>
+        <div class="mk-hint">Clique ou toque no mapa para marcar; toque numa marcação para removê-la. Roda do mouse (ou pinça) aproxima, arrastar move o mapa.</div>
         <div class="mk-list" id="mk-list"></div>
       </div>
-      <div class="map-wrap"><canvas id="map-canvas"></canvas></div>
+      <div class="map-wrap"><canvas id="map-canvas"></canvas>
+        <div class="map-zoom">
+          <button class="mz" id="mz-in" title="Aproximar">+</button>
+          <button class="mz" id="mz-out" title="Afastar">−</button>
+          <button class="mz" id="mz-me" title="Centralizar em mim">◎</button>
+          <button class="mz" id="mz-all" title="Mapa inteiro">⤢</button>
+        </div>
+      </div>
     </div>`;
     const canvas = $('map-canvas') as HTMLCanvasElement;
-    const redraw = () => { this.host.drawMap(canvas); this.renderMarkList(redraw); };
+    const map = this.host.worldMap;
+    // quick redraw while moving, sharp redraw once the view rests
+    let sharpTimer = 0;
+    const redraw = (sharp = true) => {
+      this.host.drawMap(canvas, sharp);
+      if (!sharp) { clearTimeout(sharpTimer); sharpTimer = window.setTimeout(() => { if (canvas.isConnected) this.host.drawMap(canvas, true); }, 160); }
+      this.renderMarkList(() => redraw());
+    };
     redraw();
+    const frac = (clientX: number, clientY: number): [number, number] => {
+      const r = canvas.getBoundingClientRect();
+      return [(clientX - r.left) / r.width, (clientY - r.top) / r.height];
+    };
+    $('mz-in').addEventListener('click', () => { map.zoomAt(1.6); this.host.uiClick(); redraw(); });
+    $('mz-out').addEventListener('click', () => { map.zoomAt(1 / 1.6); this.host.uiClick(); redraw(); });
+    $('mz-me').addEventListener('click', () => { const [x, z] = this.host.playerPos(); map.centerOn(x, z); this.host.uiClick(); redraw(); });
+    $('mz-all').addEventListener('click', () => { map.resetView(); this.host.uiClick(); redraw(); });
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const [u, v] = frac(e.clientX, e.clientY);
+      map.zoomAt(e.deltaY < 0 ? 1.25 : 1 / 1.25, u, v);
+      redraw(false);
+    }, { passive: false });
+    // drag to move (mouse or one finger), pinch to zoom (two fingers); a short tap is a click (marks)
+    const pointers = new Map<number, { x: number; y: number }>();
+    let moved = 0, pinch = 0;
+    canvas.style.touchAction = 'none';
+    canvas.addEventListener('pointerdown', (e) => {
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      if (pointers.size === 1) moved = 0;
+      if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); moved = 99; }
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      const p = pointers.get(e.pointerId);
+      if (!p) return;
+      const r = canvas.getBoundingClientRect();
+      if (pointers.size === 1) {
+        const dx = e.clientX - p.x, dy = e.clientY - p.y;
+        moved += Math.abs(dx) + Math.abs(dy);
+        if (moved > 5) { map.panBy(dx / r.width, dy / r.height); redraw(false); }
+      }
+      p.x = e.clientX; p.y = e.clientY;
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinch > 0 && d > 0) {
+          const [u, v] = frac((a.x + b.x) / 2, (a.y + b.y) / 2);
+          map.zoomAt(d / pinch, u, v);
+          redraw(false);
+        }
+        pinch = d;
+      }
+    });
+    const lift = (e: PointerEvent) => { pointers.delete(e.pointerId); if (pointers.size < 2) pinch = 0; };
+    canvas.addEventListener('pointerup', lift);
+    canvas.addEventListener('pointercancel', lift);
     this.body.querySelectorAll<HTMLElement>('.mk-type').forEach((b) => b.addEventListener('click', () => {
       this.markType = b.dataset.type as MarkType;
       this.body.querySelectorAll('.mk-type').forEach((x) => x.classList.toggle('on', x === b));
@@ -200,12 +265,10 @@ export class Panels {
       redraw();
     });
     canvas.addEventListener('click', (e) => {
+      if (moved > 5) return; // that was a drag, not a click
       const r = canvas.getBoundingClientRect();
-      // canvas px (720 space) -> world meters
-      const cx = ((e.clientX - r.left) / r.width) * canvas.width, cy = ((e.clientY - r.top) / r.height) * canvas.height;
-      const E = currentMapExtent();
-      const x = (cx / canvas.width) * E * 2 - E, z = (cy / canvas.height) * E * 2 - E;
-      const hitM = (22 / r.width) * E * 2; // ~22 screen px
+      const [x, z] = map.toWorld(...frac(e.clientX, e.clientY));
+      const hitM = (22 / r.width) * map.metersPerPx * canvas.width; // ~22 screen px
       const hit = this.host.marks().find((m) => Math.hypot(m.x - x, m.z - z) < hitM);
       if (hit) this.host.removeMark(hit.id);
       else { this.host.addMark(x, z, this.markType, label()); ($('mk-label') as HTMLInputElement).value = ''; }

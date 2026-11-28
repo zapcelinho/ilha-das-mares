@@ -3,6 +3,23 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e numeração [SemVer](https://semver.org/lang/pt-BR/):
 `MAIOR.MENOR.CORREÇÃO`. Enquanto o jogo estiver em protótipo, a versão fica em `0.x`.
 
+## [Não lançado] — Arco novo e mapa com zoom
+
+### Adicionado
+- **Mapa com zoom e arrastar:** roda do mouse (ou pinça no celular) aproxima e afasta no ponto do cursor, arrastar move
+  o mapa, e botões laterais para aproximar, afastar, centralizar em você e ver o mapa inteiro. De perto o terreno é
+  redesenhado com mais detalhe, e uma régua mostra a escala (10 m, 100 m, 1 km…).
+- **Rastro nas flechas:** uma faixa clara e fina segue a flecha no ar e some quando ela crava ou acerta.
+
+### Alterado
+- **Arco:** segure o **botão direito** para mirar (a corda vai sendo puxada) e clique com o **esquerdo** para atirar;
+  enquanto continuar mirando, a próxima flecha já é encaixada. No celular: segure o escudo e toque na espada; no
+  controle: LB mira, X atira.
+- **Segurar o arco cansa:** mirar gasta energia (mais com a corda toda puxada, cerca de 8 s ao máximo) e a energia não
+  volta enquanto mira; sem energia o arco abaixa e só sobe de novo depois de recuperar um pouco.
+- Escada do píer sem corrimão; removidos a escada de madeira do fim do píer e o bote da Dona Nai, que não tinha uso
+  (modelos `Dock_Stairs` e `Boat` saíram do jogo). O veleiro ancorado continua.
+
 ## [0.4.0] — 2026-11-28 — "Mundo sem fim" (parte 1)
 
 O mapa acabava rápido (primeiro teste com jogador). Agora o mar continua para todos os lados, cheio de ilhas.

@@ -7,6 +7,7 @@ import type { CollisionWorld } from '../world/collision';
 import { heightAt, normalAt } from '../world/terrain';
 import { WORLD } from '../world/layout';
 import { TOOLS, type ToolId } from '../gameplay/items';
+import { BOW, bowStaminaCost } from '../gameplay/archery';
 
 export interface MoveIntent {
   x: number; z: number; // world-space desired direction (len 0..1)
@@ -138,15 +139,18 @@ export class Player {
     if (id !== 'arco' && this.action === 'aim') this.cancelAim();
   }
 
-  // ---- archery: hold to draw, release to shoot ----
+  // ---- archery: hold the right button to aim (the string comes back), left button looses the arrow ----
   /** bow in the left fist and the arrow nocked in the right hand while drawing */
   readonly bow = buildBow();
   readonly nocked = buildArrow();
   /** seconds spent drawing (full draw at 0.9 s) */
   drawTime = 0;
   get draw() { return this.action === 'aim' ? Math.min(1, this.drawTime / 0.9) : 0; }
+  /** called when holding the drawn bow used up all the energy (the arms give in) */
+  onBowTired: () => void = () => {};
   startAim(hasArrow: boolean) {
     if (this.dead || this.swimming || this.equipped !== 'arco' || !hasArrow) return false;
+    if (this.staminaLock > 0 || this.stamina < BOW.minStamina) return false;
     if (this.action !== 'none' && this.action !== 'aim') return false;
     this.action = 'aim'; this.actionTime = 0; this.actionT = 0; this.drawTime = 0;
     return true;
@@ -159,6 +163,18 @@ export class Player {
     return d;
   }
   cancelAim() { if (this.action === 'aim') { this.action = 'none'; this.actionT = 0; this.drawTime = 0; } }
+  /** shoot while staying in aim: returns the draw used, and a new arrow starts coming back from zero */
+  loose(): number | null {
+    if (this.action !== 'aim') return null;
+    const d = this.draw;
+    this.drawTime = 0; this.actionT = 0;
+    return d;
+  }
+  /** energy spent per second while the bow is up: a little while pulling, more the harder it is held */
+  private bowDrain(dt: number) {
+    this.useStamina(bowStaminaCost(this.draw, dt));
+    if (this.stamina <= 0) { this.cancelAim(); this.onBowTired(); }
+  }
 
   teleport(x: number, z: number, yaw = this.yaw) {
     this.pos.set(x, this.collision.groundAt(x, z, 999).y, z);
@@ -232,6 +248,7 @@ export class Player {
       this.actionTime += dt; this.actionT = this.actionTime;
     } else if (this.action === 'aim') {
       this.drawTime += dt; this.actionT = this.draw;
+      this.bowDrain(dt);
     }
     if (this.mounted) {
       // on horseback the game drives position and yaw; only the pose (and the bow) update here
@@ -243,7 +260,7 @@ export class Player {
       this.nocked.position.z = 0.62 - 0.52 * this.draw;
       this.torch.root.visible = this.torchLit && this.equipped !== 'arco';
       if (this.torchLit) this.torchFlame.update(this.time);
-      this.stamina = Math.min(this.maxStamina, this.stamina + 20 * dt);
+      if (this.action !== 'aim') this.stamina = Math.min(this.maxStamina, this.stamina + 20 * dt);
       this.breath = SWIM.maxBreath; this.swimming = false; this.underwater = false; this.drowning = false;
       return;
     }
@@ -303,7 +320,7 @@ export class Player {
     } else {
       this.exhausted = false;
       if (this.sprinting && Math.hypot(this.vel.x, this.vel.z) > 2) this.useStamina(9 * this.rollCostMul * dt);
-      else if (this.action !== 'block') this.stamina = Math.min(this.maxStamina, this.stamina + 20 * dt);
+      else if (this.action !== 'block' && this.action !== 'aim') this.stamina = Math.min(this.maxStamina, this.stamina + 20 * dt);
     }
 
     if (this.swimming) {

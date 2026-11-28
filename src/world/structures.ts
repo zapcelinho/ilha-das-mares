@@ -68,7 +68,6 @@ export interface Structures {
   chest: { lid: THREE.Object3D; pos: THREE.Vector3; group: THREE.Group };
   campfire: { pos: THREE.Vector3; light: THREE.PointLight; flames: THREE.Mesh[]; ember: THREE.Mesh };
   lantern: { light: THREE.PointLight; glass: THREE.Mesh };
-  boat: THREE.Object3D;
   /** extra boats that bob on the tide (sailboat moored off the pier) */
   boats: THREE.Object3D[];
   waterfall: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; base: THREE.Vector3 } | null;
@@ -441,8 +440,6 @@ export function buildStructures(collision: CollisionWorld): Structures {
     const stepGeo = paint(facet(new THREE.BoxGeometry(2.0, 0.1, run + 0.04), 11, 0.01), (_c, _n, i) => (i % 4 ? COL.wood : COL.woodDark));
     const stringer = std(0x6e4630);
     let top = deckY - rise, z = qz - run / 2 - 0.2;
-    const firstZ = z;
-    let lastZ = z, lastTop = top;
     while (top > heightAt(qx, z) + 0.05) {
       const s = new THREE.Mesh(stepGeo, MAT.painted);
       s.position.set(qx, top, z);
@@ -458,27 +455,9 @@ export function buildStructures(collision: CollisionWorld): Structures {
       }
       // boxes overlap their neighbours so the foot never falls into a seam between two steps
       collision.addBox(qx, z, 1.0, run / 2 + 0.18, 0, gy - 1, top + 0.05, { walkable: true, tag: 'pier' });
-      lastZ = z; lastTop = top;
       top -= rise; z -= run;
     }
-    // handrails along both sides
-    // from the bottom step up to the deck edge, 0.85 m above the treads
-    const lo = new THREE.Vector3(0, lastTop + 0.85, lastZ - 0.2), hi = new THREE.Vector3(0, deckY + 0.85, firstZ + 0.45);
-    const dir = hi.clone().sub(lo);
-    const len = dir.length();
-    dir.normalize();
-    for (const sx of [-1, 1]) {
-      const rail = new THREE.Mesh(facet(new THREE.BoxGeometry(0.08, 0.08, len)), stringer);
-      rail.position.set(qx + sx * 0.98, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);
-      rail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
-      rail.castShadow = true;
-      group.add(rail);
-      // a newel post at the foot of the stairs
-      const gy = heightAt(qx + sx * 0.98, lo.z);
-      const post = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.06, 0.07, lo.y - gy + 0.1, 5)), stringer);
-      post.position.set(qx + sx * 0.98, (lo.y + gy) / 2, lo.z);
-      group.add(post);
-    }
+    // (no handrails: the owner preferred the open stairs)
   }
   // Quaternius ships pack (CC0), repainted: Dona Nai's rowboat and a sailboat moored off the pier end
   const boatPalette: Record<string, [string, number]> = {
@@ -511,42 +490,7 @@ export function buildStructures(collision: CollisionWorld): Structures {
     boats.push(sail);
     collision.addBox(sail.position.x, sail.position.z, 1.1, 3.0, sail.rotation.y, -3, 3.5, { walkable: false, tag: 'boat' });
   }
-  // wooden stairs from the end of the deck down into the water (east side, by the rowboat)
-  {
-    const g = bakeProp('Dock_Stairs', boatPalette);
-    const geo = g && Object.values(g)[0];
-    if (geo) {
-      const bb = geo.boundingBox!;
-      const k = (deckY + 0.06 + 1.2) / (bb.max.y - bb.min.y);
-      const m = new THREE.Mesh(geo, MAT.painted);
-      m.scale.setScalar(k);
-      m.position.set(qx + 1.1 - bb.min.z * k, deckY + 0.06 - bb.max.y * k, qz + pierLen - 2.5 + ((bb.max.x + bb.min.x) / 2) * k);
-      m.rotation.y = Math.PI / 2;
-      m.castShadow = m.receiveShadow = true;
-      group.add(m);
-      // walkable treads: about 0.35 m per step, from the deck down past the low-tide line
-      const run = (bb.max.z - bb.min.z) * k * 0.82, steps = 9, top = deckY + 0.06;
-      for (let i = 1; i <= steps; i++) {
-        // each tread box reaches back to the deck edge, so there are no seams to fall through
-        const reach = (i * run) / steps;
-        collision.addBox(qx + 1.1 + reach / 2, m.position.z, reach / 2, 1.0, 0, -4, top - i * 0.35, { walkable: true, tag: 'pier' });
-      }
-    }
-  }
-  const glbBoat = bakedBoat('Boat', 3.8);
-  const boat = glbBoat ?? new THREE.Group();
-  if (!glbBoat) {
-  const hull = new THREE.Mesh(facet(new THREE.SphereGeometry(1, 8, 4, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)).scale(0.75, 0.45, 1.9), std(0xc98a52));
-  hull.castShadow = true;
-  boat.add(hull);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 4, 16).rotateX(Math.PI / 2).scale(0.75, 1, 1.9), std(0x9a6338));
-  boat.add(rim);
-  const bench = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.06, 0.3), std(0x9a6338));
-  bench.position.y = -0.12; boat.add(bench);
-  }
-  boat.position.set(qx + 2.6, 0, qz + 16);
-  boat.rotation.y = 0.15;
-  group.add(boat);
+  // (Dona Nai's little rowboat was removed: it had no use and sat on the sand at low tide)
 
   // ===== Waterfall + lagoon =====
   const [wx, wz] = POI.pond;
@@ -655,7 +599,6 @@ export function buildStructures(collision: CollisionWorld): Structures {
     chest: { lid, pos: chestPos, group: chest },
     campfire: { pos: firePos, light: fireLight, flames, ember },
     lantern: { light: lanternLight, glass },
-    boat,
     boats,
     waterfall,
     pondLevel,

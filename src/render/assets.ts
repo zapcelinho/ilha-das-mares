@@ -13,12 +13,12 @@ export const PROP_FILES = [
   'PalmTree_1', 'PalmTree_2', 'PalmTree_3', 'PalmTree_4', 'Coconut_Half', 'Plant_1', 'Plant_3', 'Bush_1',
   'Cauldron', 'Bench_1', 'Barrel', 'Bags', 'Package_1', 'MarketStand_1', 'Crate', 'Bag_Open',
   // sea and boats (models/mar)
-  'Boat', 'BoatWSail', 'Dock_Stairs', 'Dolphin', 'Manta_ray', 'Whale', 'Shark',
+  'BoatWSail', 'Dolphin', 'Manta_ray', 'Whale', 'Shark',
   // bow (models/itens) and animated creatures (models/criaturas)
   'Bow_Wooden', 'Arrow', 'Horse', 'Wolf', 'Spider', 'Snake',
 ] as const;
 const CREATURES = new Set<string>(['Horse', 'Wolf', 'Spider', 'Snake']);
-const SEA = new Set<string>(['Boat', 'BoatWSail', 'Dock_Stairs', 'Dolphin', 'Manta_ray', 'Whale', 'Shark']);
+const SEA = new Set<string>(['BoatWSail', 'Dolphin', 'Manta_ray', 'Whale', 'Shark']);
 const SCENERY = new Set<string>(['PalmTree_1', 'PalmTree_2', 'PalmTree_3', 'PalmTree_4', 'Coconut_Half', 'Plant_1', 'Plant_3', 'Bush_1',
   'Cauldron', 'Bench_1', 'Barrel', 'Bags', 'Package_1', 'MarketStand_1', 'Crate', 'Bag_Open']);
 export type PropName = (typeof PROP_FILES)[number];

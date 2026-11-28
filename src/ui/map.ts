@@ -161,18 +161,97 @@ export class WorldMap {
     g.imageSmoothingEnabled = true;
     g.clearRect(0, 0, this.size, this.size);
     g.drawImage(tmp, 0, 0, this.size, this.size);
-    // paths
-    g.strokeStyle = 'rgba(150,100,60,0.75)'; g.setLineDash([6, 5]); g.lineWidth = 2;
-    for (const p of PATHS) { g.beginPath(); p.forEach(([x, z], i) => { const [px, pz] = this.toPx(x, z); if (i) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.stroke(); }
-    g.setLineDash([]);
     return this.base;
   }
 
-  draw(target: HTMLCanvasElement, waterLevel: number, player: { x: number; z: number; yaw: number }, markers: MapMarker[], discovered: Set<string>) {
+  // ---- view: what part of the world the map panel shows (zoom in/out and drag) ----
+  /** center (m) and half size (m) of the visible window; NaN half = the whole map */
+  private view = { cx: 0, cz: 0, half: NaN };
+  static readonly MIN_HALF = 30;
+  /** the visible window, kept inside the painted map */
+  window() {
+    const E = this.extent, lim = E * 1.1;
+    const half = Number.isNaN(this.view.half) ? E : Math.max(WorldMap.MIN_HALF, Math.min(lim, this.view.half));
+    const room = Math.max(0, lim - half);
+    const cx = Number.isNaN(this.view.half) ? 0 : Math.max(-room, Math.min(room, this.view.cx));
+    const cz = Number.isNaN(this.view.half) ? 0 : Math.max(-room, Math.min(room, this.view.cz));
+    return { cx, cz, half };
+  }
+  /** canvas fraction (0..1) → world meters */
+  toWorld(u: number, v: number): [number, number] {
+    const w = this.window();
+    return [w.cx - w.half + u * w.half * 2, w.cz - w.half + v * w.half * 2];
+  }
+  /** zoom by `factor` (>1 = closer) keeping the point under (u, v) still */
+  zoomAt(factor: number, u = 0.5, v = 0.5) {
+    const w = this.window();
+    const [x, z] = this.toWorld(u, v);
+    const half = Math.max(WorldMap.MIN_HALF, Math.min(this.extent * 1.1, w.half / factor));
+    this.view = { half, cx: x - (u - 0.5) * half * 2, cz: z - (v - 0.5) * half * 2 };
+    Object.assign(this.view, this.window());
+  }
+  /** drag by a fraction of the canvas */
+  panBy(du: number, dv: number) {
+    const w = this.window();
+    this.view = { half: w.half, cx: w.cx - du * w.half * 2, cz: w.cz - dv * w.half * 2 };
+    Object.assign(this.view, this.window());
+  }
+  centerOn(x: number, z: number, half?: number) {
+    const w = this.window();
+    this.view = { cx: x, cz: z, half: half ?? Math.min(w.half, 120) };
+    Object.assign(this.view, this.window());
+  }
+  resetView() { this.view = { cx: 0, cz: 0, half: NaN }; }
+  /** meters across one canvas pixel at the current zoom */
+  get metersPerPx() { return (this.window().half * 2) / this.size; }
+
+  // sharper terrain for the zoomed-in window (the whole-map image is too coarse up close)
+  private detail = document.createElement('canvas');
+  private detailKey = '';
+  private detailFor(w: { cx: number; cz: number; half: number }, waterLevel: number): HTMLCanvasElement | null {
+    const key = `${w.cx.toFixed(1)}|${w.cz.toFixed(1)}|${w.half.toFixed(1)}|${waterLevel.toFixed(2)}`;
+    if (key === this.detailKey) return this.detail;
+    const N = 200, step = (w.half * 2) / (N - 1);
+    const h = new Float32Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) h[j * N + i] = peekHeight(w.cx - w.half + i * step, w.cz - w.half + j * step);
+    this.detail.width = this.detail.height = N;
+    this.detail.getContext('2d')!.putImageData(paintHeights(h, N, waterLevel), 0, 0);
+    this.detailKey = key;
+    return this.detail;
+  }
+
+  /**
+   * Paints the map panel for the current view. `sharp` re-samples the terrain for the zoomed window
+   * (skipped while the player is dragging, so dragging stays smooth).
+   */
+  draw(target: HTMLCanvasElement, waterLevel: number, player: { x: number; z: number; yaw: number }, markers: MapMarker[], discovered: Set<string>, sharp = true) {
     const ctx = target.getContext('2d')!;
     this.fit(player.x, player.z, discovered);
     target.width = target.height = this.size;
-    ctx.drawImage(this.terrainCanvas(waterLevel), 0, 0);
+    const w = this.window();
+    const kpm = this.size / (w.half * 2); // canvas px per meter
+    const P = (x: number, z: number): [number, number] => [(x - (w.cx - w.half)) * kpm, (z - (w.cz - w.half)) * kpm];
+    // open sea beyond the painted area, then the whole-map image, then (zoomed in) the sharp window on top
+    ctx.fillStyle = 'rgb(34,98,142)'; ctx.fillRect(0, 0, this.size, this.size);
+    ctx.imageSmoothingEnabled = true;
+    const E = this.extent, [ox, oz] = P(-E, -E);
+    ctx.drawImage(this.terrainCanvas(waterLevel), ox, oz, E * 2 * kpm, E * 2 * kpm);
+    if (sharp && w.half < E * 0.6) { const d = this.detailFor(w, waterLevel); if (d) ctx.drawImage(d, 0, 0, this.size, this.size); }
+    // trails (thin dashes at any zoom)
+    ctx.strokeStyle = 'rgba(150,100,60,0.75)'; ctx.setLineDash([6, 5]); ctx.lineWidth = 2;
+    for (const p of PATHS) { ctx.beginPath(); p.forEach(([x, z], i) => { const [px, pz] = P(x, z); if (i) ctx.lineTo(px, pz); else ctx.moveTo(px, pz); }); ctx.stroke(); }
+    ctx.setLineDash([]);
+    // scale bar (bottom-left)
+    {
+      const nice = [10, 20, 50, 100, 200, 500, 1000, 2000];
+      const meters = nice.find((m) => m * kpm >= 70) ?? 2000;
+      const len = meters * kpm, x0 = 22, y0 = this.size - 24;
+      ctx.fillStyle = 'rgba(36,29,54,0.75)'; ctx.fillRect(x0 - 8, y0 - 20, len + 16, 30);
+      ctx.strokeStyle = '#fbe3c4'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x0, y0 - 4); ctx.lineTo(x0, y0); ctx.lineTo(x0 + len, y0); ctx.lineTo(x0 + len, y0 - 4); ctx.stroke();
+      ctx.fillStyle = '#fbe3c4'; ctx.font = '600 11px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(meters >= 1000 ? `${meters / 1000} km` : `${meters} m`, x0 + len / 2, y0 - 7);
+    }
     // paper vignette
     const grad = ctx.createRadialGradient(this.size / 2, this.size / 2, this.size * 0.3, this.size / 2, this.size / 2, this.size * 0.72);
     grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(36,29,54,0.55)');
@@ -180,7 +259,7 @@ export class WorldMap {
     // regions
     ctx.textAlign = 'center';
     for (const r of REGIONS) {
-      const [px, pz] = this.toPx(r.center[0], r.center[1]);
+      const [px, pz] = P(r.center[0], r.center[1]);
       const known = discovered.has(r.id);
       ctx.font = 'italic 17px "Palatino Linotype", Georgia, serif';
       ctx.fillStyle = known ? 'rgba(36,29,54,0.9)' : 'rgba(36,29,54,0.35)';
@@ -188,13 +267,13 @@ export class WorldMap {
     }
     // procedural islands the player has set foot on
     for (const s of discoveredIsles(discovered)) {
-      const [px, pz] = this.toPx(s.x, s.z);
+      const [px, pz] = P(s.x, s.z);
       ctx.font = 'italic 15px "Palatino Linotype", Georgia, serif';
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(251,227,196,0.7)'; ctx.strokeText(s.name, px, pz - s.radius * this.pxPerMeter - 6);
-      ctx.fillStyle = 'rgba(36,29,54,0.9)'; ctx.fillText(s.name, px, pz - s.radius * this.pxPerMeter - 6);
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(251,227,196,0.7)'; ctx.strokeText(s.name, px, pz - s.radius * kpm - 6);
+      ctx.fillStyle = 'rgba(36,29,54,0.9)'; ctx.fillText(s.name, px, pz - s.radius * kpm - 6);
     }
     // camp
-    const [cx, cz] = this.toPx(POI.campfire[0], POI.campfire[1]);
+    const [cx, cz] = P(POI.campfire[0], POI.campfire[1]);
     // campfire marker: a small painted flame
     ctx.save(); ctx.translate(cx, cz);
     ctx.fillStyle = '#ff9a3c'; ctx.beginPath(); ctx.moveTo(0, -11); ctx.quadraticCurveTo(9, -2, 6, 6); ctx.quadraticCurveTo(0, 10, -6, 6); ctx.quadraticCurveTo(-9, -2, 0, -11); ctx.fill();
@@ -213,7 +292,7 @@ export class WorldMap {
       ctx.fillStyle = '#241d36'; ctx.fillText(text, x, y);
     };
     for (const m of markers) {
-      let [px, pz] = this.toPx(m.x, m.z);
+      let [px, pz] = P(m.x, m.z);
       for (let guard = 0; guard < 6 && pins.some(([x, y]) => Math.hypot(x - px, y - pz) < 22); guard++) px += 24;
       pins.push([px, pz]);
       if (m.glyph) {
@@ -234,7 +313,7 @@ export class WorldMap {
       label(m.label, px, pz + 24);
     }
     // player arrow
-    const [ppx, ppz] = this.toPx(player.x, player.z);
+    const [ppx, ppz] = P(player.x, player.z);
     ctx.save(); ctx.translate(ppx, ppz); ctx.rotate(-player.yaw + Math.PI);
     ctx.fillStyle = '#fff8ef'; ctx.strokeStyle = '#241d36'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(8, 9); ctx.lineTo(0, 4); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fill(); ctx.stroke();

@@ -36,7 +36,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   peixe: { id: 'peixe', name: 'Peixe cru', desc: 'Dá para comer assim, mas assado na fogueira rende muito mais.', icon: '', kind: 'consumivel', heal: 8 },
   peixe_assado: { id: 'peixe_assado', name: 'Peixe assado', desc: 'Quentinho, do jeito que a Dona Nai faz. Recupera bastante vida.', icon: '', kind: 'consumivel', heal: 45 },
   nucleo: { id: 'nucleo', name: 'Núcleo celeste', desc: 'Um coração de luz que zumbe baixinho. Não é pedra, não é cristal: é uma máquina.', icon: '', kind: 'especial' },
-  arco: { id: 'arco', name: 'Arco de madeira', desc: 'Equipe (7), segure o botão esquerdo para puxar a corda e solte para atirar. Quanto mais puxar, mais longe e mais forte. Precisa de flechas.', icon: '', kind: 'ferramenta' },
+  arco: { id: 'arco', name: 'Arco de madeira', desc: 'Equipe (7), segure o botão direito para mirar e puxar a corda, clique com o esquerdo para atirar. Quanto mais puxar, mais longe e mais forte. Segurar puxado cansa os braços (gasta energia). Precisa de flechas.', icon: '', kind: 'ferramenta' },
   flecha: { id: 'flecha', name: 'Flecha', desc: 'Haste de madeira com ponta de pedra. Às vezes dá para recolher do chão depois do tiro.', icon: '', kind: 'recurso' },
   couro: { id: 'couro', name: 'Couro de lobo', desc: 'Pele grossa deixada pelos lobos do bosque.', icon: '', kind: 'recurso' },
   seda: { id: 'seda', name: 'Seda de aranha', desc: 'Fio fino e muito resistente das aranhas do penhasco.', icon: '', kind: 'recurso' },
