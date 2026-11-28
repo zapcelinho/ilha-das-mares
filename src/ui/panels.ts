@@ -92,9 +92,10 @@ export class Panels {
   private renderInventory() {
     const inv = this.host.inv;
     const items = inv.entries();
-    const grid = items.length
-      ? items.map(([id, n]) => `<div class="item" data-id="${id}" title="${ITEMS[id].desc}"><div class="ic">${ITEMS[id].icon}</div><div class="nm">${ITEMS[id].name}</div><div class="qt">${n}</div></div>`).join('')
-      : '<div class="desc">Sua bolsa está vazia. Recolha madeira de praia, pedras soltas e capim.</div>';
+    const grid = items.map(([id, n]) => `<div class="item" data-id="${id}" title="${ITEMS[id].desc}"><div class="ic">${ITEMS[id].icon}</div><div class="nm">${ITEMS[id].name}</div><div class="qt">${n}</div></div>`).join('')
+      // empty slots complete the bag grid (visual only)
+      + '<div class="item empty"></div>'.repeat(Math.max(0, 12 - items.length) + ((4 - (Math.max(12, items.length) % 4)) % 4))
+      + (items.length ? '' : '<div class="desc bag-empty">Sua bolsa está vazia. Recolha madeira de praia, pedras soltas e capim.</div>');
     const recipes = RECIPES.map((r, i) => {
       const can = inv.canCraft(r);
       const owned = r.unique && inv.has(r.out);
@@ -109,7 +110,7 @@ export class Panels {
       <p class="desc" id="item-desc" style="margin-top:16px">Clique num item para usar: comer, acender a tocha, pôr lenha numa fogueira próxima ou montar uma fogueira.</p></div>
       <div><h3 class="h">Fabricação</h3>${recipes}</div></div>`;
     this.body.querySelectorAll<HTMLElement>('[data-craft]').forEach((b) => b.addEventListener('click', () => { this.host.craft(Number(b.dataset.craft)); this.render(); }));
-    this.body.querySelectorAll<HTMLElement>('.item').forEach((el) => {
+    this.body.querySelectorAll<HTMLElement>('.item[data-id]').forEach((el) => {
       el.addEventListener('mouseenter', () => { const d = ITEMS[el.dataset.id as ItemId]; $('item-desc').innerHTML = `<b>${d.name}</b> — ${d.desc}`; });
       el.addEventListener('click', () => { this.host.use(el.dataset.id as ItemId); this.render(); });
     });

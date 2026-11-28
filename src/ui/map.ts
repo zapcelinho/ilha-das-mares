@@ -2,7 +2,7 @@ import { heightAt } from '../world/terrain';
 import { POI, REGIONS, WORLD, PATHS } from '../world/layout';
 
 export const WORLD_HALF = WORLD.half;
-export interface MapMarker { x: number; z: number; label: string; color: string; icon?: string }
+export interface MapMarker { x: number; z: number; label: string; color: string; icon?: string; glyph?: 'horse' | 'person' }
 
 /** Player-placed map marks (saved with the game). */
 export type MarkType = 'interesse' | 'recurso' | 'perigo' | 'base' | 'misterio';
@@ -14,6 +14,26 @@ export const MARK_TYPES: Record<MarkType, { icon: string; name: string; color: s
   misterio: { icon: '❓', name: 'Mistério', color: '#a894c1' },
 };
 export interface MapMark { id: number; x: number; z: number; type: MarkType; label: string }
+
+/** Round pin with a drawn silhouette (no emoji): a person (NPCs) or a horseshoe (the horse). */
+export function drawGlyphPin(ctx: CanvasRenderingContext2D, x: number, y: number, glyph: 'horse' | 'person', color: string, r: number) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = r * 0.4; ctx.shadowOffsetY = r * 0.12;
+  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.lineWidth = Math.max(1.5, r * 0.14); ctx.strokeStyle = '#fff8ef'; ctx.stroke();
+  ctx.fillStyle = '#fff8ef'; ctx.strokeStyle = '#fff8ef';
+  if (glyph === 'person') {
+    ctx.beginPath(); ctx.arc(x, y - r * 0.28, r * 0.26, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, y + r * 0.46, r * 0.46, r * 0.4, 0, Math.PI, 0); ctx.fill();
+  } else {
+    // horseshoe, opening down
+    ctx.lineWidth = r * 0.24; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(x, y - r * 0.05, r * 0.4, Math.PI, Math.PI * 2);
+    ctx.lineTo(x + r * 0.34, y + r * 0.42); ctx.moveTo(x - r * 0.4, y - r * 0.05); ctx.lineTo(x - r * 0.34, y + r * 0.42); ctx.stroke();
+  }
+  ctx.restore();
+}
 
 /** Round pin with an emoji, used on the map panel and the minimap. */
 export function drawPin(ctx: CanvasRenderingContext2D, x: number, y: number, icon: string, color: string, r: number) {
@@ -112,21 +132,38 @@ export class WorldMap {
     ctx.fillStyle = '#ff9a3c'; ctx.beginPath(); ctx.moveTo(0, -11); ctx.quadraticCurveTo(9, -2, 6, 6); ctx.quadraticCurveTo(0, 10, -6, 6); ctx.quadraticCurveTo(-9, -2, 0, -11); ctx.fill();
     ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.moveTo(0, -3); ctx.quadraticCurveTo(4, 2, 2.5, 6); ctx.lineTo(-2.5, 6); ctx.quadraticCurveTo(-4, 2, 0, -3); ctx.fill();
     ctx.restore();
-    // markers
+    // markers — pins that would sit on top of each other slide sideways, labels that would overlap stack downwards
+    const pins: [number, number][] = [];
+    const labels: [number, number, number][] = [];
+    ctx.font = '600 12px "Segoe UI", sans-serif';
+    const label = (text: string, x: number, y: number) => {
+      if (!text) return;
+      const w = ctx.measureText(text).width;
+      for (let guard = 0; guard < 8 && labels.some(([lx, ly, lw]) => Math.abs(ly - y) < 13 && Math.abs(lx - x) < (lw + w) / 2 + 4); guard++) y += 13;
+      labels.push([x, y, w]);
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(251,227,196,0.85)'; ctx.strokeText(text, x, y);
+      ctx.fillStyle = '#241d36'; ctx.fillText(text, x, y);
+    };
     for (const m of markers) {
-      const [px, pz] = this.toPx(m.x, m.z);
+      let [px, pz] = this.toPx(m.x, m.z);
+      for (let guard = 0; guard < 6 && pins.some(([x, y]) => Math.hypot(x - px, y - pz) < 22); guard++) px += 24;
+      pins.push([px, pz]);
+      if (m.glyph) {
+        drawGlyphPin(ctx, px, pz, m.glyph, m.color, 12);
+        ctx.font = '600 12px "Segoe UI", sans-serif';
+        label(m.label, px, pz + 26);
+        continue;
+      }
       if (m.icon) {
         drawPin(ctx, px, pz, m.icon, m.color, 15);
-        if (m.label) {
-          ctx.font = '600 12px "Segoe UI", sans-serif';
-          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(251,227,196,0.85)'; ctx.strokeText(m.label, px, pz + 30);
-          ctx.fillStyle = '#241d36'; ctx.fillText(m.label, px, pz + 30);
-        }
+        ctx.font = '600 12px "Segoe UI", sans-serif';
+        label(m.label, px, pz + 30);
         continue;
       }
       ctx.fillStyle = m.color; ctx.strokeStyle = '#fff8ef'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(px, pz - 10); ctx.lineTo(px + 7, pz); ctx.lineTo(px, pz + 10); ctx.lineTo(px - 7, pz); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#241d36'; ctx.font = '600 12px "Segoe UI", sans-serif'; ctx.fillText(m.label, px, pz + 24);
+      ctx.font = '600 12px "Segoe UI", sans-serif';
+      label(m.label, px, pz + 24);
     }
     // player arrow
     const [ppx, ppz] = this.toPx(player.x, player.z);

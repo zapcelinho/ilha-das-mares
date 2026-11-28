@@ -27,7 +27,8 @@ Entregas decididas a partir desse teste:
 
 | Versão | Conteúdo | Situação |
 | --- | --- | --- |
-| v0.3 Ação e montaria | Energia só correndo, nado com fôlego, arco e flechas, lobos/aranhas/cobras, Manuella e o cavalo Caju | Em revisão (PR) |
+| v0.3 Ação e montaria | Energia só correndo, nado com fôlego, arco e flechas, lobos/aranhas/cobras, Manuella e o cavalo Caju | Publicada |
+| v0.3.1 Ajustes | Ficha do inimigo, coletáveis com contorno e nome, NPCs e cavalo no mapa, escada do píer, visual novo da interface | Em revisão (PR) |
 | v0.4 Mundo sem fim | Arquipélago gerado em blocos que carregam conforme você navega/cavalga, biomas novos, barco | A seguir |
 | v0.5 Mexer no mundo | Cavar buracos (terreno deformável), construir casa em peças nos terrenos desbloqueados | Depois |
 

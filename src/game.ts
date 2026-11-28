@@ -42,6 +42,7 @@ function fmtHours(h: number) {
 }
 import { AudioEngine } from './audio/audio';
 import { Hud, type CompassMarker } from './ui/hud';
+import { PickHighlight } from './ui/pickHighlight';
 import { Panels, type PanelTab } from './ui/panels';
 import { WorldMap } from './ui/map';
 import { DialogBox, type DialogLine } from './ui/dialog';
@@ -66,6 +67,8 @@ type State = 'loading' | 'intro' | 'menu' | 'play' | 'panel' | 'dialog' | 'photo
 const $ = (id: string) => document.getElementById(id)!;
 const _underCol = new THREE.Color();
 type Enemy = Crab | Creature;
+/** enemy states that mean "fighting the player" (shown in the enemy card) */
+const FOE_FIGHT_STATES = new Set<string>(['chase', 'windup', 'strike', 'recover', 'stunned', 'hurt']);
 const START_DAYS = 3 + 14 / 24; // day 3, 14:00 — the full moon arrives tomorrow night
 
 export class Game {
@@ -204,6 +207,8 @@ export class Game {
     const q = QUALITY[this.settings.quality];
     this.resources = new ResourceSystem(this.collision, q.vegetationDensity);
     this.scene.add(this.resources.group);
+    this.pick = new PickHighlight(this.hud.root);
+    this.scene.add(this.pick.group);
     const decor = buildDecor(this.collision, q.vegetationDensity);
     this.decorGlow = decor.glowMat;
     this.scene.add(decor.group);
@@ -1760,7 +1765,39 @@ export class Game {
     const mk = q.marker?.(this.questCtx());
     const markers: MapMarker[] = mk ? [{ x: mk[0], z: mk[1], label: q.title, color: '#f2665a' }] : [];
     markers.push(...this.marks.map((m) => ({ x: m.x, z: m.z, label: m.label, color: MARK_TYPES[m.type].color, icon: MARK_TYPES[m.type].icon })));
+    markers.unshift(...this.characterMarkers());
     this.map.draw(c, this.env.waterLevel, { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw }, markers, this.discovered);
+  }
+  /**
+   * The monster shown in the enemy card: an engaged boss wins; otherwise the closest monster that has seen
+   * the player (chasing/attacking/hurt) or was hit a moment ago. The card lingers 2 s after the fight ends.
+   */
+  private foeShown: Enemy | null = null;
+  private pick!: PickHighlight;
+  private foeLinger = 0;
+  private foeInFight(at: THREE.Vector3, boss: Enemy | null, dt: number): { name: string; hp: number; maxHp: number; boss: boolean } | null {
+    let best: Enemy | null = boss, bestD = Infinity;
+    if (!best) for (const c of this.crabs) {
+      if (!c.alive || !FOE_FIGHT_STATES.has(c.state) || !c.object.visible) continue;
+      const d = c.pos.distanceTo(at);
+      if (d < 28 && d < bestD) { bestD = d; best = c; }
+    }
+    if (best) { this.foeShown = best; this.foeLinger = 2; }
+    else if (this.foeShown && (this.foeLinger -= dt) <= 0) this.foeShown = null;
+    const f = this.foeShown;
+    if (!f) return null;
+    const isBoss = f === this.guardian || f === this.sentinel;
+    const name = f instanceof Creature ? f.name : f === this.sentinel ? 'Sentinela de Cristal' : f === this.guardian ? 'Guardião de Pedra' : 'Caranguejo-rocha';
+    return { name, hp: f.alive ? f.hp : 0, maxHp: f.maxHp, boss: isBoss };
+  }
+  /** People and the horse shown on the map and the minimap (drawn under the other pins). */
+  private characterMarkers(): MapMarker[] {
+    const out: MapMarker[] = [
+      { x: this.npc.pos.x, z: this.npc.pos.z, label: 'Dona Nai', color: '#3e9297', glyph: 'person' },
+      { x: this.manuella.pos.x, z: this.manuella.pos.z, label: 'Manuella', color: '#d9768a', glyph: 'person' },
+    ];
+    if (!this.player.mounted) out.push({ x: this.horse.pos.x, z: this.horse.pos.z, label: HORSE.name, color: '#a8703f', glyph: 'horse' });
+    return out;
   }
   private addMark(x: number, z: number, type: MarkType, label: string) {
     const id = this.marks.reduce((a, m) => Math.max(a, m.id), 0) + 1;
@@ -2010,8 +2047,9 @@ export class Game {
       const target = this.interactTarget();
       this.hud.setPrompt(target ? `<kbd>E</kbd>${target.label}` : null, target?.warn);
       this.touch.setUseReady(!!target);
+      this.pick.update(this.resources, p.pos, this.env.night > 0.5, this.camera, this.time, !this.inSky);
       if (target && (i.wasPressed('KeyE') || i.padPressed(3))) { this.audio.uiClick(); target.act(); }
-    } else this.hud.setPrompt(null);
+    } else { this.hud.setPrompt(null); this.pick?.hide(); }
 
     p.hasShield = this.inv.has('escudo');
     if (p.mounted) this.updateRiding(dt, intent);
@@ -2104,7 +2142,7 @@ export class Game {
       const g = this.guardian, sn = this.sentinel;
       const snEngaged = this.sentinelAwake && sn.alive && sn.pos.distanceTo(p.pos) < 30;
       const engaged = snEngaged || (g.alive && g.state !== 'disguised' && g.state !== 'idle' && g.pos.distanceTo(p.pos) < 25);
-      this.hud.bossBar(snEngaged ? sn.hp / sn.maxHp : engaged ? g.hp / g.maxHp : null, snEngaged ? 'Sentinela de Cristal' : 'Guardião de Pedra');
+      this.hud.foe(this.foeInFight(p.pos, snEngaged ? sn : engaged ? g : null, dt));
       if (engaged) this.combatTimer = 4;
       this.combatTimer = Math.max(0, this.combatTimer - dt);
     }
@@ -2161,7 +2199,7 @@ export class Game {
 
   private updateMinimap() {
     const p = this.player, q = this.quests.current;
-    const markers: MapMarker[] = [{ x: POI.campfire[0], z: POI.campfire[1], label: 'Acampamento', color: '#f6b08f', icon: '🔥' }];
+    const markers: MapMarker[] = [...this.characterMarkers(), { x: POI.campfire[0], z: POI.campfire[1], label: 'Acampamento', color: '#f6b08f', icon: '🔥' }];
     for (const m of this.marks) markers.push({ x: m.x, z: m.z, label: m.label, color: MARK_TYPES[m.type].color, icon: MARK_TYPES[m.type].icon });
     const mk = q.marker?.(this.questCtx());
     if (mk) markers.push({ x: mk[0], z: mk[1], label: q.title, color: '#f2665a' });

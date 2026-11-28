@@ -3,7 +3,28 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e numeração [SemVer](https://semver.org/lang/pt-BR/):
 `MAIOR.MENOR.CORREÇÃO`. Enquanto o jogo estiver em protótipo, a versão fica em `0.x`.
 
-## [Não lançado] — v0.3 "Ação e montaria"
+## [Não lançado] — Ajustes de interface e mundo (v0.3.1)
+
+Pedidos do dono depois de jogar a v0.3.
+
+### Adicionado
+- **Ficha do inimigo:** quando um monstro vê o jogador e entra em combate, aparece ao lado da ficha do personagem um
+  cartão com o nome e a vida dele (chefes ganham selo dourado "Chefe"). Substitui a barra de chefe no topo da tela.
+- **Coletáveis em destaque:** os itens que dá para coletar mais perto ganham um leve contorno claro, e o mais próximo
+  mostra o nome com a etiqueta "coletável".
+- **Dona Nai, Manuella e o Caju no mapa e no minimapa**, com ícones desenhados (pessoa e ferradura); pinos e nomes que
+  ficariam um em cima do outro se afastam sozinhos.
+- **Escada do píer até a areia**, com corrimão: dá para subir no píer pela praia.
+
+### Alterado
+- **Visual novo da interface:** fichas com retrato (inicial do nome e nível), placas escuras com borda dourada, barras
+  com trilho fundo, brilho, marcações a cada 10% e "rastro" claro quando a vida cai; mesmo acabamento na missão, avisos,
+  barra de ferramentas, minimapa, diálogos e painéis (abas, inventário em grade com espaços vazios, receitas, botões).
+
+### Corrigido
+- Tirada a manta coral da sela do cavalo: na animação ela aparecia como um quadrado vermelho atravessado.
+
+## [0.3.0] — 2026-11-28 — "Ação e montaria"
 
 Resultado do primeiro teste com jogador: explorar, coletar e fabricar estão divertidos; faltava ação, arma à distância,
 monstros, montaria e um nado de verdade.

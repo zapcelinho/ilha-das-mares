@@ -1,4 +1,4 @@
-import { drawPin, type MapMarker, type WorldMap } from './map';
+import { drawGlyphPin, drawPin, type MapMarker, type WorldMap } from './map';
 import { CYCLES } from '../world/cycles';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -86,7 +86,8 @@ export class Minimap {
       const outside = d > max;
       if (outside) { sx *= max / d; sy *= max / d; }
       ctx.globalAlpha = outside ? 0.8 : 1;
-      if (m.icon) drawPin(ctx, R + sx, R + sy, m.icon, m.color, outside ? pinR * 0.8 : pinR);
+      if (m.glyph) drawGlyphPin(ctx, R + sx, R + sy, m.glyph, m.color, (outside ? pinR * 0.7 : pinR) * 0.85);
+      else if (m.icon) drawPin(ctx, R + sx, R + sy, m.icon, m.color, outside ? pinR * 0.8 : pinR);
       else {
         ctx.fillStyle = m.color; ctx.strokeStyle = '#fff8ef'; ctx.lineWidth = Math.max(1.5, W * 0.01);
         const s = outside ? pinR * 0.7 : pinR * 0.9;
