@@ -15,9 +15,13 @@ if not exist node_modules (
   call npm install
 )
 
-if not exist dist\index.html (
-  echo Preparando o jogo...
-  call npm run build
+rem Monta o jogo sempre, para abrir a versao mais nova do codigo (leva poucos segundos).
+echo Preparando a versao mais nova do jogo...
+call npm run build
+if errorlevel 1 (
+  echo Nao foi possivel montar o jogo. Veja a mensagem acima.
+  pause
+  exit /b 1
 )
 
 echo.
