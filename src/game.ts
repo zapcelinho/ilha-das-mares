@@ -11,7 +11,7 @@ import { WorldStream } from './world/worldStream';
 import { IsleLife } from './world/isleLife';
 import { isleOf } from './world/archipelago';
 import { GrassField } from './world/grass';
-import { Archery } from './gameplay/archery';
+import { Archery, BOW } from './gameplay/archery';
 import { Creature, type CreatureKind } from './entities/creature';
 import { Horse, HORSE } from './entities/horse';
 import { Manuella } from './entities/manuella';
@@ -170,7 +170,7 @@ export class Game {
     this.panels = new Panels({
       inv: this.inv, prog: this.prog, settings: this.settings,
       craft: (i) => this.craft(i), use: (id) => this.useItem(id),
-      drawMap: (c) => this.drawMap(c), applySettings: () => this.applySettings(),
+      drawMap: (c, sharp) => this.drawMap(c, sharp), worldMap: this.map, applySettings: () => this.applySettings(),
       resume: () => this.closePanel(), save: () => this.save(true), toMenu: () => this.toMenu(),
       photo: () => { this.closePanel(); this.enterPhoto(); }, fullscreen: () => this.toggleFullscreen(),
       uiClick: () => this.audio.uiClick(), stats: () => this.statsLine(), gpu: gpuName(this.pipeline.gl),
@@ -371,6 +371,7 @@ export class Game {
     p.onLand = (v) => { this.audio.land(); if (v > 9) this.camRig.addShake(0.3); };
     p.onSplash = () => { this.audio.splash(); this.particles.burst(new THREE.Vector3(p.pos.x, this.env.waterLevel, p.pos.z), 14, 0xe8fbff, { speed: 2.5, up: 4, size: 0.08 }); };
     p.onExhausted = () => this.hud.toast('Sem energia para nadar! Pare de se mexer para recuperar e voltar à superfície.', 3.5);
+    p.onBowTired = () => { this.audio.denied(); this.hud.message('Os braços cansaram: o arco abaixou. Descanse um pouco.'); };
     p.onStrike = (kind) => this.onStrike(kind);
   }
 
@@ -1137,7 +1138,7 @@ export class Game {
       if (this.skills.has('certeiro') && c.alive && dmg > 24) c.stun();
       this.prog.gain('combate', 3);
       this.combatTimer = 6;
-    }, p.pos);
+    }, p.pos, this.camera.position);
     if (picked > 0) { this.inv.add('flecha', picked); }
     // camera tucks in and the view narrows while drawing
     this.camRig.aiming = p.action === 'aim';
@@ -1767,13 +1768,13 @@ export class Game {
     const h = Math.floor(this.playTime / 3600), m = Math.floor((this.playTime % 3600) / 60);
     return `Tempo de jogo ${h}h${String(m).padStart(2, '0')} · ${QUALITY[this.settings.quality].label}`;
   }
-  private drawMap(c: HTMLCanvasElement) {
+  private drawMap(c: HTMLCanvasElement, sharp = true) {
     const q = this.quests.current;
     const mk = q.marker?.(this.questCtx());
     const markers: MapMarker[] = mk ? [{ x: mk[0], z: mk[1], label: q.title, color: '#f2665a' }] : [];
     markers.push(...this.marks.map((m) => ({ x: m.x, z: m.z, label: m.label, color: MARK_TYPES[m.type].color, icon: MARK_TYPES[m.type].icon })));
     markers.unshift(...this.characterMarkers());
-    this.map.draw(c, this.env.waterLevel, { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw }, markers, this.discovered);
+    this.map.draw(c, this.env.waterLevel, { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw }, markers, this.discovered, sharp);
   }
   /**
    * The monster shown in the enemy card: an engaged boss wins; otherwise the closest monster that has seen
@@ -2032,14 +2033,24 @@ export class Game {
     if (this.state === 'play' && !p.dead) {
       const ready = i.locked || i.usingPad || i.usingTouch;
       if (p.equipped === 'arco' && !this.fishing) {
-        // bow: press to start drawing, hold to pull harder, release to shoot
-        if ((i.mouseClicked(0) || i.padPressed(2)) && ready && p.action !== 'aim') {
+        // bow: hold the right button (or LB / the shield button on touch) to aim and pull the string,
+        // left button (or X / the attack button) looses the arrow; holding the bow up costs energy
+        const aimHeld = ready && (i.mouse(2) || i.pad(4));
+        if ((i.mouseClicked(2) || i.padPressed(4)) && ready && p.action !== 'aim') {
           if (!this.inv.has('flecha')) { this.audio.denied(); this.hud.toast('Sem flechas. Fabrique no inventário (madeira, pedra e fibra).', 2.4); }
           else if (p.startAim(true)) this.audio.uiHover();
+          else if (p.stamina < BOW.minStamina || p.staminaLock > 0) { this.audio.denied(); this.hud.message('Sem energia para puxar o arco.'); }
         }
-        if (p.action === 'aim' && !(i.mouse(0) || i.pad(2))) {
-          const d = p.releaseAim();
-          if (d !== null && d > 0.15) this.shootArrow(d);
+        if (p.action === 'aim' && !aimHeld) p.cancelAim();
+        if (p.action === 'aim' && (i.mouseClicked(0) || i.padPressed(2))) {
+          // the string must be pulled a little first; then each click shoots and the next arrow is nocked
+          if (p.draw > 0.15) {
+            const d = p.loose()!;
+            this.shootArrow(d);
+            if (!this.inv.has('flecha')) p.cancelAim();
+          }
+        } else if ((i.mouseClicked(0) || i.padPressed(2)) && ready && p.action !== 'aim') {
+          this.hud.toast(this.touch.enabled ? 'Segure 🛡️ para mirar e toque ⚔️ para atirar.' : 'Segure o <b>botão direito</b> para mirar e clique com o <b>esquerdo</b> para atirar.', 2.6);
         }
       } else if ((i.mouseClicked(0) || i.padPressed(2)) && ready && !p.mounted && (p.equipped === 'vara' || this.fishing)) this.fishClick();
       else if ((i.mouseClicked(0) || i.padPressed(2)) && ready && !p.mounted) {
@@ -2048,7 +2059,7 @@ export class Game {
         if (target && !nearCrab && RES[target.type].tools !== 'any' && (RES[target.type].tools as ToolId[]).includes(p.equipped)) this.startGather(target);
         else if (p.startAction('attack')) this.audio.whoosh();
       }
-      if ((i.mouse(2) || i.pad(4)) && !p.mounted) { if (p.action !== 'block' && p.action !== 'roll' && p.action !== 'aim') p.startAction('block'); }
+      if ((i.mouse(2) || i.pad(4)) && !p.mounted && p.equipped !== 'arco') { if (p.action !== 'block' && p.action !== 'roll' && p.action !== 'aim') p.startAction('block'); }
       else p.endBlock();
       if (i.wasPressed('KeyQ') || i.wasPressed('AltLeft') || i.padPressed(1)) { if (p.startAction('roll')) this.audio.whoosh(); }
       const target = this.interactTarget();
@@ -2174,8 +2185,6 @@ export class Game {
     for (const f of s.fragments) if (f.mesh.visible) { f.mesh.children[0].rotation.y += dt * 0.6; f.mesh.children[0].position.y = Math.sin(this.time * 2 + f.id) * 0.06; }
     for (const p of this.pools) p.mesh.visible = this.env.waterLevel < p.level - 0.02;
     // boat bobs on the tide
-    s.boat.position.y = this.env.waterLevel + 0.05 + Math.sin(this.time * 1.2) * 0.05;
-    s.boat.rotation.z = Math.sin(this.time * 0.9) * 0.04;
     s.boats.forEach((b, i) => {
       b.position.y = this.env.waterLevel + Math.sin(this.time * 0.8 + i * 2) * 0.07;
       b.rotation.z = Math.sin(this.time * 0.6 + i) * 0.035;
