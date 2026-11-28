@@ -118,10 +118,48 @@ export class Hud {
     this.region.classList.add('show');
     this.regionTimer = 4;
   }
-  bossBar(v: number | null) {
+  bossBar(v: number | null, name = 'Guardião de Pedra') {
     this.boss.classList.toggle('hidden', v === null);
-    if (v !== null) this.bossFill.style.width = `${Math.max(0, v) * 100}%`;
+    if (v !== null) {
+      this.bossFill.style.width = `${Math.max(0, v) * 100}%`;
+      this.put('bossName', name, (t) => (this.boss.querySelector('.boss-name')!.textContent = t));
+    }
   }
+
+  // ---- ability bar ----
+  private abilityBar = $('abilities');
+  private abilityEls = new Map<string, { el: HTMLElement; cd: HTMLElement; txt: HTMLElement }>();
+  private abilityKey = '';
+  /** onPress(code) is wired by the game (clicks/taps send the ability's key). */
+  onAbility: (code: string) => void = () => {};
+  setAbilities(list: { id: string; icon: string; key: string; code: string; name: string; cdLeft: number; cd: number; usable: boolean; active?: boolean }[]) {
+    const key = list.map((a) => a.id).join(',');
+    if (key !== this.abilityKey) {
+      this.abilityKey = key;
+      this.abilityBar.innerHTML = '';
+      this.abilityEls.clear();
+      for (const a of list) {
+        const el = document.createElement('button');
+        el.className = 'ability';
+        el.title = `${a.name} (${a.key})`;
+        el.innerHTML = `<span class="ab-icon">${a.icon}</span><span class="ab-key">${a.key}</span><span class="ab-cd"></span><span class="ab-txt"></span>`;
+        el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.onAbility(a.code); });
+        this.abilityBar.appendChild(el);
+        this.abilityEls.set(a.id, { el, cd: el.querySelector('.ab-cd') as HTMLElement, txt: el.querySelector('.ab-txt') as HTMLElement });
+      }
+    }
+    for (const a of list) {
+      const r = this.abilityEls.get(a.id);
+      if (!r) continue;
+      const f = a.cdLeft > 0 ? a.cdLeft / a.cd : 0;
+      this.put(`abcd_${a.id}`, f.toFixed(2), (v) => (r.cd.style.height = `${Number(v) * 100}%`));
+      this.put(`abt_${a.id}`, a.cdLeft > 0.05 ? Math.ceil(a.cdLeft).toString() : '', (v) => (r.txt.textContent = v));
+      this.put(`abu_${a.id}`, `${a.usable}|${!!a.active}`, () => { r.el.classList.toggle('off', !a.usable); r.el.classList.toggle('on', !!a.active); });
+    }
+  }
+  /** small status chips (torch fuel, nearby fire fuel) */
+  private statusEl = $('status-chips');
+  setStatus(html: string) { this.put('status', html, (v) => (this.statusEl.innerHTML = v)); }
   damageNumber(world: THREE.Vector3, camera: THREE.Camera, text: string, cls = '') {
     const p = world.clone().project(camera);
     if (p.z > 1) return;

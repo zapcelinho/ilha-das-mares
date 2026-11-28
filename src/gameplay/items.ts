@@ -1,10 +1,11 @@
 // Item & recipe database (data-driven: add new entries here).
 export type ItemId =
   | 'madeira' | 'pedra' | 'fibra' | 'fruta' | 'concha' | 'cobre' | 'flor_lume' | 'fragmento'
-  | 'machado' | 'picareta' | 'porrete' | 'lanca' | 'tonico' | 'bandagem' | 'amuleto';
+  | 'machado' | 'picareta' | 'porrete' | 'lanca' | 'tonico' | 'bandagem' | 'amuleto'
+  | 'lenha' | 'tocha' | 'fogueira_madeira' | 'fogueira_pedra' | 'nucleo';
 
 export interface ItemDef {
-  id: ItemId; name: string; desc: string; /** <img> markup filled at load by ui/icons.ts (3D-rendered) */ icon: string; kind: 'recurso' | 'ferramenta' | 'consumivel' | 'especial';
+  id: ItemId; name: string; desc: string; /** <img> markup filled at load by ui/icons.ts (3D-rendered) */ icon: string; kind: 'recurso' | 'ferramenta' | 'consumivel' | 'especial' | 'construcao';
   heal?: number;
 }
 
@@ -24,6 +25,11 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   tonico: { id: 'tonico', name: 'Tônico de flor-lume', desc: 'Recupera muita vida.', icon: '', kind: 'consumivel', heal: 70 },
   bandagem: { id: 'bandagem', name: 'Bandagem de fibra', desc: 'Recupera um pouco de vida.', icon: '', kind: 'consumivel', heal: 30 },
   amuleto: { id: 'amuleto', name: 'Amuleto de concha', desc: '+25 de vida máxima enquanto estiver com você.', icon: '', kind: 'especial' },
+  lenha: { id: 'lenha', name: 'Lenha', desc: 'Achas secas para alimentar fogueiras e tochas.', icon: '', kind: 'recurso' },
+  tocha: { id: 'tocha', name: 'Tocha', desc: 'Ilumina o caminho na mão esquerda (tecla T). Queima por cerca de 4 horas do jogo e apaga na água.', icon: '', kind: 'especial' },
+  fogueira_madeira: { id: 'fogueira_madeira', name: 'Fogueira de madeira', desc: 'Clique para montar à sua frente. Rápida de fazer, mas a lenha dura pouco (até 8 h).', icon: '', kind: 'construcao' },
+  fogueira_pedra: { id: 'fogueira_pedra', name: 'Fogueira de pedra', desc: 'Clique para montar à sua frente. O anel de pedra segura o fogo por muito mais tempo (até 18 h).', icon: '', kind: 'construcao' },
+  nucleo: { id: 'nucleo', name: 'Núcleo celeste', desc: 'Um coração de luz que zumbe baixinho. Não é pedra, não é cristal: é uma máquina.', icon: '', kind: 'especial' },
 };
 
 export interface Recipe { out: ItemId; qty: number; needs: Partial<Record<ItemId, number>>; unique?: boolean }
@@ -35,7 +41,18 @@ export const RECIPES: Recipe[] = [
   { out: 'bandagem', qty: 1, needs: { fibra: 3 } },
   { out: 'tonico', qty: 1, needs: { flor_lume: 2, fruta: 2 } },
   { out: 'amuleto', qty: 1, needs: { concha: 5, fibra: 2, cobre: 1 }, unique: true },
+  { out: 'lenha', qty: 3, needs: { madeira: 2 } },
+  { out: 'tocha', qty: 1, needs: { madeira: 1, fibra: 2, lenha: 1 } },
+  { out: 'fogueira_madeira', qty: 1, needs: { madeira: 3, lenha: 2, fibra: 1 } },
+  { out: 'fogueira_pedra', qty: 1, needs: { pedra: 8, madeira: 2, lenha: 2 } },
 ];
+
+/** Fire tuning, in game hours. The stone ring holds more fuel and burns it slower. */
+export const FIRE = {
+  pedra: { name: 'Fogueira de pedra', max: 18, perLog: 4, burn: 1, start: 4 },
+  madeira: { name: 'Fogueira de madeira', max: 8, perLog: 2.5, burn: 1.25, start: 3 },
+  torchHours: 4,
+} as const;
 
 /** Weapon/tool stats. 'mao' = bare hands. */
 export type ToolId = 'mao' | 'machado' | 'picareta' | 'porrete' | 'lanca';

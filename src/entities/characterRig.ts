@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clamp, damp, smoothstep } from '../core/math';
 import { facet, mergeStaticChildren } from '../render/geo';
+import { lightUniforms } from '../render/materials';
 
 export interface CharacterLook {
   skin: number; tunic: number; stripe: number; pants: number; cuff: number; sandal: number;
@@ -22,8 +23,24 @@ export interface AnimInput {
   action: ActionKind; actionT: number; combo: number; sitting?: boolean;
 }
 
+/** Soft rim light tinted by the sun/moon colour: characters read clearly against the scenery. */
+function addRim(m: THREE.MeshStandardMaterial) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uSunCol = lightUniforms.uSunCol;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uSunCol;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{
+  vec3 Vd = normalize(vViewPosition);
+  float rim = pow(1.0 - clamp(dot(normal, Vd), 0.0, 1.0), 3.0);
+  totalEmissiveRadiance += (uSunCol * 0.55 + vec3(0.18, 0.16, 0.26)) * rim * 0.42 * (0.35 + diffuseColor.rgb);
+}`);
+  };
+  m.customProgramCacheKey = () => 'char-rim';
+  return m;
+}
 const mat = (color: number, smooth = false, rough = 0.9) =>
-  new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, flatShading: !smooth });
+  addRim(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, flatShading: !smooth }));
 
 function mesh(geo: THREE.BufferGeometry, m: THREE.Material, p: [number, number, number] = [0, 0, 0], parent?: THREE.Object3D) {
   const o = new THREE.Mesh(geo, m);

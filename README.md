@@ -34,6 +34,10 @@ Requisitos: Node.js 20+ (testado com 24.18) e um navegador com WebGL 2 (Chrome, 
 | Inventário e fabricação | Tab ou I | Start |
 | Mapa | M | Select |
 | Personagem | K | — |
+| Árvore de habilidades | J | — |
+| Acender / apagar a tocha | T | — |
+| Magias: Lume · Cura das marés · Pulso da maré | Z · X · C | — |
+| Golpe giratório · Arremesso | R · G | — |
 | Primeira / terceira pessoa | V | — |
 | Zoom da câmera | Roda do mouse | — |
 | Modo foto | P (F captura) | — |
@@ -42,8 +46,19 @@ Requisitos: Node.js 20+ (testado com 24.18) e um navegador com WebGL 2 (Chrome, 
 | Fechar qualquer menu | Esc ou botão ✕ | B |
 
 **No celular:** analógico na esquerda para andar, arraste o dedo no resto da tela para girar a câmera, botões de ação à
-direita (atacar, pular, interagir, esquivar, bloquear, correr) e atalhos no alto (mapa, inventário, pausa, comer, agachar).
-Toque nas ferramentas da barra para trocar. Jogue com o celular na horizontal.
+direita (atacar, pular, interagir, esquivar, bloquear, correr) e atalhos no alto (mapa, inventário, pausa, comer, agachar,
+tocha e habilidades). As habilidades aprendidas aparecem como botões redondos logo abaixo. Toque nas ferramentas da barra
+para trocar. Jogue com o celular na horizontal.
+
+**Fogueiras e tocha:** o fogo não é infinito. Fabrique **lenha** com madeira e ponha na fogueira (E perto dela). A fogueira
+de pedra (a do acampamento e as que você monta) guarda até 18 h de fogo e queima devagar; a de madeira é rápida de fazer,
+mas guarda só 8 h. Monte fogueiras novas clicando no kit dentro do inventário — onde houver fogo aceso dá para descansar,
+salvar e refazer a árvore de habilidades. A maré alta apaga fogueiras montadas perto do mar. A **tocha** (T) ilumina por
+cerca de 4 horas do jogo e apaga na água.
+
+**Árvore de habilidades (J):** três ramos — Corpo a corpo, À distância e Mágico — com um ponto por nível de sobrevivência.
+Os nós mais fundos custam mais e não dá para abrir tudo: escolha um caminho (misturar é permitido). O ramo Mágico usa a
+mana (barra azul), a energia dos Fragmentos do céu. Refazer a árvore custa conchas, junto a uma fogueira acesa.
 
 **Minimapa e marcações:** o minimapa no canto superior direito gira com a câmera; o relógio no canto dele mostra o sol
 de dia e a lua (com a fase atual) à noite; o mar dentro dele sobe e desce com a maré, com a altura em metros e uma seta
@@ -59,6 +74,8 @@ personagem pode ser trocado no painel Personagem (K).
 - **Lagoa da Cascata** — água doce sob a pedra, com cachoeira.
 - **Ruínas das Marés** — arcos, colunas, o anel de pedra, poças de maré, o altar profundo e a Porta do Sol. Só a maré baixa abre o caminho.
 - **Ilhota do Coral** — alcançada pelo banco de areia na maré baixa; santuário dos círculos concêntricos e um baú.
+- **Santuário Celeste** (Capítulo II) — a ilha flutuante para onde a Porta do Sol leva: três pilares da lua, a Sentinela de
+  Cristal, o Núcleo Celeste e o monólito que revela o que a magia realmente é.
 
 Ciclos: um dia dura 16 minutos reais; duas marés por dia (baixas perto das 5h e das 17h); a lua completa o ciclo em 8 dias.
 Na lua cheia e na nova o mar baixa muito mais (maré viva). À noite os caranguejos ficam mais fortes, mas a flor-lume aparece.

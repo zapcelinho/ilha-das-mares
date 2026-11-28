@@ -7,6 +7,24 @@ const wood = () => paint(facet(new THREE.CylinderGeometry(0.022, 0.028, 0.62, 6)
 const ropeWrap = (y: number) => solid(new THREE.CylinderGeometry(0.034, 0.034, 0.06, 6), COL.rope).translate(0, y, 0);
 const stone = (seed: number) => paint(facet(new THREE.IcosahedronGeometry(0.08, 0), seed, 0.012), (_c, n) => (n.y > 0.4 ? COL.rockLight : COL.rock));
 
+/** Hand-held torch (left hand): stick + fibre wrap; the flame is added by the player (FlameFx). */
+export function buildTorchModel(): { root: THREE.Group; tip: THREE.Object3D } {
+  const root = new THREE.Group();
+  const stick = paint(facet(new THREE.CylinderGeometry(0.03, 0.022, 0.62, 6), 2, 0.003), (_c, _n, i) => (i % 3 ? COL.wood : COL.woodDark));
+  const head = paint(facet(new THREE.CylinderGeometry(0.06, 0.045, 0.16, 7), 3, 0.008), () => new THREE.Color(0x5a3a22));
+  const wrap = solid(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 6), COL.rope);
+  const m = new THREE.Mesh(merge([tf(stick, [0, 0.2, 0]), tf(head, [0, 0.52, 0]), tf(wrap, [0, 0.42, 0])]), MAT.painted);
+  m.castShadow = true;
+  root.add(m);
+  const tip = new THREE.Object3D();
+  tip.position.set(0, 0.6, 0);
+  root.add(tip);
+  // held upright-ish, slightly forward
+  root.rotation.set(0.35, 0, 0.15);
+  root.position.set(0, -0.03, 0.02);
+  return { root, tip };
+}
+
 /** Tool meshes are built pointing along +Y from the grip (origin) and attached to the hand. */
 export function buildTool(id: ToolId): THREE.Object3D | null {
   let g: THREE.BufferGeometry | null = null;

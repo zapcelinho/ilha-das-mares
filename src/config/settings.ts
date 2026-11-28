@@ -16,7 +16,7 @@ export interface QualityPreset {
 }
 
 export const QUALITY: Record<QualityLevel, QualityPreset> = {
-  economico: { label: 'Econômico', pixelRatio: 0.75, shadowMap: 1024, shadows: true, ao: false, bloom: false, msaa: 0, vegetationDensity: 0.35, drawDistance: 1.35, caustics: false, grassBlades: 16000, grassRadius: 18 },
+  economico: { label: 'Econômico', pixelRatio: 1, shadowMap: 1024, shadows: true, ao: false, bloom: false, msaa: 0, vegetationDensity: 0.35, drawDistance: 1.35, caustics: false, grassBlades: 16000, grassRadius: 18 },
   equilibrado: { label: 'Equilibrado', pixelRatio: 1, shadowMap: 2048, shadows: true, ao: false, bloom: true, msaa: 2, vegetationDensity: 0.65, drawDistance: 1.1, caustics: true, grassBlades: 45000, grassRadius: 26 },
   alto: { label: 'Alto', pixelRatio: 1.25, shadowMap: 2048, shadows: true, ao: true, bloom: true, msaa: 4, vegetationDensity: 0.9, drawDistance: 1, caustics: true, grassBlades: 90000, grassRadius: 34 },
   ultra: { label: 'Ultra', pixelRatio: 1.5, shadowMap: 4096, shadows: true, ao: true, bloom: true, msaa: 4, vegetationDensity: 1, drawDistance: 0.85, caustics: true, grassBlades: 140000, grassRadius: 40 },

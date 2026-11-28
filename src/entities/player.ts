@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { clamp, damp, dampAngle } from '../core/math';
 import { CharacterRig, EXPLORER, type ActionKind } from './characterRig';
-import { buildTool } from './toolModels';
+import { buildTool, buildTorchModel } from './toolModels';
+import { FlameFx } from '../render/flame';
 import type { CollisionWorld } from '../world/collision';
 import { heightAt, normalAt } from '../world/terrain';
 import { WORLD } from '../world/layout';
@@ -54,6 +55,13 @@ export class Player {
   readonly forward = new THREE.Vector3(0, 0, 1);
   frozen = false;
   sitting = false;
+  /** class-tree modifiers */
+  speedMul = 1;
+  rollCostMul = 1;
+  parryWindow = 0.28;
+  readonly torch = buildTorchModel();
+  readonly torchFlame = new FlameFx(0.32, 0xfff0b0, 0xff7a24, 2);
+  torchLit = false;
 
   constructor(private collision: CollisionWorld) {
     for (const id of Object.keys(TOOLS) as ToolId[]) {
@@ -61,7 +69,12 @@ export class Player {
       if (m) { m.visible = false; this.rig.handR.add(m); }
       this.toolMeshes.set(id, m);
     }
+    this.rig.handL.add(this.torch.root);
+    this.torch.tip.add(this.torchFlame.group);
+    this.torch.root.visible = false;
   }
+
+  setTorch(lit: boolean) { this.torchLit = lit; this.torch.root.visible = lit; }
 
   equip(id: ToolId) {
     this.equipped = id;
@@ -81,8 +94,9 @@ export class Player {
     const busy = this.action !== 'none' && this.action !== 'block' && this.actionT < (this.action === 'attack' ? 0.62 : 1);
     if (busy && !(kind === 'roll' && this.action !== 'roll')) return false;
     if (kind === 'roll') {
-      if (this.stamina < 18 || this.swimming) return false;
-      this.useStamina(18);
+      const cost = 18 * this.rollCostMul;
+      if (this.stamina < cost || this.swimming) return false;
+      this.useStamina(cost);
       this.invuln = 0.4;
     }
     if (kind === 'attack') {
@@ -103,7 +117,7 @@ export class Player {
   endBlock() { if (this.action === 'block') { this.action = 'none'; this.blockStart = -1; } }
   get blocking() { return this.action === 'block'; }
   /** true if the block began recently (parry window) */
-  get parrying() { return this.action === 'block' && this.time - this.blockStart < 0.28; }
+  get parrying() { return this.action === 'block' && this.time - this.blockStart < this.parryWindow; }
 
   useStamina(v: number) {
     this.stamina = Math.max(0, this.stamina - v);
@@ -148,7 +162,7 @@ export class Player {
     this.crouching = !frozen && intent.crouch && !this.swimming;
     const canSprint = intent.sprint && this.staminaLock <= 0 && this.stamina > 1 && mag > 0.1 && !this.crouching;
     this.sprinting = canSprint;
-    let speed = this.swimming ? (canSprint ? 3.6 : 2.4) : this.crouching ? 1.8 : canSprint ? 6.4 : 3.5;
+    let speed = (this.swimming ? (canSprint ? 3.6 : 2.4) : this.crouching ? 1.8 : canSprint ? 6.4 : 3.5) * this.speedMul;
     if (this.wading > 0) speed *= 1 - this.wading * 0.35;
     const acting = this.action === 'attack' || this.action === 'gather' || this.action === 'interact' || this.action === 'drink';
     if (acting) speed *= 0.25;
@@ -235,6 +249,7 @@ export class Player {
     // safety: never below terrain
     const th = heightAt(this.pos.x, this.pos.z);
     if (this.pos.y < th - 0.05 && !this.swimming) this.pos.y = th;
+    if (this.torchLit) this.torchFlame.update(this.time);
 
     this.surfaceY = this.swimming ? waterLevel : ground.y;
 

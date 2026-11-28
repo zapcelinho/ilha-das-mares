@@ -13,6 +13,10 @@ export interface SaveData {
   /** player-placed map marks (added later; optional for old saves) */
   marks?: { id: number; x: number; z: number; type: 'interesse' | 'recurso' | 'perigo' | 'base' | 'misterio'; label: string }[];
   mana?: number;
+  fires?: { main: number; built: { kind: 'pedra' | 'madeira'; x: number; z: number; fuel: number }[] };
+  skills?: { learned: string[]; resets: number };
+  torch?: { hours: number; lit: boolean };
+  sky?: { pillars: string[] };
 }
 
 const KEY = 'ilha-das-mares:save:v1';

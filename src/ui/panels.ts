@@ -3,11 +3,12 @@ import type { Inventory } from '../gameplay/inventory';
 import { SKILL_NAMES, xpForLevel, type Progression, type Skill } from '../gameplay/progression';
 import { QUALITY, type QualityLevel, type Settings } from '../config/settings';
 import { MARK_TYPES, WORLD_HALF, type MapMark, type MarkType } from './map';
+import { BRANCHES, SKILL_TREE, type Branch, type SkillTree } from '../gameplay/skills';
 
 const $ = (id: string) => document.getElementById(id)!;
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-export type PanelTab = 'inventario' | 'personagem' | 'mapa' | 'config' | 'controles' | 'pausa';
+export type PanelTab = 'inventario' | 'personagem' | 'habilidades' | 'mapa' | 'config' | 'controles' | 'pausa';
 
 export interface PanelHost {
   inv: Inventory;
@@ -31,13 +32,20 @@ export interface PanelHost {
   playerPos(): [number, number];
   playerName(): string;
   setPlayerName(name: string): void;
+  skills: SkillTree;
+  fragments(): number;
+  learn(id: string): void;
+  resetSkills(): void;
+  /** null when the reset is allowed, else why not */
+  resetBlocker(): string | null;
 }
 
 const CONTROLS: [string, string][] = [
   ['Mover', 'W A S D'], ['Câmera', 'Mouse'], ['Correr', 'Shift'], ['Pular / nadar para cima', 'Espaço'],
   ['Agachar', 'C'], ['Atacar / coletar com ferramenta', 'Botão esquerdo'], ['Bloquear (aparar no tempo certo)', 'Botão direito'],
   ['Esquivar (rolar)', 'Q'], ['Interagir / coletar', 'E'], ['Ferramentas', '1 – 5'], ['Comer fruta', 'F'],
-  ['Inventário e fabricação', 'Tab ou I'], ['Mapa', 'M'], ['Personagem', 'K'], ['1ª / 3ª pessoa', 'V'], ['Zoom da câmera', 'Roda do mouse'],
+  ['Inventário e fabricação', 'Tab ou I'], ['Mapa', 'M'], ['Personagem', 'K'], ['Árvore de habilidades', 'J'], ['Acender / apagar a tocha', 'T'],
+  ['Magias: Lume · Cura · Pulso', 'Z · X · C'], ['Golpe giratório · Arremesso', 'R · G'], ['1ª / 3ª pessoa', 'V'], ['Zoom da câmera', 'Roda do mouse'],
   ['Modo foto', 'P'], ['Ocultar HUD', 'H'], ['Pausa / menu', 'Esc'], ['Controle (gamepad)', 'Suportado: A pular, X atacar, B esquivar, Y interagir'],
 ];
 
@@ -66,13 +74,14 @@ export class Panels {
     if (!t) return;
     const tabDefs: [PanelTab, string][] = t === 'pausa'
       ? [['pausa', 'Pausa'], ['config', 'Configurações'], ['controles', 'Controles']]
-      : [['inventario', 'Inventário'], ['personagem', 'Personagem'], ['mapa', 'Mapa'], ['config', 'Configurações'], ['controles', 'Controles']];
+      : [['inventario', 'Inventário'], ['personagem', 'Personagem'], ['habilidades', 'Habilidades'], ['mapa', 'Mapa'], ['config', 'Configurações'], ['controles', 'Controles']];
     this.tabs.innerHTML = tabDefs.map(([id, name]) => `<div class="tab ${id === t ? 'active' : ''}" data-tab="${id}">${name}</div>`).join('');
     this.tabs.querySelectorAll<HTMLElement>('.tab').forEach((el) => el.addEventListener('click', () => { this.host.uiClick(); this.show(el.dataset.tab as PanelTab); }));
     this.foot.innerHTML = `<span>Esc para fechar</span><span>${this.host.stats()}</span>`;
     switch (t) {
       case 'inventario': this.renderInventory(); break;
       case 'personagem': this.renderCharacter(); break;
+      case 'habilidades': this.renderSkills(); break;
       case 'mapa': this.renderMap(); break;
       case 'config': this.renderSettings(); break;
       case 'controles': this.renderControls(); break;
@@ -97,7 +106,7 @@ export class Panels {
         <button class="btn ${can ? 'primary' : ''}" data-craft="${i}" ${can ? '' : 'disabled'}>Fabricar</button></div>`;
     }).join('');
     this.body.innerHTML = `<div class="cols"><div><h3 class="h">Bolsa</h3><div class="grid">${grid}</div>
-      <p class="desc" id="item-desc" style="margin-top:16px">Clique em um item consumível para usá-lo.</p></div>
+      <p class="desc" id="item-desc" style="margin-top:16px">Clique num item para usar: comer, acender a tocha, pôr lenha numa fogueira próxima ou montar uma fogueira.</p></div>
       <div><h3 class="h">Fabricação</h3>${recipes}</div></div>`;
     this.body.querySelectorAll<HTMLElement>('[data-craft]').forEach((b) => b.addEventListener('click', () => { this.host.craft(Number(b.dataset.craft)); this.render(); }));
     this.body.querySelectorAll<HTMLElement>('.item').forEach((el) => {
@@ -124,6 +133,39 @@ export class Panels {
     const inp = $('pc-name-input') as HTMLInputElement;
     inp.addEventListener('change', () => this.host.setPlayerName(inp.value));
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); });
+  }
+
+  private selectedNode: string | null = null;
+  private renderSkills() {
+    const t = this.host.skills, lvl = this.host.prog.level, frags = this.host.fragments();
+    const pts = t.available(lvl);
+    const sel = SKILL_TREE.find((s) => s.id === this.selectedNode) ?? null;
+    const cols = (Object.keys(BRANCHES) as Branch[]).map((b) => {
+      const br = BRANCHES[b];
+      const nodes = SKILL_TREE.filter((s) => s.branch === b).sort((a, c) => a.tier - c.tier).map((s, i) => {
+        const learned = t.has(s.id);
+        const block = t.blocker(s, lvl, frags);
+        const cls = learned ? 'learned' : block ? 'locked' : 'ready';
+        return `<div class="node ${cls} ${i === 0 ? 'first' : ''}" data-node="${s.id}" title="${s.desc}">
+          <div class="ni">${s.icon}</div><div><div class="nn">${s.name}</div><div class="nd">${s.desc}</div>${!learned && block && !block.startsWith('Requer ' + s.cost) ? `<div class="nb">${block}</div>` : ''}</div>
+          <div class="nc">${learned ? '✓' : s.cost + ' pt'}</div></div>`;
+      }).join('');
+      return `<div class="branch" style="--bc:${br.color}"><div class="branch-name">${br.icon} ${br.name}</div><div class="branch-desc">${br.desc}</div>${nodes}</div>`;
+    }).join('');
+    const resetWhy = this.host.resetBlocker();
+    const info = sel ? (() => {
+      const learned = t.has(sel.id);
+      const block = t.blocker(sel, lvl, frags);
+      return `<div class="desc" style="flex:1;min-width:200px"><b>${sel.icon} ${sel.name}</b> — ${sel.desc}</div>
+        ${learned ? '<span class="desc">Já aprendida ✓</span>' : `<button class="btn ${block ? '' : 'primary'}" id="sk-learn" ${block ? 'disabled' : ''}>${block ?? `Aprender (${sel.cost} pt)`}</button>`}`;
+    })() : '<div class="desc" style="flex:1">Toque ou clique numa habilidade para ver os detalhes e aprender. Você ganha 1 ponto por nível de sobrevivência — não dá para aprender tudo, escolha seu caminho.</div>';
+    this.body.innerHTML = `<div class="tree-head"><div class="tree-points">Pontos: <b>${pts}</b> <small style="opacity:.6;font-size:12px">· nível ${lvl} · ${frags} fragmento${frags === 1 ? '' : 's'} do céu</small></div>
+      <button class="btn" id="sk-reset" ${resetWhy ? 'disabled' : ''} title="${resetWhy ?? ''}" style="padding:7px 14px;font-size:12px">Refazer árvore (${t.resetCost()} conchas)${resetWhy ? ' — ' + resetWhy : ''}</button></div>
+      <div class="tree-head" style="margin-bottom:10px">${info}</div>
+      <div class="tree-cols">${cols}</div>`;
+    this.body.querySelectorAll<HTMLElement>('[data-node]').forEach((el) => el.addEventListener('click', () => { this.selectedNode = el.dataset.node!; this.host.uiClick(); this.render(); }));
+    document.getElementById('sk-learn')?.addEventListener('click', () => { if (sel) { this.host.learn(sel.id); this.render(); } });
+    document.getElementById('sk-reset')?.addEventListener('click', () => { this.host.resetSkills(); this.selectedNode = null; this.render(); });
   }
 
   private markType: MarkType = 'interesse';

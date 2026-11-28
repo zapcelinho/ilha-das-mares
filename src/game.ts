@@ -24,7 +24,16 @@ import { Inventory } from './gameplay/inventory';
 import { Progression, xpForLevel } from './gameplay/progression';
 import { QuestLog, QUESTS } from './gameplay/quests';
 import { ResourceSystem, RES, type ResNode } from './gameplay/resources';
-import { HOTBAR, ITEMS, RECIPES, TOOLS, type ItemId, type ToolId } from './gameplay/items';
+import { FIRE, HOTBAR, ITEMS, RECIPES, TOOLS, type ItemId, type ToolId } from './gameplay/items';
+
+/** "3 h", "1 h 30", "40 min" (game time) */
+function fmtHours(h: number) {
+  const total = Math.round(h * 60);
+  if (total <= 0) return '0 min';
+  if (total < 60) return `${total} min`;
+  const H = Math.floor(total / 60), M = total % 60;
+  return M >= 5 ? `${H} h ${String(M).padStart(2, '0')}` : `${H} h`;
+}
 import { AudioEngine } from './audio/audio';
 import { Hud, type CompassMarker } from './ui/hud';
 import { Panels, type PanelTab } from './ui/panels';
@@ -32,6 +41,11 @@ import { WorldMap } from './ui/map';
 import { DialogBox, type DialogLine } from './ui/dialog';
 import { TouchControls, isTouchDevice } from './ui/touch';
 import { Minimap } from './ui/minimap';
+import { FireSystem, type Fire, type FireKind } from './gameplay/fires';
+import { ABILITIES, ABILITY_ORDER, SKILL_TREE, SkillTree, type AbilityId } from './gameplay/skills';
+import { buildSanctuary, PILLAR_ORDER, SANCTUARY, type Sanctuary } from './world/sanctuary';
+import { LumeOrb, SpellFx } from './render/spellFx';
+import { AmbientMotes } from './render/motes';
 import { MARK_TYPES, type MapMark, type MapMarker, type MarkType } from './ui/map';
 
 const NAME_KEY = 'ilha-das-mares:nome';
@@ -70,8 +84,24 @@ export class Game {
   readonly minimap = new Minimap(this.map);
   /** player-placed map marks (saved) */
   marks: MapMark[] = [];
-  /** mana: shown on the HUD; regenerates (no spell uses it yet) */
+  /** mana: the energy of the sky fragments, spent by spells */
   mana = 50; maxMana = 50;
+  fires!: FireSystem;
+  readonly skills = new SkillTree();
+  sanct!: Sanctuary;
+  sentinel!: Crab;
+  private spellFx = new SpellFx();
+  private lume = new LumeOrb();
+  private lumeLeft = 0;
+  private playerLight = new THREE.PointLight(0xffc27a, 0, 18, 1.5);
+  private cooldowns: Record<AbilityId, number> = { lume: 0, cura: 0, pulso: 0, giro: 0, arremesso: 0 };
+  private healLeft = 0;
+  /** game hours left on the lit torch */
+  torchHours = 0;
+  private lastDays = -1;
+  private pillarSeq: string[] = [];
+  private motes!: AmbientMotes;
+  get inSky() { return this.player.pos.y > SANCTUARY.y - 25 && Math.hypot(this.player.pos.x - SANCTUARY.x, this.player.pos.z - SANCTUARY.z) < 60; }
   playerName = loadName();
   readonly dialog = new DialogBox();
   readonly inv = new Inventory();
@@ -126,7 +156,13 @@ export class Game {
       playerPos: () => [this.player.pos.x, this.player.pos.z],
       playerName: () => this.playerName,
       setPlayerName: (n) => this.setPlayerName(n),
+      skills: this.skills,
+      fragments: () => this.inv.count('fragmento'),
+      learn: (id) => this.learnSkill(id),
+      resetSkills: () => this.resetSkills(),
+      resetBlocker: () => this.resetBlocker(),
     });
+    this.hud.onAbility = (code) => { this.input.virtualKey(code, true); setTimeout(() => this.input.virtualKey(code, false), 60); };
     this.hud.setName(this.playerName);
   }
 
@@ -161,9 +197,21 @@ export class Game {
     this.scene.add(this.structures.group);
     {
       const s = this.structures;
-      const keep = new Set<THREE.Object3D>([s.door.slabL, s.door.slabR, s.door.symbol, s.door.inner, ...s.door.sockets, ...s.campfire.flames, s.lantern.glass]);
+      const keep = new Set<THREE.Object3D>([s.door.slabL, s.door.slabR, s.door.symbol, s.door.inner, ...s.door.sockets, ...s.campfire.flames, s.campfire.ember, s.lantern.glass]);
       if (s.waterfall) keep.add(s.waterfall.mesh);
       mergeStaticChildren(s.group, keep);
+      // fires: the camp's stone ring gets the animated flame; its old cone flames retire
+      s.campfire.flames.forEach((f) => (f.visible = false));
+      this.fires = new FireSystem(this.collision, this.settings.quality === 'economico' ? 1 : 2);
+      this.fires.addMain(s.campfire.pos, s.campfire.light, s.campfire.ember.material as THREE.MeshBasicMaterial, 16);
+      this.scene.add(this.fires.group);
+      // Chapter II: the sanctuary in the sky (shown once the door opens)
+      this.sanct = buildSanctuary(this.collision);
+      this.sanct.group.visible = false;
+      this.scene.add(this.sanct.group);
+      this.scene.add(this.spellFx.group, this.lume.group, this.playerLight);
+      this.motes = new AmbientMotes(this.settings.quality === 'economico' ? 160 : 420);
+      this.scene.add(this.motes.points);
     }
     this.pond = this.water.addPond(POI.pond[0], POI.pond[1], 15, this.structures.pondLevel);
     for (const [x, z, r] of TIDE_POOLS) {
@@ -184,7 +232,12 @@ export class Game {
     this.camRig = new CameraRig(this.camera, this.collision);
     this.wirePlayer();
     this.inv.onChange = (id, d) => { if (d > 0) this.hud.pickup(id, d); this.hud.hotbarUpdate(this.player.equipped, (t) => this.owns(t)); };
-    this.prog.onLevelUp = (lvl) => { this.audio.levelUp(); this.hud.toast(`Nível de sobrevivência <b>${lvl}</b> — vida e fôlego aumentaram`, 3.5, true); this.player.maxHp = this.prog.maxHp + this.amuletBonus(); this.player.maxStamina = this.prog.maxStamina; this.player.hp = this.player.maxHp; };
+    this.prog.onLevelUp = (lvl) => {
+      this.audio.levelUp();
+      this.hud.toast(`Nível de sobrevivência <b>${lvl}</b> — vida e fôlego aumentaram<br><small>+1 ponto de habilidade · abra a árvore com <span class="kbd">J</span></small>`, 4.5, true);
+      this.applySkills();
+      this.player.hp = this.player.maxHp;
+    };
     this.prog.onSkillUp = (s, lvl) => this.hud.message(`<b style="color:#9fe6e0">▲</b> ${s[0].toUpperCase() + s.slice(1)} chegou ao nível ${lvl}`);
     this.quests.onAdvance = (done, next) => {
       this.prog.gain('exploracao', done.xp);
@@ -221,6 +274,24 @@ export class Game {
     this.guardian = new Crab(new THREE.Vector3(POI.plaza[0] + 2, heightAt(POI.plaza[0] + 2, POI.plaza[1]), POI.plaza[1]), true, 99);
     this.guardian.aggroRange = 13;
     this.crabs.push(this.guardian);
+    // Chapter II boss: a crystal-shelled construct guarding the sky core
+    const S = SANCTUARY;
+    this.sentinel = new Crab(new THREE.Vector3(S.x + 6, S.y, S.z - 2), true, 777);
+    this.sentinel.maxHp = this.sentinel.hp = 260;
+    this.sentinel.aggroRange = 16;
+    this.sentinel.object.scale.setScalar(1.85);
+    this.sentinel.object.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const src = m.material as THREE.MeshStandardMaterial;
+      if (!src.isMeshStandardMaterial || src.emissiveIntensity > 1) return;
+      const c = src.clone();
+      c.color = (c.color ?? new THREE.Color(1, 1, 1)).clone().lerp(new THREE.Color(0xb8a8ff), 0.55);
+      c.emissive = new THREE.Color(0x5b3fd0); c.emissiveIntensity = 0.35;
+      m.material = c;
+    });
+    this.sentinel.object.visible = false;
+    this.crabs.push(this.sentinel);
     for (const c of this.crabs) {
       this.scene.add(c.object);
       c.onAttack = (cr) => this.crabAttack(cr);
@@ -331,7 +402,10 @@ export class Game {
     this.flags.clear();
     this.discovered.clear();
     this.marks = [];
-    this.mana = this.maxMana;
+    this.skills.load(undefined);
+    this.fires.load(undefined, 16);
+    this.torchHours = 0; this.player.setTorch(false);
+    this.lumeLeft = 0; this.healLeft = 0; this.pillarSeq = [];
     this.inv.load({});
     this.prog.load({ level: 1, xp: 0, skills: { lenhador: { level: 1, xp: 0 }, mineracao: { level: 1, xp: 0 }, coleta: { level: 1, xp: 0 }, combate: { level: 1, xp: 0 }, exploracao: { level: 1, xp: 0 } } });
     this.quests.index = 0;
@@ -339,6 +413,9 @@ export class Game {
     this.player.hp = this.player.maxHp = this.prog.maxHp;
     this.player.maxStamina = this.prog.maxStamina; this.player.stamina = this.player.maxStamina;
     this.player.equip('mao');
+    this.applySkills();
+    this.mana = this.maxMana;
+    this.resetSky();
     this.startPlay();
     this.hud.toast(this.touch.enabled
       ? 'Analógico à esquerda para andar · arraste o dedo para girar a câmera · ✋ interage'
@@ -423,6 +500,13 @@ export class Game {
   }
   useItem(id: ItemId) {
     const def = ITEMS[id];
+    if (id === 'tocha') { this.toggleTorch(); return; }
+    if (id === 'lenha') {
+      const f = this.fires.nearest(this.player.pos, 4);
+      if (f) this.feedFire(f); else this.hud.toast('Chegue perto de uma fogueira para pôr lenha.', 2.2);
+      return;
+    }
+    if (id === 'fogueira_madeira' || id === 'fogueira_pedra') { this.placeFire(id === 'fogueira_pedra' ? 'pedra' : 'madeira'); return; }
     if (def.kind !== 'consumivel' || !def.heal) return;
     if (this.player.hp >= this.player.maxHp) { this.hud.toast('Você já está com a vida cheia.', 1.6); return; }
     if (this.inv.remove(id)) {
@@ -430,6 +514,281 @@ export class Game {
       this.audio.eat();
       this.hud.message(`${def.icon} +${def.heal} de vida`);
     }
+  }
+
+  // ======================= fires & torch =======================
+  private placeFire(kind: FireKind) {
+    if (this.inSky) { this.hud.toast('O chão daqui de cima não segura fogo.', 2.4); return; }
+    const p = this.player;
+    const x = p.pos.x + p.forward.x * 2.2, z = p.pos.z + p.forward.z * 2.2;
+    const why = this.fires.canPlace(x, z, this.env.waterLevel);
+    if (why) { this.audio.denied(); this.hud.toast(why, 2.6); return; }
+    const item: ItemId = kind === 'pedra' ? 'fogueira_pedra' : 'fogueira_madeira';
+    if (!this.inv.remove(item)) return;
+    if (this.state === 'panel') this.closePanel();
+    this.fires.place(kind, x, z);
+    this.player.startAction('interact');
+    this.audio.craft();
+    this.particles.burst(new THREE.Vector3(x, heightAt(x, z) + 0.4, z), 16, 0xffa040, { speed: 1.5, up: 3, size: 0.05, gravity: -0.5, life: 1.2 });
+    this.hud.toast(`${FIRE[kind].name} montada e acesa (${FIRE[kind].start} h de lenha).<br><small>Ponha lenha (E perto dela) para mantê-la acesa.</small>`, 3.5);
+    this.save(false);
+  }
+  private feedFire(f: Fire) {
+    if (!this.inv.has('lenha')) { this.audio.denied(); this.hud.toast('Você não tem lenha. Fabrique lenha com madeira (Tab).', 2.6); return; }
+    const was = this.fires.lit(f);
+    const add = this.fires.addLog(f);
+    if (add <= 0) { this.hud.toast('A fogueira já está cheia de lenha.', 2); return; }
+    this.inv.remove('lenha');
+    this.audio.chop();
+    this.particles.burst(new THREE.Vector3(f.pos.x, f.pos.y + 0.5, f.pos.z), 14, 0xffb050, { speed: 1.6, up: 3.5, size: 0.05, gravity: -0.4, life: 1.3 });
+    this.hud.message(`${iconImg('lenha')} ${was ? '+' + fmtHours(add) + ' de fogo' : 'Fogo aceso!'} · ${fmtHours(f.fuel)} restantes`);
+    this.save(false);
+  }
+  private toggleTorch() {
+    const p = this.player;
+    if (p.torchLit) { p.setTorch(false); this.hud.message('🔦 Tocha apagada'); return; }
+    if (p.swimming) { this.hud.toast('Não dá para acender a tocha dentro da água.', 2); return; }
+    if (this.torchHours <= 0) {
+      if (!this.inv.remove('tocha')) { this.audio.denied(); this.hud.toast('Você não tem tochas. Fabrique uma com madeira, fibra e lenha (Tab).', 2.8); return; }
+      this.torchHours = FIRE.torchHours;
+    }
+    p.setTorch(true);
+    this.audio.uiClick();
+    this.hud.message(`🔥 Tocha acesa · ${fmtHours(this.torchHours)}`);
+  }
+  private fireMenu(f: Fire) {
+    this.state = 'dialog';
+    this.ignoreUnlock = true;
+    this.input.exitLock();
+    const lit = this.fires.lit(f);
+    const name = f.main ? 'Fogueira do acampamento' : FIRE[f.kind].name;
+    const logs = this.inv.count('lenha');
+    let next: (() => void) | null = null;
+    const opts: { label: string; action: () => void }[] = [];
+    if (lit) opts.push({ label: 'Descansar…', action: () => { next = () => this.restMenu(f); } });
+    opts.push({ label: logs ? `${lit ? 'Pôr lenha' : 'Acender'} (+${fmtHours(FIRE[f.kind].perLog)}) · ${logs} lenha` : 'Sem lenha', action: () => { if (logs) this.feedFire(f); else this.hud.toast('Fabrique lenha com madeira no inventário (Tab).', 2.6); } });
+    if (lit && this.skills.learned.size) opts.push({ label: `Refazer árvore (${this.skills.resetCost()} conchas)`, action: () => { next = () => this.openPanel('habilidades'); } });
+    if (!f.main) opts.push({ label: 'Desmontar', action: () => { this.fires.remove(f); if (f.kind === 'pedra') this.inv.add('pedra', 4); this.inv.add('madeira', 1); this.save(false); } });
+    opts.push({ label: 'Sair', action: () => {} });
+    this.dialog.start(name, [{
+      text: lit ? `O fogo estala. Lenha para ${fmtHours(f.fuel)}${f.kind === 'pedra' ? ' (o anel de pedra segura o fogo por mais tempo)' : ''}. ${tideName(this.days)}, ${formatClock(this.days)}.`
+        : f.drowned ? 'A maré apagou este fogo. Ponha lenha seca para reacender.' : 'Só cinzas frias. Ponha lenha para acender o fogo de novo.',
+      options: opts,
+    }], () => {
+      if (this.state === 'dialog') { this.state = 'play'; this.input.requestLock(); }
+      if (next) { const n = next as () => void; setTimeout(n, 0); }
+    });
+  }
+
+  // ======================= class tree & abilities =======================
+  private applySkills() {
+    const k = this.skills, p = this.player;
+    p.speedMul = k.has('corrida') ? 1.12 : 1;
+    p.rollCostMul = k.has('passos') ? 0.65 : 1;
+    p.parryWindow = k.has('aparar') ? 0.45 : 0.28;
+    p.maxHp = this.prog.maxHp + this.amuletBonus();
+    p.maxStamina = this.prog.maxStamina + (k.has('folego') ? 25 : 0);
+    this.maxMana = 50 + (k.has('mente') ? 30 : 0) + (this.prog.level - 1) * 3;
+    p.hp = Math.min(p.hp, p.maxHp);
+    this.mana = Math.min(this.mana, this.maxMana);
+  }
+  private learnSkill(id: string) {
+    const node = SKILL_TREE.find((s) => s.id === id);
+    if (!node) return;
+    const why = this.skills.blocker(node, this.prog.level, this.inv.count('fragmento'));
+    if (why) { this.audio.denied(); this.hud.toast(why, 2); return; }
+    if (node.needs?.fragmento) this.inv.remove('fragmento', node.needs.fragmento);
+    this.skills.learn(id);
+    this.applySkills();
+    this.audio.levelUp();
+    this.hud.toast(`${node.icon} <b>${node.name}</b> aprendida!${node.ability ? `<br><small>Use com a tecla <span class="kbd">${ABILITIES[node.ability].key}</span></small>` : ''}`, 3.2, true);
+    this.save(false);
+  }
+  private resetBlocker(): string | null {
+    if (!this.skills.learned.size) return 'nada para refazer';
+    const f = this.fires.nearest(this.player.pos, 4);
+    if (!f || !this.fires.lit(f)) return 'só junto a uma fogueira acesa';
+    if (!this.inv.has('concha', this.skills.resetCost())) return `faltam conchas (${this.inv.count('concha')}/${this.skills.resetCost()})`;
+    return null;
+  }
+  private resetSkills() {
+    const why = this.resetBlocker();
+    if (why) { this.hud.toast(`Não dá para refazer agora: ${why}.`, 2.4); return; }
+    this.inv.remove('concha', this.skills.resetCost());
+    this.skills.reset();
+    this.lumeLeft = 0;
+    this.applySkills();
+    this.hud.toast('Árvore refeita. Seus pontos voltaram.', 2.6);
+    this.save(false);
+  }
+  private manaCost(a: AbilityId) {
+    const base = ABILITIES[a].mana ?? 0;
+    return Math.round(base * (this.skills.has('mare_viva') ? 0.7 : 1));
+  }
+  /** spells are 50% stronger on spring-tide nights with "Maré viva" */
+  private spellPower() {
+    const spring = tideAmplitude(this.days) > 1.35 && this.env.night > 0.5;
+    return this.skills.has('mare_viva') && spring ? 1.5 : 1;
+  }
+  private castAbility(a: AbilityId) {
+    const p = this.player;
+    if (p.dead || this.state !== 'play') return;
+    if (!this.skills.abilities().includes(a)) return;
+    if (this.cooldowns[a] > 0) return;
+    const def = ABILITIES[a];
+    if (a === 'lume' && this.lumeLeft > 0) { this.lumeLeft = 0; this.cooldowns.lume = 0.5; return; }
+    const mana = this.manaCost(a);
+    if (mana && this.mana < mana) { this.audio.denied(); this.hud.toast(`Mana insuficiente (${Math.floor(this.mana)}/${mana}).`, 1.6); return; }
+    if (def.stamina && p.stamina < def.stamina) { this.audio.denied(); this.hud.toast('Fôlego insuficiente.', 1.4); return; }
+    const pow = this.spellPower();
+    const at = p.pos.clone();
+    switch (a) {
+      case 'lume':
+        this.lumeLeft = 120 * pow;
+        this.audio.fragment();
+        this.particles.burst(at.clone().add(new THREE.Vector3(0, 2, 0)), 16, 0xffe7a8, { speed: 1.5, up: 1.5, size: 0.05, gravity: -1, life: 1 });
+        break;
+      case 'cura':
+        this.healLeft = 40 * pow;
+        this.audio.quest();
+        this.spellFx.wave(at, 2.2, 0x7fe8ff, 0.8);
+        break;
+      case 'pulso': {
+        const R = 6 * (pow > 1 ? 1.2 : 1);
+        this.spellFx.wave(at, R, 0x7fd8ff, 0.55);
+        this.spellFx.wave(at, R * 0.7, 0xb59bff, 0.45);
+        this.audio.door();
+        if (this.settings.cameraShake) this.camRig.addShake(0.35);
+        for (const c of this.crabs) {
+          if (!c.alive || !c.object.visible) continue;
+          const d = Math.hypot(c.pos.x - at.x, c.pos.z - at.z);
+          if (d > R + c.radius) continue;
+          const dealt = c.takeHit(28 * pow, at, 1.82); // magic ignores the shell (0.55 * 1.82 ≈ 1)
+          if (c.alive) c.stun();
+          this.hud.damageNumber(c.pos.clone().add(new THREE.Vector3(0, c.radius, 0)), this.camera, String(dealt), 'crit');
+          this.prog.gain('combate', 4);
+          this.combatTimer = 6;
+        }
+        this.particles.burst(at.clone().add(new THREE.Vector3(0, 0.3, 0)), 30, 0x9fe6ff, { speed: 7, up: 2, size: 0.07, gravity: 4, life: 0.8, spread: 2 });
+        break;
+      }
+      case 'giro': {
+        p.useStamina(def.stamina!);
+        p.startAction('attack');
+        this.spinT = 0.45;
+        this.spellFx.wave(at, TOOLS[p.equipped].reach * this.reachMul() + 1.4, 0xffe2b0, 0.35);
+        this.audio.whoosh();
+        const reach = TOOLS[p.equipped].reach * this.reachMul() + 1.2;
+        for (const c of this.crabs) {
+          if (!c.alive || !c.object.visible) continue;
+          const d = Math.hypot(c.pos.x - at.x, c.pos.z - at.z);
+          if (d > reach + c.radius) continue;
+          const dmg = TOOLS[p.equipped].damage * 1.4 * this.meleeMul();
+          const dealt = c.takeHit(dmg, at, TOOLS[p.equipped].stoneBonus);
+          this.hud.damageNumber(c.pos.clone().add(new THREE.Vector3(0, c.radius, 0)), this.camera, String(dealt), '');
+          this.audio.hit();
+          this.combatTimer = 6;
+        }
+        break;
+      }
+      case 'arremesso': {
+        if (!this.inv.remove('pedra')) { this.audio.denied(); this.hud.toast('Você precisa de pedras para arremessar.', 1.8); return; }
+        const dir = this.camRig.lookDir.clone();
+        dir.y = Math.max(-0.2, Math.min(0.5, dir.y));
+        dir.normalize();
+        const certeiro = this.skills.has('certeiro');
+        this.spellFx.throwStone(at.clone().add(new THREE.Vector3(p.forward.x * 0.5, 1.5, p.forward.z * 0.5)), dir, 16 * (certeiro ? 1.6 : 1), certeiro);
+        p.yaw = Math.atan2(dir.x, dir.z);
+        p.startAction('attack');
+        this.audio.whoosh();
+        break;
+      }
+    }
+    if (mana) this.mana -= mana;
+    this.cooldowns[a] = def.cd;
+  }
+  private spinT = 0;
+  /** game hours elapsed in the previous frame */
+  private frameHours = 0;
+  private meleeMul() { return this.skills.has('golpe_firme') ? 1.15 : 1; }
+  private reachMul() { return this.skills.has('alcance') ? 1.25 : 1; }
+
+  /** per-frame: cooldowns, heal over time, lume, torch fuel, thrown stones */
+  private updateAbilities(dt: number, dHours: number) {
+    const p = this.player;
+    for (const a of ABILITY_ORDER) this.cooldowns[a] = Math.max(0, this.cooldowns[a] - dt);
+    if (this.healLeft > 0 && !p.dead) {
+      const h = Math.min(this.healLeft, 10 * dt * this.spellPower());
+      this.healLeft -= h;
+      p.hp = Math.min(p.maxHp, p.hp + h);
+      if (Math.random() < dt * 14) this.particles.burst(p.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.3, (Math.random() - 0.5) * 0.8)), 1, 0x7fe8ff, { speed: 0.2, up: 2.4, size: 0.05, gravity: -0.6, life: 1.1 });
+    }
+    if (this.spinT > 0) { this.spinT -= dt; p.yaw += dt * 22; }
+    this.lumeLeft = Math.max(0, this.lumeLeft - dt);
+    this.lume.update(dt, this.time, p.pos, p.yaw, this.lumeLeft > 0);
+    // torch: burns game hours, dies in water
+    if (p.torchLit) {
+      this.torchHours = Math.max(0, this.torchHours - dHours);
+      if (p.swimming) { p.setTorch(false); this.torchHours = 0; this.hud.toast('A tocha apagou na água.', 2); }
+      else if (this.torchHours <= 0) {
+        if (this.inv.remove('tocha')) { this.torchHours = FIRE.torchHours; this.hud.message('🔥 A tocha queimou até o fim — você acendeu outra.'); }
+        else { p.setTorch(false); this.hud.toast('A tocha queimou até o fim.', 2.4); }
+      }
+    }
+    // one light follows the player: the Lume orb wins over the torch
+    const L = this.playerLight;
+    const flick = 0.88 + Math.sin(this.time * 17) * 0.06 + Math.sin(this.time * 6.1) * 0.06;
+    const night = this.env.night;
+    if (this.lume.power > 0.02) {
+      L.color.setHex(0xffe9b8);
+      L.position.copy(this.lume.position);
+      L.distance = 26;
+      L.intensity = this.lume.power * (3 + night * 9);
+    } else if (p.torchLit) {
+      L.color.setHex(0xffa75a);
+      p.torch.tip.getWorldPosition(L.position);
+      L.position.y += 0.2;
+      L.distance = 16;
+      L.intensity = (1.2 + night * 6.5) * flick;
+    } else L.intensity = 0;
+    // thrown stones
+    this.spellFx.update(dt, (x, z) => this.groundY(x, z), (s) => {
+      for (const c of this.crabs) {
+        if (!c.alive || !c.object.visible) continue;
+        const pos = s.mesh.position;
+        if (Math.hypot(c.pos.x - pos.x, c.pos.z - pos.z) < c.radius + 0.4 && pos.y < c.pos.y + c.radius * 1.6 + 0.5) {
+          const dealt = c.takeHit(s.dmg, p.pos, 1.3);
+          if (s.stun && c.alive) c.stun();
+          this.hud.damageNumber(c.pos.clone().add(new THREE.Vector3(0, c.radius, 0)), this.camera, String(dealt), s.stun ? 'crit' : '');
+          this.particles.burst(pos.clone(), 8, 0xa496ae, { speed: 3, up: 2, size: 0.07 });
+          this.audio.shellHit();
+          this.prog.gain('combate', 3);
+          this.combatTimer = 6;
+          return true;
+        }
+      }
+      return false;
+    });
+    // HUD ability bar
+    const list = this.skills.abilities().map((a) => {
+      const d = ABILITIES[a];
+      const mana = this.manaCost(a);
+      const usable = (!mana || this.mana >= mana) && (!d.stamina || p.stamina >= d.stamina) && (a !== 'arremesso' || this.inv.has('pedra'));
+      return { id: a, icon: d.icon, key: d.key, code: d.code, name: d.name, cdLeft: this.cooldowns[a], cd: d.cd, usable, active: a === 'lume' && this.lumeLeft > 0 };
+    });
+    this.hud.setAbilities(list);
+    // status chips: torch + nearby fire
+    const chips: string[] = [];
+    if (p.torchLit) chips.push(`<span>🔥 Tocha · ${fmtHours(this.torchHours)}</span>`);
+    if (this.lumeLeft > 0) chips.push(`<span>💡 Lume · ${Math.ceil(this.lumeLeft)} s</span>`);
+    const nf = this.fires.nearest(p.pos, 8);
+    if (nf) chips.push(`<span>${this.fires.lit(nf) ? '🔥' : '🪵'} ${nf.main ? 'Fogueira' : FIRE[nf.kind].name} · ${this.fires.lit(nf) ? fmtHours(nf.fuel) : 'apagada'}</span>`);
+    this.hud.setStatus(chips.join(''));
+  }
+  /** ground height including the sky island */
+  private groundY(x: number, z: number) {
+    if (this.sanct?.group.visible) { const g = this.sanct.groundAt(x, z); if (g !== null) return g; }
+    return Math.max(heightAt(x, z), this.env.waterLevel - 0.05);
   }
 
   // ======================= combat =======================
@@ -443,11 +802,11 @@ export class Game {
       if (!c.alive) continue;
       const dx = c.pos.x - p.pos.x, dz = c.pos.z - p.pos.z;
       const d = Math.hypot(dx, dz);
-      if (d > tool.reach + c.radius) continue;
+      if (d > tool.reach * this.reachMul() + c.radius) continue;
       const dot = (dx * p.forward.x + dz * p.forward.z) / (d || 1);
       if (dot < 0.35 && d > c.radius) continue;
       const combo = p.combo === 2 ? 1.35 : 1;
-      const dmg = tool.damage * combo * (1 + (this.prog.skills.combate.level - 1) * 0.04);
+      const dmg = tool.damage * combo * (1 + (this.prog.skills.combate.level - 1) * 0.04) * this.meleeMul();
       const stunned = c.state === 'stunned';
       const dealt = c.takeHit(dmg, p.pos, tool.stoneBonus);
       hitAny = true;
@@ -480,6 +839,7 @@ export class Game {
     if (p.invuln > 0 && p.action === 'roll') { this.hud.damageNumber(head, this.camera, 'Esquiva!', 'weak'); return; }
     if (p.parrying && facingCrab) {
       c.stun();
+      if (this.skills.has('aparar')) p.stamina = Math.min(p.maxStamina, p.stamina + 20);
       this.audio.parry();
       this.hud.damageNumber(head, this.camera, 'Aparado!', 'crit');
       this.particles.burst(c.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 12, 0xfff2b0, { speed: 4, up: 3, size: 0.06 });
@@ -487,17 +847,18 @@ export class Game {
       this.hitStop = 0.12;
       return;
     }
+    const taken = this.skills.has('casca') ? 0.85 : 1;
     if (p.blocking && facingCrab) {
       p.useStamina(18);
-      const dmg = Math.round(c.damage * 0.25);
+      const dmg = Math.round(c.damage * 0.25 * taken);
       if (p.damage(dmg)) this.hud.damageNumber(head, this.camera, `-${dmg}`, 'weak');
       this.audio.block();
       p.pos.addScaledVector(new THREE.Vector3(dx, 0, dz).normalize(), 0.4);
       return;
     }
-    if (p.damage(Math.round(c.damage))) {
+    if (p.damage(Math.round(c.damage * taken))) {
       this.audio.hurt();
-      this.hud.damageNumber(head, this.camera, `-${Math.round(c.damage)}`);
+      this.hud.damageNumber(head, this.camera, `-${Math.round(c.damage * taken)}`);
       if (this.settings.cameraShake) this.camRig.addShake(0.5);
       p.vel.addScaledVector(new THREE.Vector3(dx, 0, dz).normalize(), 6);
       if (p.dead) this.onDeath();
@@ -507,6 +868,20 @@ export class Game {
   private crabDied(c: Crab) {
     this.audio.crabDie();
     this.particles.burst(c.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 22, 0xa496ae, { speed: 4, up: 5, size: 0.12 });
+    if (c === this.sentinel) {
+      this.prog.gain('combate', 120);
+      this.flags.add('sentinel_dead');
+      this.sanct.barrier.mesh.visible = false;
+      this.sanct.barrier.collider.active = false;
+      this.particles.burst(this.sanct.center.clone().add(new THREE.Vector3(0, 2.5, 0)), 40, 0xb59bff, { speed: 5, up: 3, size: 0.07, gravity: 2, life: 1.5, spread: 3 });
+      this.inv.add('fragmento', 1);
+      this.audio.pickup();
+      this.hud.toast('A Sentinela de Cristal se apaga… a barreira em volta do núcleo cai.<br><small>Ela deixou um Fragmento do céu.</small>', 4.5, true);
+      c.respawnAt = 1e12;
+      setTimeout(() => { if (!c.alive) c.object.visible = false; }, 2500);
+      this.save(false);
+      return;
+    }
     this.prog.gain('combate', c.guardian ? 60 : 18);
     const drops: [ItemId, number][] = c.guardian ? [['pedra', 4], ['concha', 3], ['cobre', 2]] : [['pedra', 1], ['concha', 1]];
     for (const [id, n] of drops) this.inv.add(id, n);
@@ -577,8 +952,22 @@ export class Game {
         return { label: `Pegar ${f.name}`, act: () => this.takeFragment(f.id) };
       }
     }
+    // sky sanctuary
+    if (this.inSky) {
+      const sk = this.sanct;
+      if (near(sk.portal.pos.x, sk.portal.pos.z, 3.2)) return { label: 'Voltar pelo portal para a Porta do Sol', act: () => this.travel(false) };
+      if (near(sk.hint.x, sk.hint.z, 2.2)) return { label: 'Ler a inscrição', act: () => this.hud.toast('“A lua nasce fina, enche-se de luz e então se despede.<br>Desperte-nos na ordem em que ela vive.”', 6) };
+      if (near(sk.monolith.x, sk.monolith.z, 2.4)) return { label: 'Tocar o monólito', act: () => this.readMonolith() };
+      for (const pl of sk.pillars) if (near(pl.pos.x, pl.pos.z, 2.3)) {
+        if (this.flags.has('pillars_done') || pl.active) return { label: `Pilar da ${pl.name} — desperto`, act: () => {} };
+        return { label: `Despertar o pilar da ${pl.name}`, act: () => this.touchPillar(pl.phase) };
+      }
+      if (this.flags.has('sentinel_dead') && !this.flags.has('core_taken') && near(sk.center.x, sk.center.z, 4.2)) return { label: 'Pegar o Núcleo Celeste', act: () => this.takeCore() };
+      return null;
+    }
     // sun door
     const door = this.structures.door.pos;
+    if (this.flags.has('door_open') && this.doorAnim > 6 && near(door.x, door.z, 4.6)) return { label: 'Atravessar a Porta do Sol', act: () => this.travel(true) };
     if (!this.flags.has('door_open') && near(door.x, door.z, 4.2)) {
       const n = this.inv.count('fragmento');
       return n >= 3 ? { label: 'Encaixar os três fragmentos na Porta do Sol', act: () => this.openDoor() }
@@ -587,9 +976,13 @@ export class Game {
     // chest
     const ch = this.structures.chest.pos;
     if (!this.flags.has('chest_open') && near(ch.x, ch.z, 2.2)) return { label: 'Abrir o baú', act: () => this.openChest() };
-    // campfire
-    const fire = this.structures.campfire.pos;
-    if (near(fire.x, fire.z, 3.2)) return { label: 'Descansar na fogueira', act: () => this.restMenu() };
+    // fires (camp + built)
+    const fire = this.fires.nearest(pos, 3.2);
+    if (fire) {
+      const lit = this.fires.lit(fire);
+      const nm = fire.main ? 'Fogueira' : FIRE[fire.kind].name;
+      return { label: lit ? `${nm} · ${fmtHours(fire.fuel)} de lenha — descansar ou pôr lenha` : `${nm} apagada — ${this.inv.has('lenha') ? 'acender com lenha' : 'precisa de lenha'}`, warn: !lit && !this.inv.has('lenha'), act: () => this.fireMenu(fire) };
+    }
     // sign
     const s = this.structures.sign;
     if (near(s.x, s.z, 2)) return { label: 'Ler a placa', act: () => this.hud.toast('“Ruínas a leste — só na maré baixa. Bosque ao norte. — N.”', 4) };
@@ -657,18 +1050,19 @@ export class Game {
     });
   }
 
-  private restMenu() {
+  private restMenu(f: Fire) {
     this.state = 'dialog';
     this.ignoreUnlock = true;
     this.input.exitLock();
     this.save(false);
     const go = (deltaDays: number) => { this.restTarget = this.days + deltaDays; this.state = 'rest'; this.player.sitting = true; };
-    this.dialog.start('Fogueira', [{
-      text: `O fogo estala. Jogo salvo. ${tideName(this.days)}, ${formatClock(this.days)}. Quanto tempo quer descansar?`,
+    const opt = (label: string, dd: number) => ({ label: dd * 24 > f.fuel ? `${label} (o fogo apaga antes)` : label, action: () => go(dd) });
+    this.dialog.start(f.main ? 'Fogueira' : FIRE[f.kind].name, [{
+      text: `Jogo salvo. ${tideName(this.days)}, ${formatClock(this.days)}. Lenha para ${fmtHours(f.fuel)}. Quanto tempo quer descansar?`,
       options: [
-        { label: 'Até a maré baixa', action: () => go(daysUntilLowTide(this.days) + 0.005) },
-        { label: 'Até o anoitecer', action: () => go(daysUntilHour(this.days, 19.5)) },
-        { label: 'Até o amanhecer', action: () => go(daysUntilHour(this.days, 6.5)) },
+        opt('Até a maré baixa', daysUntilLowTide(this.days) + 0.005),
+        opt('Até o anoitecer', daysUntilHour(this.days, 19.5)),
+        opt('Até o amanhecer', daysUntilHour(this.days, 6.5)),
         { label: 'Só aquecer as mãos', action: () => {} },
       ],
     }], () => {
@@ -740,6 +1134,7 @@ export class Game {
       f.light.intensity = taken ? 0 : 2.5;
     }
     if (open && this.doorAnim < 0) this.doorAnim = 99; // already open (loaded save)
+    this.sanct.group.visible = open && this.doorAnim > 3;
     if (!open) { this.doorAnim = -1; d.slabL.position.z = d.pos.z - 0.95; d.slabR.position.z = d.pos.z + 0.95; }
     if (this.flags.has('chest_open')) this.structures.chest.lid.rotation.x = -1.2;
   }
@@ -757,24 +1152,129 @@ export class Game {
     d.light.intensity = smoothstep(0.5, 3, t) * 9;
     (d.inner.material as THREE.MeshBasicMaterial).opacity = smoothstep(1.5, 4.5, t) * (0.55 + 0.1 * Math.sin(this.time * 2.5));
     if (!this.beam) {
-      const g = new THREE.CylinderGeometry(0.6, 1.4, 400, 12, 1, true);
-      g.translate(0, 200, 0);
+      // the beam climbs from the door to the underside of the sky sanctuary
+      const from = new THREE.Vector3(d.pos.x + 6, 2, d.pos.z);
+      const to = new THREE.Vector3(SANCTUARY.x, SANCTUARY.y - 18, SANCTUARY.z);
+      const len = from.distanceTo(to);
+      const g = new THREE.CylinderGeometry(0.6, 1.4, len, 12, 1, true);
+      g.translate(0, len / 2, 0);
       this.beam = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xa98cff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-      this.beam.position.set(d.pos.x + 6, 2, d.pos.z);
-      // tilt towards the violet light in the sky
-      const target = this.env.sky.uniforms.uMysteryDir.value.clone();
-      this.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), target);
+      this.beam.position.copy(from);
+      this.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
       this.scene.add(this.beam);
     }
+    this.sanct.group.visible = t > 3;
     (this.beam.material as THREE.MeshBasicMaterial).opacity = smoothstep(3, 6, t) * (0.35 + 0.1 * Math.sin(this.time * 4));
     this.env.sky.uniforms.uMystery.value = Math.max(this.env.sky.uniforms.uMystery.value, smoothstep(3, 7, t) * 1.4);
     if (t < 6 && this.settings.cameraShake) this.camRig.addShake(dt * 0.8);
     if (t > 6.5 && !this.flags.has('ending_seen')) {
       this.flags.add('ending_seen');
-      this.hud.toast('A luz subiu ao céu — e algo, lá em cima, respondeu.<br><small>Capítulo I concluído · continue explorando a ilha</small>', 8, true);
+      this.hud.toast('A luz subiu ao céu — e uma ilha flutuante apareceu lá em cima.<br><small>Capítulo I concluído · atravesse a Porta do Sol</small>', 8, true);
       this.audio.quest();
       this.save(false);
     }
+  }
+
+  // ======================= Chapter II: the sky sanctuary =======================
+  /** Sync the sanctuary with the story flags (new game / load). */
+  private resetSky() {
+    const sk = this.sanct;
+    sk.group.visible = this.flags.has('door_open');
+    const done = this.flags.has('pillars_done');
+    sk.pillars.forEach((p) => { p.active = done || this.pillarSeq.includes(p.phase); });
+    this.paintPillars();
+    const barrierUp = !this.flags.has('sentinel_dead');
+    sk.barrier.mesh.visible = barrierUp; sk.barrier.collider.active = barrierUp;
+    sk.core.group.visible = !this.flags.has('core_taken');
+    const s = this.sentinel;
+    if (this.flags.has('sentinel_dead')) { s.hp = 0; (s as any).state = 'dead'; s.object.visible = false; s.respawnAt = 1e12; }
+    else { s.hp = s.maxHp; s.pos.copy(s.home); (s as any).state = 'disguised'; s.object.visible = false; }
+  }
+  private get sentinelAwake() { return this.flags.has('pillars_done') && !this.flags.has('sentinel_dead'); }
+  private paintPillars() {
+    for (const p of this.sanct.pillars) {
+      p.crystal.emissiveIntensity = p.active ? 2.2 : 0.15;
+      p.plate.emissiveIntensity = p.active ? 1.6 : 0.25;
+    }
+  }
+  private travel(up: boolean) {
+    const f = $('flash');
+    f.classList.add('on');
+    setTimeout(() => f.classList.remove('on'), 120);
+    this.audio.door();
+    if (up) {
+      this.sanct.group.visible = true;
+      this.player.teleport(this.sanct.arrival.x, this.sanct.arrival.z, Math.PI / 2);
+      this.camRig.yaw = this.player.yaw + Math.PI;
+      if (!this.flags.has('reached_sky')) {
+        this.flags.add('reached_sky');
+        this.hud.toast('Santuário Celeste<br><small>uma ilha que flutua sobre o mar — feita por mãos que não eram daqui</small>', 5, true);
+      } else this.hud.toast('Santuário Celeste', 2.5, true);
+    } else {
+      const d = this.structures.door.pos;
+      this.player.teleport(d.x - 1.5, d.z, -Math.PI / 2);
+      this.camRig.yaw = this.player.yaw + Math.PI;
+    }
+    this.camRig.snap(this.player.pos);
+    this.save(false);
+  }
+  private touchPillar(phase: string) {
+    const sk = this.sanct;
+    const expected = PILLAR_ORDER[this.pillarSeq.length];
+    const pl = sk.pillars.find((p) => p.phase === phase)!;
+    this.player.startAction('interact');
+    if (phase !== expected) {
+      // wrong order: the pillars go dark and the stone answers with a jolt
+      this.pillarSeq = [];
+      sk.pillars.forEach((p) => (p.active = false));
+      this.paintPillars();
+      this.audio.denied();
+      this.player.damage(8);
+      this.particles.burst(pl.pos.clone().add(new THREE.Vector3(0, 3, 0)), 14, 0xff8a7a, { speed: 3, up: 2, size: 0.06 });
+      this.hud.toast('Os pilares se apagam. Não era essa a ordem…', 2.8);
+      return;
+    }
+    this.pillarSeq.push(phase);
+    pl.active = true;
+    this.paintPillars();
+    this.audio.fragment();
+    this.particles.burst(pl.pos.clone().add(new THREE.Vector3(0, 3.3, 0)), 24, 0xb59bff, { speed: 2.5, up: 3, size: 0.06, gravity: 1, life: 1.4 });
+    if (this.pillarSeq.length === 3) {
+      this.flags.add('pillars_done');
+      this.audio.quest();
+      if (this.settings.cameraShake) this.camRig.addShake(0.6);
+      this.hud.toast('Os três pilares cantam juntos… algo se move perto do núcleo!', 4, true);
+      const s = this.sentinel;
+      s.pos.copy(s.home); s.hp = s.maxHp;
+      (s as any).state = 'chase';
+      s.object.visible = true;
+      this.combatTimer = 8;
+    }
+    this.save(false);
+  }
+  private takeCore() {
+    this.flags.add('core_taken');
+    this.sanct.core.group.visible = false;
+    this.inv.add('nucleo', 1);
+    this.inv.add('fragmento', 2);
+    this.audio.fragment();
+    this.player.startAction('interact');
+    this.prog.gain('exploracao', 80);
+    this.mana = this.maxMana;
+    this.particles.burst(this.sanct.core.pos.clone(), 40, 0xd8ccff, { speed: 4, up: 4, size: 0.07, gravity: 1, life: 1.8 });
+    this.hud.toast(`${iconImg('nucleo', 'ico big')} Núcleo Celeste<br><small>Ele zumbe como uma máquina. Junto vieram dois Fragmentos do céu — energia para a magia (J).</small>`, 6, true);
+    this.save(false);
+  }
+  private readMonolith() {
+    const lines: DialogLine[] = this.flags.has('core_taken')
+      ? [{ text: 'As linhas de luz no monólito se reorganizam ao seu toque, como se lessem você de volta.' },
+        { text: '“Registro 7: os semeadores desceram. As marés seguem o pulso das torres. A população abaixo chama nossa energia de magia.”' },
+        { text: 'Magia… nunca foi magia. É tecnologia — de alguém que ainda está lá em cima, além da luz violeta.' }]
+      : [{ text: 'Linhas de luz correm pela pedra escura como água num leito. Parecem esperar algo do núcleo no centro do santuário.' }];
+    this.state = 'dialog';
+    this.ignoreUnlock = true;
+    this.input.exitLock();
+    this.dialog.start('Monólito', lines, () => { if (this.state === 'dialog') { this.state = 'play'; this.input.requestLock(); } });
   }
 
   // ======================= photo mode =======================
@@ -820,8 +1320,9 @@ export class Game {
       inventory: this.inv.toJSON(), progression: this.prog.toJSON(), quest: this.quests.index,
       flags: [...this.flags, ...[...this.discovered].map((r) => `region_${r}`)], resources: this.resources.toJSON(this.time) as [number, number][], playTime: this.playTime,
       marks: this.marks, mana: this.mana,
-    };
-    const ok = writeSave(d);
+      fires: this.fires.toJSON(), skills: this.skills.toJSON(), torch: { hours: this.torchHours, lit: this.player.torchLit },
+      sky: { pillars: this.pillarSeq },
+    };    const ok = writeSave(d);
     this.lastSave = this.time;
     if (manual) this.hud.toast(ok ? 'Jogo salvo.' : 'Não foi possível salvar (armazenamento bloqueado).', 2);
   }
@@ -829,8 +1330,12 @@ export class Game {
     this.days = s.days;
     this.playTime = s.playTime ?? 0;
     this.marks = (s.marks ?? []).filter((m) => m && MARK_TYPES[m.type]);
-    this.mana = s.mana ?? this.maxMana;
     this.inv.load(s.inventory);
+    this.skills.load(s.skills);
+    this.fires.load(s.fires, 16);
+    this.torchHours = s.torch?.hours ?? 0;
+    this.player.setTorch(!!s.torch?.lit && this.torchHours > 0);
+    this.pillarSeq = s.sky?.pillars ?? [];
     this.prog.load(s.progression as any);
     this.quests.index = s.quest;
     this.flags = new Set(s.flags.filter((f) => !f.startsWith('region_')));
@@ -838,7 +1343,13 @@ export class Game {
     this.resources.load(s.resources, this.time);
     this.player.maxHp = this.prog.maxHp + this.amuletBonus();
     this.player.maxStamina = this.prog.maxStamina;
-    this.player.teleport(s.player.x, s.player.z, s.player.yaw);
+    this.applySkills();
+    this.mana = Math.min(this.maxMana, s.mana ?? this.maxMana);
+    this.resetSky();
+    // saved on the sky island: arrive at its portal pad (the heightfield doesn't know the island)
+    const inSky = s.player.y > SANCTUARY.y - 25 && this.flags.has('door_open');
+    if (inSky) this.player.teleport(this.sanct.arrival.x, this.sanct.arrival.z, -Math.PI / 2);
+    else this.player.teleport(s.player.x, s.player.z, s.player.yaw);
     this.player.hp = Math.max(30, s.player.hp);
     this.player.equip(this.owns(s.player.equipped as ToolId) ? (s.player.equipped as ToolId) : 'mao');
     if (this.flags.has('guardian_dead')) { this.guardian.hp = 0; (this.guardian as any).state = 'dead'; this.guardian.object.visible = false; this.guardian.respawnAt = 1e12; }
@@ -1009,12 +1520,25 @@ export class Game {
     }
     if (st === 'intro' || st === 'menu' || st === 'loading') this.updateWorld(dt, true);
 
+    // game hours passed this frame (fires and torch burn by the world clock, so resting burns too)
+    {
+      const dh = this.lastDays >= 0 ? (this.days - this.lastDays) * 24 : 0;
+      this.lastDays = this.days;
+      this.frameHours = dh > 0 && dh < 48 ? dh : 0;
+    }
+
     // environment + render
     const focus = st === 'intro' || st === 'menu' ? new THREE.Vector3(this.camera.position.x, 0, this.camera.position.z) : this.player.pos;
     this.env.rainTarget = st === 'intro' || st === 'menu' ? 0 : this.weatherTarget();
     this.env.update(this.days, rawDt, this.time, focus, this.camera, this.pipeline.renderer);
     this.underwater = damp(this.underwater, this.camera.position.y < this.env.waterLevel - 0.05 ? 1 : 0, 10, rawDt);
     this.pipeline.setUnderwater(this.underwater * 0.6);
+    {
+      const sd = this.env.sunDir;
+      const up = smoothstep(-0.04, 0.08, sd.y);
+      const low = 1 + (1 - smoothstep(0.05, 0.5, sd.y)) * 0.8; // golden hour glows more
+      this.pipeline.setSun(sd, this.env.atmo.sun, up * low * (1 - this.env.rain * 0.8) * (1 - this.underwater), this.time);
+    }
     this.updateAudio(rawDt);
     this.hud.update(rawDt);
     this.pipeline.render();
@@ -1033,9 +1557,10 @@ export class Game {
     if (st === 'panel') {
       // the same Esc that released the pointer lock (and opened the pause) must not close it again
       const esc = k('Escape') && this.time - this.panelOpenedAt > 0.25;
-      if (esc || i.padPressed(1) || (k('Tab') && this.panels.tab === 'inventario') || (k('KeyI') && this.panels.tab === 'inventario') || (k('KeyM') && this.panels.tab === 'mapa') || (k('KeyK') && this.panels.tab === 'personagem')) this.closePanel();
+      if (esc || i.padPressed(1) || (k('Tab') && this.panels.tab === 'inventario') || (k('KeyI') && this.panels.tab === 'inventario') || (k('KeyM') && this.panels.tab === 'mapa') || (k('KeyK') && this.panels.tab === 'personagem') || (k('KeyJ') && this.panels.tab === 'habilidades')) this.closePanel();
       else if (k('Tab') || k('KeyI')) this.panels.show('inventario');
       else if (k('KeyM')) this.panels.show('mapa');
+      else if (k('KeyJ')) this.panels.show('habilidades');
       return;
     }
     if (st === 'menu' && this.panels.open && (k('Escape') || i.padPressed(1))) { this.panels.close(); return; }
@@ -1049,9 +1574,12 @@ export class Game {
     if (k('Tab') || k('KeyI') || i.padPressed(9)) this.openPanel('inventario');
     else if (k('KeyM') || i.padPressed(8)) this.openPanel('mapa');
     else if (k('KeyK')) this.openPanel('personagem');
+    else if (k('KeyJ')) this.openPanel('habilidades');
     else if (k('Escape')) this.openPanel('pausa');
     else if (k('KeyP')) this.enterPhoto();
     if (k('KeyH')) { this.settings.hudHidden = !this.settings.hudHidden; this.hud.hidden = this.settings.hudHidden; saveSettings(this.settings); }
+    if (k('KeyT')) this.toggleTorch();
+    for (const a of ABILITY_ORDER) if (k(ABILITIES[a].code)) this.castAbility(a);
     if (k('KeyV')) { this.camRig.firstPerson = !this.camRig.firstPerson; }
     if (k('KeyF')) this.useItem(this.inv.has('tonico') && this.player.hp < this.player.maxHp * 0.4 ? 'tonico' : this.inv.has('fruta') ? 'fruta' : 'bandagem');
     HOTBAR.forEach((t, idx) => {
@@ -1113,7 +1641,15 @@ export class Game {
     } else this.hud.setPrompt(null);
 
     p.update(dt, intent, this.env.waterLevel);
-    this.mana = Math.min(this.maxMana, this.mana + dt * (this.env.night > 0.5 ? 2 : 1));
+    this.mana = Math.min(this.maxMana, this.mana + dt * (this.env.night > 0.5 ? 2 : 1) * (this.skills.has('mente') ? 1.5 : 1));
+    this.updateAbilities(dt, this.frameHours);
+    // fell off the sky island: the sea catches you, the portal pulls you back
+    if (this.flags.has('reached_sky') && p.pos.y < SANCTUARY.y - 40 && Math.hypot(p.pos.x - SANCTUARY.x, p.pos.z - SANCTUARY.z) < 40) {
+      this.player.damage(10);
+      this.player.teleport(this.sanct.arrival.x, this.sanct.arrival.z, Math.PI / 2);
+      this.camRig.snap(this.player.pos);
+      this.hud.toast('Você caiu da beira… a luz do portal te puxou de volta.', 3);
+    }
     // pending pick-ups (interact animation)
     if (this.pendingPick && p.action === 'interact' && p.actionT > 0.45) {
       const n = this.pendingPick.node;
@@ -1138,7 +1674,8 @@ export class Game {
     const night = this.env.night;
     const p = this.player;
     this.resources.update(dt, this.time, night, p.pos);
-    this.particles.update(dt, (x, z) => Math.max(heightAt(x, z), this.env.waterLevel - 0.05));
+    this.particles.update(dt, (x, z) => this.groundY(x, z));
+    this.grass.mesh.visible = !this.inSky;
     this.fauna.update(dt, this.time, night, this.env.rain);
     this.npc.update(dt, this.days, p.pos, this.env.waterLevel);
     {
@@ -1151,6 +1688,18 @@ export class Game {
     this.npc.object.visible = this.state === 'menu' || this.state === 'intro' || this.npc.pos.distanceTo(p.pos) < 90;
     if (!ambientOnly) {
       for (const c of this.crabs) {
+        if (c === this.sentinel) {
+          // the sentinel stands on the sky island and only wakes with the pillars
+          if (!this.sentinelAwake && c.alive) { c.object.visible = false; continue; }
+          const sg = (x: number, z: number) => this.sanct.groundAt(x, z) ?? SANCTUARY.y;
+          c.object.visible = c.alive || c.object.visible;
+          c.nightBoost = 1;
+          c.update(dt, p.pos, !p.dead, this.collision, sg, c.alive && this.state === 'play' && this.inSky);
+          // keep it on the island
+          const dx = c.pos.x - SANCTUARY.x, dz = c.pos.z - SANCTUARY.z, d = Math.hypot(dx, dz);
+          if (d > SANCTUARY.radius - 2) { c.pos.x = SANCTUARY.x + dx / d * (SANCTUARY.radius - 2); c.pos.z = SANCTUARY.z + dz / d * (SANCTUARY.radius - 2); }
+          continue;
+        }
         if (!c.alive) {
           if (this.time > c.respawnAt && c.pos.distanceTo(p.pos) > 30) c.revive();
           c.update(dt, p.pos, false, this.collision, (x, z) => heightAt(x, z), false);
@@ -1163,18 +1712,21 @@ export class Game {
         c.nightBoost = night > 0.5 ? 1.5 : 1;
         c.update(dt, p.pos, !p.dead, this.collision, (x, z) => heightAt(x, z), !submerged && this.state === 'play');
       }
-      const g = this.guardian;
-      const engaged = g.alive && g.state !== 'disguised' && g.state !== 'idle' && g.pos.distanceTo(p.pos) < 25;
-      this.hud.bossBar(engaged ? g.hp / g.maxHp : null);
+      const g = this.guardian, sn = this.sentinel;
+      const snEngaged = this.sentinelAwake && sn.alive && sn.pos.distanceTo(p.pos) < 30;
+      const engaged = snEngaged || (g.alive && g.state !== 'disguised' && g.state !== 'idle' && g.pos.distanceTo(p.pos) < 25);
+      this.hud.bossBar(snEngaged ? sn.hp / sn.maxHp : engaged ? g.hp / g.maxHp : null, snEngaged ? 'Sentinela de Cristal' : 'Guardião de Pedra');
       if (engaged) this.combatTimer = 4;
       this.combatTimer = Math.max(0, this.combatTimer - dt);
     }
     // lights by time of day
     const s = this.structures;
     const flick = 0.85 + Math.sin(this.time * 13) * 0.08 + Math.sin(this.time * 7.3) * 0.07;
-    s.campfire.light.intensity = (2.5 + night * 9) * flick;
-    s.campfire.flames.forEach((f, i) => { f.scale.y = 0.8 + Math.sin(this.time * (9 + i) + i) * 0.25; f.rotation.y += dt * (1 + i * 0.3); });
-    if (Math.random() < dt * 8) this.particles.burst(s.campfire.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 1, 0xffa040, { speed: 0.3, up: 2.2, size: 0.04, gravity: -0.5, life: 1.6 });
+    const fireNews = this.fires.update(ambientOnly ? 0 : this.frameHours, this.time, this.env.waterLevel, p.pos, night,
+      (at) => this.particles.burst(at, 1, 0xffa040, { speed: 0.3, up: 2.2, size: 0.04, gravity: -0.5, life: 1.6 }));
+    for (const m of fireNews) this.hud.message(`🪵 ${m}`);
+    if (this.sanct.group.visible) this.sanct.update(this.time, this.inSky);
+    this.motes.update(dt, this.time, this.camera.position, night, this.inSky);
     s.lantern.light.intensity = night * 5 * flick;
     (s.lantern.glass.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.3 + night * 2.5;
     this.decorGlow.emissiveIntensity = night * 1.6;
@@ -1300,6 +1852,7 @@ export class Game {
       cam: (yaw: number, pitch: number, dist?: number) => { this.camRig.yaw = yaw; this.camRig.pitch = pitch; if (dist) this.camRig.distance = dist; this.frame(0.016); },
       shot: async (name: string) => { const url = this.pipeline.capture(); await fetch(`/__shot?name=${encodeURIComponent(name)}`, { method: 'POST', body: url }); return name; },
       give: (id: ItemId, n = 1) => this.inv.add(id, n),
+      key: (code: string) => { this.input.virtualKey(code, true); this.frame(0.016); this.input.virtualKey(code, false); this.frame(0.016); },
       flag: (f: string) => this.flags.add(f),
       info: () => ({ state: this.state, pos: this.player.pos.toArray().map((v) => +v.toFixed(2)), clock: formatClock(this.days), tide: +this.env.waterLevel.toFixed(2), hp: this.player.hp, quest: this.quests.current.id, fps: +this.fps.value.toFixed(1), calls: this.pipeline.renderer.info.render.calls, tris: this.pipeline.renderer.info.render.triangles }),
       quests: QUESTS.map((q) => q.id),

@@ -2,7 +2,7 @@
 // Every icon is a small 3D "product shot" taken once at load time with a dedicated offscreen renderer.
 import * as THREE from 'three';
 import { COL, crystalGeo, facet, merge, oreGeo, paint, rockGeo, shellGeo, solid, tf } from '../render/geo';
-import { buildTool } from '../entities/toolModels';
+import { buildTool, buildTorchModel } from '../entities/toolModels';
 import { ITEMS, type ItemId, type ToolId } from '../gameplay/items';
 import { rng, range } from '../core/math';
 
@@ -123,6 +123,51 @@ function buildModel(id: IconId): THREE.Object3D {
         const b = mesh(solid(new THREE.IcosahedronGeometry(0.06, 0), i % 2 ? 0xf2665a : 0x5ff2e8));
         b.position.set(x, y, 0.02); g.add(b);
       });
+      break;
+    }
+    case 'lenha': {
+      for (let i = 0; i < 4; i++) {
+        const l = mesh(logGeo(0.8, 0.09 + (i % 2) * 0.02, 20 + i));
+        l.rotation.set(0, 0.2 + i * 0.15, Math.PI / 2);
+        l.position.set((i % 2) * 0.1 - 0.05, Math.floor(i / 2) * 0.17, (i % 2) * 0.17 - 0.08);
+        g.add(l);
+      }
+      const tie = mesh(solid(new THREE.TorusGeometry(0.2, 0.025, 4, 12), COL.rope));
+      tie.rotation.y = Math.PI / 2; tie.position.set(0, 0.08, 0.05); g.add(tie);
+      break;
+    }
+    case 'tocha': {
+      const t = buildTorchModel();
+      t.root.rotation.set(0, 0, 0); t.root.position.set(0, -0.3, 0);
+      g.add(t.root);
+      const fl = mesh(paint(facet(new THREE.ConeGeometry(0.11, 0.32, 6)), (c) => new THREE.Color(0xffd36a).lerp(new THREE.Color(0xff6a2a), c.y + 0.3)), mat({ emissive: 0xff8a2a, emissiveIntensity: 1.6 }));
+      fl.position.y = 0.48; g.add(fl);
+      g.rotation.z = -0.5;
+      break;
+    }
+    case 'fogueira_madeira': case 'fogueira_pedra': {
+      if (id === 'fogueira_pedra') for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const st = mesh(rockGeo(60 + i, 0.17, 0.1)); st.position.set(Math.cos(a) * 0.45, 0, Math.sin(a) * 0.45); g.add(st);
+      }
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const l = mesh(logGeo(0.7, 0.05, 30 + i));
+        l.position.set(Math.cos(a) * 0.12, 0.25, Math.sin(a) * 0.12);
+        l.rotation.set(Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45);
+        g.add(l);
+      }
+      const fl = mesh(paint(facet(new THREE.ConeGeometry(0.16, 0.45, 6)), (c) => new THREE.Color(0xffd36a).lerp(new THREE.Color(0xff6a2a), c.y + 0.3)), mat({ emissive: 0xff8a2a, emissiveIntensity: 1.6 }));
+      fl.position.y = 0.3; g.add(fl);
+      g.rotation.x = 0.25;
+      break;
+    }
+    case 'nucleo': {
+      g.add(mesh(paint(new THREE.OctahedronGeometry(0.42, 0), () => new THREE.Color(0xf2ecff)), mat({ roughness: 0.2, emissive: 0xb59bff, emissiveIntensity: 1.4 })));
+      for (let i = 0; i < 2; i++) {
+        const rg = mesh(solid(new THREE.TorusGeometry(0.62 + i * 0.16, 0.03, 5, 32), 0xe8e2f6), mat({ emissive: 0x7fe8ff, emissiveIntensity: 1.2 }));
+        rg.rotation.set(1.1 + i * 0.7, i * 0.6, 0); g.add(rg);
+      }
       break;
     }
     case 'mao': {

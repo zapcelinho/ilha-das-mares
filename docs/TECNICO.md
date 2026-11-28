@@ -39,13 +39,19 @@ src/
   game.ts                 laço principal, estados (abertura, menu, jogo, diálogo, foto, cena), integração dos sistemas
   core/                   math (rng, damp, ângulos), noise (simplex 2D), input (teclado, mouse, gamepad)
   config/settings.ts      níveis gráficos, detecção de hardware, preferências persistidas
-  render/                 pipeline (pós-processamento, resolução dinâmica), geo (geometria facetada e pintada,
-                          fusão de malhas), materials (vento na vegetação, materiais compartilhados), particles
+  render/                 pipeline (pós-processamento: bloom, GTAO, gradação com brilho do sol, tonalização e grão;
+                          resolução dinâmica), geo (geometria facetada e pintada, fusão de malhas), materials (vento na
+                          vegetação, materiais compartilhados), particles, flame (chama em shader com billboard
+                          cilíndrico), spellFx (orbe do Lume, ondas, pedras arremessadas), motes (pólen, vaga-lumes)
   world/                  layout (pontos de interesse e regiões), terrain, water, sky, atmosphere (paleta por hora),
                           environment (sol, lua, névoa, clima), cycles (dia, lua, marés — puro), collision,
-                          scatter (distribuição e instancing), decor, structures (ruínas, acampamento, píer, porta)
-  entities/               characterRig (personagem procedural + animação), player, crab (IA), npc, fauna, toolModels
-  gameplay/               items e receitas, inventory, progression, quests, resources (nós coletáveis)
+                          scatter (distribuição e instancing), decor, structures (ruínas, acampamento, píer, porta),
+                          sanctuary (Santuário Celeste do Capítulo II: ilha flutuante, pilares, barreira, núcleo)
+  entities/               characterRig (personagem procedural + animação + luz de contorno), player (inclui a tocha),
+                          crab (IA, também usada pela Sentinela de Cristal), npc, fauna, toolModels
+  gameplay/               items e receitas (+ ajuste das fogueiras em FIRE), inventory, progression, quests,
+                          resources (nós coletáveis), fires (fogueiras com lenha finita, maré apaga, luzes em pool),
+                          skills (árvore de classes, pontos, habilidades e recargas)
   camera/                 cameraRig (3ª/1ª pessoa com colisão), cinematic (planos de câmera com legendas)
   ui/                     HUD, painéis (inventário, personagem, mapa, configurações, controles, pausa), diálogo, mapa
   audio/audio.ts          áudio 100% sintetizado (Web Audio): ambiência, passos por superfície, efeitos, trilha generativa
@@ -62,6 +68,10 @@ tests/                    testes (ciclos, inventário, fabricação, progressão
 - **Nova missão:** acrescente um passo em `QUESTS` (`src/gameplay/quests.ts`) com `done()` e, se quiser, `marker()` para a bússola/mapa.
 - **Novo NPC:** use `CharacterRig` com outra `CharacterLook` (`src/entities/characterRig.ts`) e uma rotina como `Npc`.
 - **Nova criatura:** siga `Crab` (modelo + máquina de estados) e registre em `Game.spawnCrabs()`.
+- **Nova habilidade:** nó em `SKILL_TREE` e entrada em `ABILITIES` (`src/gameplay/skills.ts`); o efeito vai em
+  `Game.castAbility()`. A barra de habilidades e o painel J se montam sozinhos.
+- **Luzes novas:** o número de luzes muda o shader de todos os materiais, então fogueiras montadas usam um *pool* fixo de
+  luzes (`FireSystem`), e a tocha e o Lume dividem uma única luz que segue o jogador.
 
 ## Desempenho
 
@@ -85,12 +95,15 @@ Na GPU integrada o jogo escolhe **Equilibrado** com resolução dinâmica. A RTX
 ## Ganchos de teste
 
 Em `npm run dev` (ou com `?debug` na URL) o objeto `window.__zap` expõe: `step(segundos)`, `setHour(h)`, `setDay(d)`,
-`teleport(x, z)`, `view(pos, alvo)`, `shot(nome)` (salva PNG em `screenshots/`), `give(item, n)`, `info()`.
+`teleport(x, z)`, `view(pos, alvo)`, `shot(nome)` (salva PNG em `screenshots/`), `give(item, n)`, `info()`,
+`key(código)` (aperta uma tecla virtual) e `game` (acesso completo ao jogo).
 Eles permitem validar o jogo mesmo com a aba em segundo plano.
 
 ## Limitações conhecidas
 
 - Multiplayer, servidor com autoridade e economia entre jogadores estão no GDD, mas fora do escopo deste protótipo
   (a arquitetura de dados — inventário, missões, flags — já é serializável para um servidor no futuro).
-- Céus, subterrâneo e masmorras ainda não existem; a Porta do Sol se abre e aponta para eles.
+- Os céus começam no Santuário Celeste (Capítulo II); subterrâneo, masmorras de grupo e os ramos tecnológicos das classes
+  ainda não existem. Os ramos Corpo a corpo e À distância têm bônus e uma habilidade cada; armas de distância (arco,
+  besta) ainda não existem: o arremesso usa pedras.
 - Não há streaming de chunks: a ilha inteira (440 × 440 m) cabe na memória e é renderizada com culling.

@@ -69,8 +69,29 @@ export const QUESTS: QuestStep[] = [
     marker: () => POI.sunDoor, xp: 200,
   },
   {
-    id: 'fim', title: 'Capítulo I concluído',
-    detail: () => 'A luz violeta no céu respondeu. A ilha é sua para explorar — o resto da jornada ainda está por vir.',
+    id: 'ceu', title: 'Além da porta',
+    detail: () => 'A Porta do Sol está aberta. Atravesse a luz e descubra para onde ela leva.',
+    done: (c) => c.flags.has('reached_sky'),
+    marker: () => POI.sunDoor, xp: 60,
+  },
+  {
+    id: 'pilares', title: 'Os pilares da lua',
+    detail: () => 'Ative os três pilares do Santuário Celeste na ordem certa. Leia a inscrição perto do portal.',
+    done: (c) => c.flags.has('pillars_done'), xp: 120,
+  },
+  {
+    id: 'sentinela', title: 'A Sentinela de Cristal',
+    detail: () => 'O guardião do santuário despertou. Derrote a Sentinela de Cristal.',
+    done: (c) => c.flags.has('sentinel_dead'), xp: 180,
+  },
+  {
+    id: 'nucleo', title: 'O Núcleo Celeste',
+    detail: () => 'A barreira caiu. Pegue o Núcleo Celeste no centro do santuário.',
+    done: (c) => c.flags.has('core_taken'), xp: 150,
+  },
+  {
+    id: 'fim', title: 'Capítulo II concluído',
+    detail: () => 'A magia sempre foi tecnologia vinda de cima. Use os fragmentos para aprender magias (J) e continue explorando: o resto da jornada ainda está por vir.',
     done: () => false, xp: 0,
   },
 ];

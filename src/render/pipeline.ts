@@ -8,12 +8,19 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { QUALITY, type QualityPreset, type Settings } from '../config/settings';
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.22 }, uSat: { value: 1.12 }, uShadowTint: { value: new THREE.Color(0.95, 0.93, 1.04) }, uUnder: { value: 0 } },
+  uniforms: {
+    tDiffuse: { value: null }, uVignette: { value: 0.22 }, uSat: { value: 1.12 }, uShadowTint: { value: new THREE.Color(0.95, 0.93, 1.04) }, uUnder: { value: 0 },
+    uSunPos: { value: new THREE.Vector2(0.5, 0.5) }, uSunVis: { value: 0 }, uSunTint: { value: new THREE.Color(1, 0.8, 0.55) }, uAspect: { value: 1.6 }, uTime: { value: 0 },
+  },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float uVignette, uSat, uUnder; uniform vec3 uShadowTint; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uVignette, uSat, uUnder, uSunVis, uAspect, uTime; uniform vec3 uShadowTint, uSunTint; uniform vec2 uSunPos; varying vec2 vUv;
     void main(){
       vec4 c = texture2D(tDiffuse, vUv);
+      // atmospheric glow around the sun (scattering in the haze), strongest near the horizon
+      vec2 sd = (vUv - uSunPos) * vec2(uAspect, 1.0);
+      float sg = dot(sd, sd);
+      c.rgb += uSunTint * (exp(-sg * 2.4) * 0.12 + exp(-sg * 18.0) * 0.12) * uSunVis;
       float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
       // lilac shadows, never black
       c.rgb = mix(c.rgb * uShadowTint + vec3(0.006, 0.004, 0.012), c.rgb, smoothstep(0.0, 0.35, l));
@@ -24,6 +31,12 @@ const GradeShader = {
       vec2 d = vUv - 0.5;
       c.rgb *= 1.0 - uVignette * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
       c.rgb = mix(c.rgb, c.rgb * vec3(0.55, 0.85, 0.9), uUnder);
+      // gentle split toning: cool lilac shadows, warm highlights
+      float l2 = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+      c.rgb += mix(vec3(-0.004, -0.002, 0.012), vec3(0.01, 0.004, -0.008), smoothstep(0.2, 0.8, l2));
+      // fine animated grain breaks up banding in skies and fog
+      float g = fract(sin(dot(vUv * 1000.0 + fract(uTime) * 17.0, vec2(12.9898, 78.233))) * 43758.5453);
+      c.rgb += (g - 0.5) * 0.012;
       gl_FragColor = c;
     }`,
 };
@@ -79,7 +92,7 @@ export class RenderPipeline {
       composer.addPass(this.ao);
     }
     if (this.preset.bloom) {
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.28, 0.5, 0.92);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.34, 0.55, 0.86);
       composer.addPass(this.bloom);
     }
     this.grade = new ShaderPass(GradeShader);
@@ -134,6 +147,22 @@ export class RenderPipeline {
   }
 
   setUnderwater(v: number) { if (this.grade) this.grade.uniforms.uUnder.value = v; }
+
+  private _sp = new THREE.Vector3();
+  private _fwd = new THREE.Vector3();
+  /** Feed the sun's screen position to the grade (glow around the sun). */
+  setSun(sunDir: THREE.Vector3, color: THREE.Color, strength: number, time: number) {
+    if (!this.composer || !this.grade) return;
+    const u = this.grade.uniforms;
+    u.uTime.value = time;
+    u.uAspect.value = this.camera.aspect;
+    this.camera.getWorldDirection(this._fwd);
+    const facing = this._fwd.dot(sunDir);
+    this._sp.copy(this.camera.position).addScaledVector(sunDir, 1000).project(this.camera);
+    u.uSunPos.value.set(this._sp.x * 0.5 + 0.5, this._sp.y * 0.5 + 0.5);
+    u.uSunVis.value = facing > 0 ? Math.min(1, facing * 1.4) * strength : 0;
+    u.uSunTint.value.copy(color);
+  }
 
   render() {
     if (this.composer) this.composer.render();
