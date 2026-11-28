@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, dampAngle } from '../core/math';
 import { CharacterRig, EXPLORER, type ActionKind } from './characterRig';
-import { buildShield, buildTool, buildTorchModel } from './toolModels';
+import { buildArrow, buildBow, buildShield, buildTool, buildTorchModel } from './toolModels';
 import { FlameFx } from '../render/flame';
 import type { CollisionWorld } from '../world/collision';
 import { heightAt, normalAt } from '../world/terrain';
@@ -12,10 +12,25 @@ export interface MoveIntent {
   x: number; z: number; // world-space desired direction (len 0..1)
   sprint: boolean; jump: boolean; crouch: boolean;
   aimYaw: number; // camera yaw, used when attacking/blocking
+  /** in water: held to swim up (Space) / dive down (C or Ctrl) */
+  rise?: boolean; dive?: boolean;
 }
 
+/** Swimming tuning (seconds / per-second rates). Stamina pays for swimming; breath only drains with the head underwater. */
+export const SWIM = {
+  maxBreath: 100,
+  breathDrain: 4.5, // ≈22 s with the head underwater
+  breathRefill: 35,
+  drownDps: 10,
+  staminaMove: 6, staminaSprint: 11, staminaVertical: 4,
+  staminaIdleRegen: 10, staminaSurfaceRegen: 15,
+  /** stamina needed to swim again after running out */
+  recoverAt: 35,
+  sinkSpeed: 0.75, diveSpeed: 2.3, riseSpeed: 2.6,
+};
+
 const ACTION_DUR: Record<ActionKind, number> = {
-  none: 0, attack: 0.55, gather: 0.6, roll: 0.55, hurt: 0.35, interact: 0.7, block: 999, drink: 0.9, wave: 1.5, fish: 999,
+  none: 0, attack: 0.55, gather: 0.6, roll: 0.55, hurt: 0.35, interact: 0.7, block: 999, drink: 0.9, wave: 1.5, fish: 999, aim: 999,
 };
 
 export class Player {
@@ -32,6 +47,20 @@ export class Player {
   hp = 100; maxHp = 100;
   stamina = 100; maxStamina = 100;
   staminaLock = 0;
+  /** air held underwater */
+  breath = SWIM.maxBreath;
+  /** head below the surface */
+  underwater = false;
+  /** ran out of stamina in deep water: sinks until it recovers */
+  exhausted = false;
+  /** losing health for lack of air */
+  drowning = false;
+  /** set by the game: callback when exhaustion starts (for a hint) */
+  onExhausted: () => void = () => {};
+  /** riding a horse: the game places the player on the saddle and skips normal physics */
+  mounted = false;
+  /** horse speed while mounted (drives the riding bounce) */
+  rideSpeed = 0;
   equipped: ToolId = 'mao';
   action: ActionKind = 'none';
   actionT = 0; // 0..1
@@ -78,6 +107,12 @@ export class Player {
     this.torch.tip.add(this.torchFlame.group);
     this.torch.root.visible = false;
     this.rig.handL.add(this.shield);
+    this.rig.handL.add(this.bow);
+    this.bow.visible = false;
+    // the nocked arrow lives on the body, along the aim line at chest height (robust against arm poses)
+    this.object.add(this.nocked);
+    this.nocked.position.set(0.1, 1.38, 0.1);
+    this.nocked.visible = false;
     // held up in the left fist, studded face toward the enemy
     this.shield.position.set(0.06, -0.04, 0.1);
     this.shield.rotation.set(0, Math.PI, 0);
@@ -98,8 +133,32 @@ export class Player {
 
   equip(id: ToolId) {
     this.equipped = id;
-    for (const [k, m] of this.toolMeshes) if (m) m.visible = k === id;
+    for (const [k, m] of this.toolMeshes) if (m) m.visible = k === id && k !== 'arco';
+    this.bow.visible = id === 'arco';
+    if (id !== 'arco' && this.action === 'aim') this.cancelAim();
   }
+
+  // ---- archery: hold to draw, release to shoot ----
+  /** bow in the left fist and the arrow nocked in the right hand while drawing */
+  readonly bow = buildBow();
+  readonly nocked = buildArrow();
+  /** seconds spent drawing (full draw at 0.9 s) */
+  drawTime = 0;
+  get draw() { return this.action === 'aim' ? Math.min(1, this.drawTime / 0.9) : 0; }
+  startAim(hasArrow: boolean) {
+    if (this.dead || this.swimming || this.equipped !== 'arco' || !hasArrow) return false;
+    if (this.action !== 'none' && this.action !== 'aim') return false;
+    this.action = 'aim'; this.actionTime = 0; this.actionT = 0; this.drawTime = 0;
+    return true;
+  }
+  /** let go of the string: returns the draw (0..1) or null when not aiming */
+  releaseAim(): number | null {
+    if (this.action !== 'aim') return null;
+    const d = this.draw;
+    this.action = 'none'; this.actionT = 0; this.drawTime = 0;
+    return d;
+  }
+  cancelAim() { if (this.action === 'aim') { this.action = 'none'; this.actionT = 0; this.drawTime = 0; } }
 
   teleport(x: number, z: number, yaw = this.yaw) {
     this.pos.set(x, this.collision.groundAt(x, z, 999).y, z);
@@ -113,15 +172,13 @@ export class Player {
     if (this.dead) return false;
     const busy = this.action !== 'none' && this.action !== 'block' && this.actionT < (this.action === 'attack' ? 0.62 : 1);
     if (busy && !(kind === 'roll' && this.action !== 'roll')) return false;
+    // stamina is only spent running (and swimming): rolling, attacking and jumping are free
     if (kind === 'roll') {
-      const cost = 18 * this.rollCostMul;
-      if (this.stamina < cost || this.swimming) return false;
-      this.useStamina(cost);
+      if (this.swimming || this.mounted) return false;
       this.invuln = 0.4;
     }
     if (kind === 'attack') {
-      if (this.stamina < 8 || this.swimming) return false;
-      this.useStamina(8);
+      if (this.swimming || this.mounted) return false;
       this.combo = this.comboWindow > 0 ? (this.combo + 1) % 3 : 0;
       if (this.equipped === 'lanca') this.combo = 2;
     }
@@ -160,7 +217,7 @@ export class Player {
     this.staminaLock = Math.max(0, this.staminaLock - dt);
 
     // ---- action timeline ----
-    if (this.action !== 'none' && this.action !== 'block' && this.action !== 'fish') {
+    if (this.action !== 'none' && this.action !== 'block' && this.action !== 'fish' && this.action !== 'aim') {
       this.actionTime += dt;
       this.actionT = clamp(this.actionTime / this.actionDur, 0, 1);
       if ((this.action === 'attack' || this.action === 'gather') && !this.strikeFired && this.actionT > 0.48) {
@@ -173,6 +230,22 @@ export class Player {
       }
     } else if (this.action === 'block') {
       this.actionTime += dt; this.actionT = this.actionTime;
+    } else if (this.action === 'aim') {
+      this.drawTime += dt; this.actionT = this.draw;
+    }
+    if (this.mounted) {
+      // on horseback the game drives position and yaw; only the pose (and the bow) update here
+      this.object.position.copy(this.pos);
+      this.object.rotation.y = this.yaw;
+      if (this.action === 'aim') this.yaw = dampAngle(this.yaw, intent.aimYaw, 14, dt);
+      this.rig.animate(dt, { speed: this.rideSpeed, grounded: true, swimming: false, crouch: false, vy: 0, action: this.action, actionT: this.actionT, combo: 0, riding: true });
+      this.nocked.visible = this.action === 'aim';
+      this.nocked.position.z = 0.62 - 0.52 * this.draw;
+      this.torch.root.visible = this.torchLit && this.equipped !== 'arco';
+      if (this.torchLit) this.torchFlame.update(this.time);
+      this.stamina = Math.min(this.maxStamina, this.stamina + 20 * dt);
+      this.breath = SWIM.maxBreath; this.swimming = false; this.underwater = false; this.drowning = false;
+      return;
     }
 
     const frozen = this.frozen || this.dead || this.sitting;
@@ -183,11 +256,14 @@ export class Player {
     const canSprint = intent.sprint && this.staminaLock <= 0 && this.stamina > 1 && mag > 0.1 && !this.crouching;
     this.sprinting = canSprint;
     let speed = (this.swimming ? (canSprint ? 3.6 : 2.4) : this.crouching ? 1.8 : canSprint ? 6.4 : 3.5) * this.speedMul;
+    // out of stamina in deep water: the arms give up, you barely drift
+    if (this.swimming && this.exhausted) speed = 0.35;
     if (this.wading > 0) speed *= 1 - this.wading * 0.35;
     const acting = this.action === 'attack' || this.action === 'gather' || this.action === 'interact' || this.action === 'drink';
     if (acting) speed *= 0.25;
     if (this.action === 'block') speed *= 0.45;
     if (this.action === 'fish') speed = 0;
+    if (this.action === 'aim') speed *= 0.5;
     if (this.action === 'hurt') speed *= 0.3;
     let tx = ix * speed, tz = iz * speed;
     if (this.action === 'roll') {
@@ -199,7 +275,7 @@ export class Player {
     this.vel.z = damp(this.vel.z, tz, accel, dt);
 
     // facing
-    if (this.action === 'attack' || this.action === 'block' || this.action === 'gather') {
+    if (this.action === 'attack' || this.action === 'block' || this.action === 'gather' || this.action === 'aim') {
       this.yaw = dampAngle(this.yaw, intent.aimYaw, 14, dt);
     } else if (mag > 0.05 && this.action !== 'roll') {
       this.yaw = dampAngle(this.yaw, Math.atan2(ix, iz), this.swimming ? 6 : 12, dt);
@@ -207,25 +283,45 @@ export class Player {
     if (this.action === 'roll' && this.actionTime < 0.05 && mag > 0.05) this.yaw = Math.atan2(ix, iz);
     this.forward.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
 
-    // stamina
-    if (this.sprinting && (Math.hypot(this.vel.x, this.vel.z) > 2)) this.useStamina((this.swimming ? 9 : 14) * dt);
-    else if (this.action !== 'block' && !acting) this.stamina = Math.min(this.maxStamina, this.stamina + (this.swimming ? 6 : 22) * dt);
-
     // ---- vertical ----
     const ground = this.collision.groundAt(this.pos.x, this.pos.z, this.pos.y, 0.55, 0.3);
     const depth = waterLevel - ground.y;
     this.wading = clamp((depth - 0.25) / 0.9, 0, 1);
     this.swimming = depth > 1.15;
+    const swimInput = !frozen && (mag > 0.1 || !!intent.rise || !!intent.dive);
+
+    // stamina: on land only running costs; in deep water every stroke costs, floating still recovers
+    if (this.swimming) {
+      if (!this.exhausted && swimInput) {
+        const rate = (this.sprinting ? SWIM.staminaSprint : SWIM.staminaMove) + (intent.rise || intent.dive ? SWIM.staminaVertical : 0);
+        this.stamina = Math.max(0, this.stamina - rate * this.rollCostMul * dt);
+        if (this.stamina <= 0) { this.exhausted = true; this.onExhausted(); }
+      } else if (!swimInput) {
+        this.stamina = Math.min(this.maxStamina, this.stamina + (this.underwater ? SWIM.staminaIdleRegen : SWIM.staminaSurfaceRegen) * dt);
+      }
+      if (this.exhausted && this.stamina >= SWIM.recoverAt) this.exhausted = false;
+    } else {
+      this.exhausted = false;
+      if (this.sprinting && Math.hypot(this.vel.x, this.vel.z) > 2) this.useStamina(9 * this.rollCostMul * dt);
+      else if (this.action !== 'block') this.stamina = Math.min(this.maxStamina, this.stamina + 20 * dt);
+    }
+
     if (this.swimming) {
       if (!this.wasSwimming) this.onSplash();
-      const targetY = waterLevel - 1.05;
-      this.pos.y = damp(this.pos.y, targetY, 6, dt);
-      this.vel.y = 0;
+      const surfaceY = waterLevel - 1.05;
+      let vy: number;
+      if (this.exhausted) vy = -SWIM.sinkSpeed; // no strength left: sinks
+      else if (intent.dive && !frozen && depth > 2.2) vy = -SWIM.diveSpeed;
+      else if (intent.rise && !frozen) vy = SWIM.riseSpeed;
+      else vy = clamp((surfaceY - this.pos.y) * 1.6, -1, 1.8); // natural buoyancy
+      this.vel.y = vy;
+      this.pos.y = clamp(this.pos.y + vy * dt, ground.y, surfaceY);
       this.grounded = false;
-      if (intent.jump && !frozen && depth < 1.5) { this.vel.y = 5; this.pos.y += 0.1; this.swimming = false; }
+      // climbing out on a shallow shore
+      if (intent.jump && !frozen && !this.exhausted && depth < 1.5 && this.pos.y > surfaceY - 0.3) { this.vel.y = 5; this.pos.y += 0.1; this.swimming = false; }
     } else {
-      if (this.grounded && intent.jump && !frozen && this.stamina > 8 && this.action !== 'roll') {
-        this.vel.y = 7.2; this.grounded = false; this.useStamina(8);
+      if (this.grounded && intent.jump && !frozen && this.action !== 'roll') {
+        this.vel.y = 7.2; this.grounded = false;
       }
       this.vel.y -= 24 * dt;
       this.pos.y += this.vel.y * dt;
@@ -240,6 +336,16 @@ export class Player {
       }
     }
     this.wasSwimming = this.swimming;
+
+    // ---- breath: only the head underwater uses air; no air → drowning ----
+    this.underwater = this.swimming && this.pos.y + 1.5 < waterLevel - 0.05;
+    if (this.underwater) this.breath = Math.max(0, this.breath - SWIM.breathDrain * dt);
+    else this.breath = Math.min(SWIM.maxBreath, this.breath + SWIM.breathRefill * dt);
+    this.drowning = this.underwater && this.breath <= 0 && !this.dead;
+    if (this.drowning) {
+      this.hp = Math.max(0, this.hp - SWIM.drownDps * dt);
+      if (this.hp <= 0) { this.dead = true; this.action = 'none'; }
+    }
 
     // ---- horizontal move with slope + collider handling ----
     const nx = this.pos.x + this.vel.x * dt, nz = this.pos.z + this.vel.z * dt;
@@ -292,7 +398,11 @@ export class Player {
     // shield comes out to block; the torch goes behind it meanwhile
     const shieldUp = this.hasShield && this.action === 'block';
     this.shield.visible = shieldUp;
-    this.torch.root.visible = this.torchLit && !shieldUp;
+    this.torch.root.visible = this.torchLit && !shieldUp && this.equipped !== 'arco';
+    this.nocked.visible = this.action === 'aim';
+    // bow hangs vertical along the arm at rest, turns upright towards the target while drawing
+    this.bow.rotation.x = damp(this.bow.rotation.x, this.action === 'aim' ? Math.PI / 2 : 0.15, 12, dt);
+    this.nocked.position.z = 0.62 - 0.52 * this.draw;
     if (this.equipped === 'vara') {
       const tip = this.toolMeshes.get('vara')?.getObjectByName('rodTip');
       this.object.updateMatrixWorld(true);

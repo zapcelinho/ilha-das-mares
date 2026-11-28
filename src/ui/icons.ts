@@ -2,7 +2,7 @@
 // Every icon is a small 3D "product shot" taken once at load time with a dedicated offscreen renderer.
 import * as THREE from 'three';
 import { COL, crystalGeo, facet, merge, oreGeo, paint, rockGeo, shellGeo, solid, tf } from '../render/geo';
-import { buildShield, buildTool, buildTorchModel } from '../entities/toolModels';
+import { buildArrow, buildBow, buildShield, buildTool, buildTorchModel } from '../entities/toolModels';
 import { prop } from '../render/assets';
 import { ITEMS, type ItemId, type ToolId } from '../gameplay/items';
 import { rng, range } from '../core/math';
@@ -112,6 +112,58 @@ function buildModel(id: IconId): THREE.Object3D {
         }
       } else g.add(mesh(solid(new THREE.IcosahedronGeometry(0.4, 1).scale(1.6, 0.8, 0.5), roasted ? 0xc9783e : 0xf08a3a)));
       g.rotation.z = 0.25;
+      break;
+    }
+    case 'arco': {
+      const b = buildBow();
+      b.rotation.set(0, 0, 0); b.position.set(0, 0, 0);
+      g.add(b);
+      // a nocked arrow across the grip reads as "bow" at icon size
+      const a = buildArrow(); a.rotation.set(0, Math.PI / 2, 0); a.position.set(-0.32, 0, 0); g.add(a);
+      g.rotation.set(0, 0.35, -0.55);
+      break;
+    }
+    case 'flecha': {
+      for (let k = 0; k < 3; k++) {
+        const a = buildArrow();
+        a.rotation.set(-Math.PI / 2 + 0.25, 0, (k - 1) * 0.22);
+        a.position.set((k - 1) * 0.06, -0.38, 0);
+        g.add(a);
+      }
+      g.rotation.z = -0.6;
+      break;
+    }
+    case 'couro': {
+      // a folded hide: two jittered slabs, warm brown with a lighter edge
+      const hide = (seed: number) => paint(facet(new THREE.BoxGeometry(0.9, 0.06, 0.62, 4, 1, 3), seed, 0.04), (c, n) =>
+        (n.y > 0.5 ? new THREE.Color(0x9a6238).lerp(new THREE.Color(0xb87a48), Math.abs(Math.sin(c.x * 7 + c.z * 5))) : new THREE.Color(0x6e4228)));
+      const a = mesh(hide(3)); const b = mesh(hide(4)); b.position.set(0.05, 0.08, 0.04); b.rotation.set(0.08, 0.3, -0.06);
+      const tie = mesh(solid(new THREE.TorusGeometry(0.2, 0.025, 4, 12).rotateY(Math.PI / 2).scale(1, 0.5, 1.5), COL.rope)); tie.position.y = 0.06;
+      g.add(a, b, tie);
+      g.rotation.set(0.5, 0.3, 0);
+      break;
+    }
+    case 'seda': {
+      const ball = mesh(paint(facet(new THREE.IcosahedronGeometry(0.34, 1)), (_c, n) => new THREE.Color(0xf6f2ea).lerp(new THREE.Color(0xd8d0e8), Math.max(0, -n.y))), mat({ roughness: 0.35 }));
+      g.add(ball);
+      for (let k = 0; k < 4; k++) {
+        const r = mesh(solid(new THREE.TorusGeometry(0.345, 0.012, 3, 24), 0xffffff), mat({ roughness: 0.3 }));
+        r.rotation.set(k * 0.8, k * 1.1, 0); g.add(r);
+      }
+      const thread = mesh(solid(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 4), 0xffffff)); thread.position.set(0.35, -0.3, 0); thread.rotation.z = 0.6; g.add(thread);
+      break;
+    }
+    case 'gibao': {
+      const leather = (c: number) => mat({ color: c, vertexColors: false });
+      const body = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.34, 0.4, 0.75, 8, 1, true), 2, 0.01), leather(0x8a5634));
+      body.material.side = THREE.DoubleSide;
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.05, 5, 14).rotateX(Math.PI / 2), leather(0x6e4228)); collar.position.y = 0.38;
+      for (const s of [-1, 1]) {
+        const sh = new THREE.Mesh(facet(new THREE.SphereGeometry(0.16, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2)), leather(0x9a6238));
+        sh.position.set(0.3 * s, 0.3, 0); sh.rotation.z = -0.6 * s; g.add(sh);
+      }
+      const lace = mesh(solid(new THREE.BoxGeometry(0.03, 0.55, 0.02), 0xf1e6cf)); lace.position.set(0, 0.02, 0.37);
+      g.add(body, collar, lace);
       break;
     }
     case 'machado': case 'picareta': case 'porrete': case 'lanca': case 'vara': {

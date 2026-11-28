@@ -31,6 +31,9 @@ Em `public/models/itens/` e `public/models/cenario/`, carregados por `src/render
 | Cauldron, Bench_1, Barrel, Bags, Bag_Open, Package_1, Crate, MarketStand_1 (em `public/models/cenario/`) | caldeirão, banco, barris, sacos, caixote e barraca de troca do acampamento | Quaternius — Medieval Village Pack | CC0 1.0 |
 | Boat, BoatWSail, Dock_Stairs (em `public/models/mar/`) | bote da Dona Nai, veleiro ancorado e escada do píer | Quaternius — Ships Pack / Cute Fish Pack | CC0 1.0 |
 | Dolphin, Manta_ray, Shark, Whale (em `public/models/mar/`) | golfinhos, arraia, tubarão e baleia no mar aberto | Quaternius — Fish Pack | CC0 1.0 |
+| Bow_Wooden, Arrow (em `public/models/itens/`) | arco de madeira e flechas (ponta recolorida para pedra) | Quaternius — Medieval Weapons Pack | CC0 1.0 |
+| Horse (em `public/models/criaturas/`) | Caju, o cavalo da Manuella (cores ajustadas; sela e manta feitas por código) | Quaternius — Animals Pack | CC0 1.0 |
+| Wolf, Spider, Snake (em `public/models/criaturas/`) | lobos (pelagem recolorida), aranhas e cobras | Quaternius — Animals Pack / Easy Enemies Pack | CC0 1.0 |
 
 Autor: [Quaternius](https://quaternius.com) (domínio público, crédito opcional). Arquivos obtidos do espelho
 [trebeljahr/quaternius-showcase](https://github.com/trebeljahr/quaternius-showcase). Algumas cores foram ajustadas no

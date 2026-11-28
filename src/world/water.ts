@@ -48,6 +48,7 @@ export class Water {
     const m = new THREE.ShaderMaterial({
       uniforms,
       transparent: true,
+      side: THREE.DoubleSide, // the surface is visible from below when diving
       fog: true,
       vertexShader: /* glsl */ `
         uniform float uTime, uLevel, uSwell, uHalf;
@@ -122,6 +123,12 @@ export class Water {
           alpha = max(alpha, foam * 0.95);
           alpha = mix(alpha, 1.0, fres * 0.35);
           gl_FragColor = vec4(col, alpha);
+          if (cameraPosition.y < uLevel - 0.02) {
+            // seen from below: a bright, rippling ceiling (total internal reflection hides the world above)
+            float rip = 0.75 + 0.25 * waves(vW.xz * 1.6);
+            vec3 under = vec3(0.32, 0.72, 0.74) * (uAmbient + uSunColor * 0.55) * rip;
+            gl_FragColor = vec4(under, 0.94);
+          }
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           #include <fog_fragment>

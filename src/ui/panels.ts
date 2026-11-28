@@ -126,7 +126,7 @@ export class Panels {
       <div class="name-row"><span>Nome</span><input id="pc-name-input" class="mk-label" maxlength="18" value="${escapeHtml(this.host.playerName())}" /></div>
       <h3 class="h">Explorador — Nível ${p.level}</h3>
       <div class="skills"><div class="row"><span class="nm">Sobrevivência</span><div class="bar"><div style="width:${(p.xp / xpForLevel(p.level)) * 100}%"></div></div><span>Nv ${p.level}</span></div></div>
-      <p class="desc">Vida máxima ${p.maxHp} · Fôlego ${p.maxStamina}</p>
+      <p class="desc">Vida máxima ${p.maxHp} · Energia ${p.maxStamina}</p>
       <p class="desc">O nível de sobrevivência sobe com tudo o que você faz: explorar, coletar, lutar e fabricar. Ele define se você aguenta estar num lugar.</p></div>
       <div><h3 class="h">Profissões</h3><div class="skills">${rows}</div>
       <p class="desc">Profissões evoluem com a prática. Um dia, ninguém dominará todas — e precisaremos uns dos outros.</p></div></div>`;

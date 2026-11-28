@@ -8,13 +8,18 @@ import { mergeStaticChildren } from './render/geo';
 import { CollisionWorld } from './world/collision';
 import { buildTerrain, buildGroundTexture, buildHeightTexture, heightAt, surfaceAt, terrainUniforms } from './world/terrain';
 import { GrassField } from './world/grass';
+import { Archery } from './gameplay/archery';
+import { Creature, type CreatureKind } from './entities/creature';
+import { Horse, HORSE } from './entities/horse';
+import { Manuella } from './entities/manuella';
+import { forestMask, scatter } from './world/scatter';
 import { Water } from './world/water';
 import { Environment } from './world/environment';
 import { buildDecor } from './world/decor';
 import { buildStructures, type Structures } from './world/structures';
-import { POI, REGIONS, TIDE_POOLS, type V2 } from './world/layout';
+import { MANUELLA, POI, REGIONS, TIDE_POOLS, type V2 } from './world/layout';
 import { CYCLES, daysUntilHour, daysUntilLowTide, formatClock, hourOf, moonPhase, moonPhaseName, tideAmplitude, tideLevel, tideName } from './world/cycles';
-import { Player, type MoveIntent } from './entities/player';
+import { Player, SWIM, type MoveIntent } from './entities/player';
 import { Crab } from './entities/crab';
 import { Npc } from './entities/npc';
 import { Fauna } from './entities/fauna';
@@ -59,6 +64,8 @@ import { buildCampProps } from './world/campProps';
 type State = 'loading' | 'intro' | 'menu' | 'play' | 'panel' | 'dialog' | 'photo' | 'dead' | 'rest' | 'cutscene';
 
 const $ = (id: string) => document.getElementById(id)!;
+const _underCol = new THREE.Color();
+type Enemy = Crab | Creature;
 const START_DAYS = 3 + 14 / 24; // day 3, 14:00 — the full moon arrives tomorrow night
 
 export class Game {
@@ -76,7 +83,8 @@ export class Game {
   particles = new Particles(700);
   player!: Player;
   npc!: Npc;
-  crabs: Crab[] = [];
+  /** every hostile: crabs, the bosses and the wild creatures (same combat surface) */
+  crabs: Enemy[] = [];
   guardian!: Crab;
   fauna = new Fauna();
   seaLife: SeaLife | null = null;
@@ -136,6 +144,10 @@ export class Game {
   pond: THREE.Mesh | null = null;
   private pools: { mesh: THREE.Mesh; level: number }[] = [];
   grass!: GrassField;
+  readonly archery = new Archery();
+  manuella!: Manuella;
+  horse!: Horse;
+  private hoofPhase = 0;
   private hudTick = 0;
   private decorGlow!: THREE.MeshStandardMaterial;
   private underwater = 0;
@@ -184,7 +196,7 @@ export class Game {
     const heightTex = buildHeightTexture(256);
     this.water = new Water(heightTex);
     this.grass = new GrassField(buildGroundTexture(512), heightTex);
-    this.scene.add(this.grass.mesh);
+    this.scene.add(this.grass.mesh, this.archery.group);
     this.scene.add(this.water.group);
     this.env = new Environment(this.scene, this.water);
     progress(0.4, 'Plantando o bosque…');
@@ -239,13 +251,19 @@ export class Game {
     this.scene.add(this.player.object);
     this.npc = new Npc(this.collision);
     this.npc.addTo(this.scene);
+    this.manuella = new Manuella(this.collision);
+    this.scene.add(this.manuella.object, this.manuella.corral);
+    this.horse = new Horse(this.collision);
+    this.horse.place(this.manuella.horseHome.x, this.manuella.horseHome.z, Math.PI);
+    this.horse.home.copy(this.horse.pos);
+    this.scene.add(this.horse.object);
     this.spawnCrabs();
     this.camRig = new CameraRig(this.camera, this.collision);
     this.wirePlayer();
     this.inv.onChange = (id, d) => { if (d > 0) this.hud.pickup(id, d); this.hud.hotbarUpdate(this.player.equipped, (t) => this.owns(t)); };
     this.prog.onLevelUp = (lvl) => {
       this.audio.levelUp();
-      this.hud.toast(`Nível de sobrevivência <b>${lvl}</b> — vida e fôlego aumentaram<br><small>+1 ponto de habilidade · abra a árvore com <span class="kbd">J</span></small>`, 4.5, true);
+      this.hud.toast(`Nível de sobrevivência <b>${lvl}</b> — vida e energia aumentaram<br><small>+1 ponto de habilidade · abra a árvore com <span class="kbd">J</span></small>`, 4.5, true);
       this.applySkills();
       this.player.hp = this.player.maxHp;
     };
@@ -305,10 +323,29 @@ export class Game {
     this.crabs.push(this.sentinel);
     for (const c of this.crabs) {
       this.scene.add(c.object);
-      c.onAttack = (cr) => this.crabAttack(cr);
-      c.onAlert = () => { this.audio.crabAlert(); this.combatTimer = 6; };
-      c.onDeath = (cr) => this.crabDied(cr);
+      (c as Crab).onAttack = (cr) => this.crabAttack(cr);
+      (c as Crab).onAlert = () => { this.audio.crabAlert(); this.combatTimer = 6; };
+      (c as Crab).onDeath = (cr) => this.crabDied(cr);
     }
+    this.spawnCreatures();
+  }
+
+  /** wolves in the woods, spiders around the cliff, snakes in the tall grass — none near the camp */
+  private spawnCreatures() {
+    const safe = [{ p: POI.camp, r: 48 }, { p: MANUELLA.corral, r: 22 }];
+    const add = (kind: CreatureKind, spots: { x: number; z: number; y: number }[], perSpot = 1) => {
+      for (const s of spots) for (let k = 0; k < perSpot; k++) {
+        const c = new Creature(kind, new THREE.Vector3(s.x + k * 1.6, s.y, s.z + k * 1.2));
+        c.onAttack = (cr) => this.crabAttack(cr);
+        c.onAlert = () => { this.audio.crabAlert(); this.combatTimer = 6; };
+        c.onDeath = (cr) => this.crabDied(cr);
+        this.scene.add(c.object);
+        this.crabs.push(c);
+      }
+    };
+    add('lobo', scatter({ count: 4, seed: 4401, minH: 3, maxH: 30, minNormalY: 0.85, area: { center: POI.forest, radius: 70 }, mask: (x, z) => forestMask(x, z), minSpacing: 30, keepOut: safe }), 2);
+    add('aranha', scatter({ count: 5, seed: 4402, minH: 4, maxH: 30, minNormalY: 0.7, area: { center: POI.cliff, radius: 55 }, minSpacing: 14, keepOut: safe }));
+    add('cobra', scatter({ count: 6, seed: 4403, minH: 2.8, maxH: 8, minNormalY: 0.85, minSpacing: 18, keepOut: safe }));
   }
 
   private wirePlayer() {
@@ -321,6 +358,7 @@ export class Game {
     };
     p.onLand = (v) => { this.audio.land(); if (v > 9) this.camRig.addShake(0.3); };
     p.onSplash = () => { this.audio.splash(); this.particles.burst(new THREE.Vector3(p.pos.x, this.env.waterLevel, p.pos.z), 14, 0xe8fbff, { speed: 2.5, up: 4, size: 0.08 }); };
+    p.onExhausted = () => this.hud.toast('Sem energia para nadar! Pare de se mexer para recuperar e voltar à superfície.', 3.5);
     p.onStrike = (kind) => this.onStrike(kind);
   }
 
@@ -420,6 +458,10 @@ export class Game {
     this.inv.load({});
     this.prog.load({ level: 1, xp: 0, skills: { lenhador: { level: 1, xp: 0 }, mineracao: { level: 1, xp: 0 }, coleta: { level: 1, xp: 0 }, combate: { level: 1, xp: 0 }, exploracao: { level: 1, xp: 0 } } });
     this.quests.index = 0;
+    this.player.mounted = false;
+    this.horse.mode = 'free';
+    this.horse.place(this.manuella.horseHome.x, this.manuella.horseHome.z, Math.PI);
+    this.horse.home.copy(this.horse.pos);
     this.player.teleport(POI.playerStart[0], POI.playerStart[1], Math.PI * 0.85);
     this.player.hp = this.player.maxHp = this.prog.maxHp;
     this.player.maxStamina = this.prog.maxStamina; this.player.stamina = this.player.maxStamina;
@@ -657,7 +699,7 @@ export class Game {
     if (a === 'lume' && this.lumeLeft > 0) { this.lumeLeft = 0; this.cooldowns.lume = 0.5; return; }
     const mana = this.manaCost(a);
     if (mana && this.mana < mana) { this.audio.denied(); this.hud.toast(`Mana insuficiente (${Math.floor(this.mana)}/${mana}).`, 1.6); return; }
-    if (def.stamina && p.stamina < def.stamina) { this.audio.denied(); this.hud.toast('Fôlego insuficiente.', 1.4); return; }
+    if (def.stamina && p.stamina < def.stamina) { this.audio.denied(); this.hud.toast('Energia insuficiente.', 1.4); return; }
     const pow = this.spellPower();
     const at = p.pos.clone();
     switch (a) {
@@ -949,13 +991,157 @@ export class Game {
     }
   }
 
-  private crabAttack(c: Crab) {
+  // ======================= horse =======================
+  private mount() {
+    const p = this.player;
+    if (p.dead || p.swimming || (p.action !== 'none' && p.action !== 'block')) return;
+    this.endFishing();
+    p.endBlock();
+    p.mounted = true;
+    this.crouchOn = false;
+    this.horse.mode = 'ridden';
+    this.audio.whoosh();
+    if (!this.flags.has('rode_once')) {
+      this.flags.add('rode_once');
+      this.hud.toast(`<b>Shift</b> galopa · <b>Espaço</b> salta · <b>E</b> desce · com o arco dá para atirar montado`, 5);
+    }
+  }
+  /** `fall`: knocked off by a hit */
+  dismount(fall = false) {
+    const p = this.player, h = this.horse;
+    if (!p.mounted) return;
+    p.mounted = false;
+    h.mode = 'free';
+    h.home.copy(h.pos);
+    // step down on the left side
+    const sx = -Math.cos(h.yaw), sz = Math.sin(h.yaw);
+    p.teleport(h.pos.x + sx * 1.4, h.pos.z + sz * 1.4, h.yaw);
+    this.camRig.snap(p.pos);
+    if (fall) this.hud.message(`Você caiu do ${HORSE.name}!`);
+  }
+  private callHorse() {
+    const p = this.player, h = this.horse;
+    const d = h.pos.distanceTo(p.pos);
+    this.audio.uiClick();
+    if (d > 160) {
+      // too far to hear: trots in from behind you
+      h.place(p.pos.x - p.forward.x * 12, p.pos.z - p.forward.z * 12, p.yaw);
+      h.call(p.pos);
+    } else h.call(p.pos);
+    this.hud.message(`Você assobiou. ${HORSE.name} vem correndo!`);
+  }
+  private updateRiding(dt: number, intent: MoveIntent) {
+    const p = this.player, h = this.horse;
+    h.update(dt, this.env.waterLevel, { x: intent.x, z: intent.z, sprint: intent.sprint, jump: intent.jump }, p.pos);
+    p.pos.copy(h.saddle); p.pos.y -= 0.32;
+    if (p.action !== 'aim') p.yaw = h.yaw;
+    p.rideSpeed = h.speed;
+    // hoof beats
+    if (h.grounded && h.speed > 0.6) {
+      const prev = this.hoofPhase;
+      this.hoofPhase += dt * h.speed * (h.speed > 7 ? 0.32 : 0.55);
+      if (Math.floor(prev) !== Math.floor(this.hoofPhase)) this.audio.step(this.surfaceUnderPlayer(), Math.min(1, h.speed / 8));
+    }
+  }
+  private talkManuella() {
+    const m = this.manuella;
+    m.talking = true;
+    m.greet();
+    this.state = 'dialog';
+    this.ignoreUnlock = true;
+    this.input.exitLock();
+    let lines: DialogLine[];
+    let gives = false;
+    if (!this.flags.has('has_horse')) {
+      gives = true;
+      lines = [
+        { text: 'Oi! Você é quem o mar trouxe? A vó Nai falou de você a manhã inteira!' },
+        { text: `Esse aqui é o ${HORSE.name}. Ele é o meu melhor amigo… mas ele quer correr pela ilha toda, e eu ainda sou pequena pra ir longe.` },
+        { text: `Você leva ele nas suas aventuras? Ele é rápido, corajoso e sabe voltar pra casa. Prometo que ele cuida de você!` },
+        { text: 'É só chegar pertinho e apertar E pra montar. Shift faz ele galopar e Espaço faz ele pular. Se ficar longe, assobia com a tecla B que ele vem correndo!' },
+      ];
+    } else {
+      const night = this.env.night > 0.5;
+      lines = [{ text: night
+        ? `Já tá escuro… tem lobo no bosque de noite, viu? Vai com o ${HORSE.name} que é mais rápido!`
+        : `Cuida bem do ${HORSE.name}, tá? Ele adora galopar na areia quando a maré tá baixa.` }];
+    }
+    this.dialog.start('Manuella', lines, () => {
+      m.talking = false;
+      if (gives && !this.flags.has('has_horse')) {
+        this.flags.add('has_horse');
+        this.audio.quest();
+        this.hud.toast(`${HORSE.name} agora é seu companheiro!<br><small>E perto dele para montar · B para chamar</small>`, 5, true);
+        this.save(false);
+      }
+      if (this.state === 'dialog') { this.state = 'play'; this.input.requestLock(); }
+    });
+  }
+
+  // ======================= archery =======================
+  /** where the crosshair points: first creature or ground along the camera ray (max 90 m) */
+  private aimPoint(): THREE.Vector3 {
+    const o = this.camera.position, d = new THREE.Vector3();
+    this.camera.getWorldDirection(d);
+    let best = 90;
+    for (const c of this.crabs) {
+      if (!c.alive || !c.object.visible) continue;
+      const center = c.pos.clone(); center.y += c.radius * 0.8;
+      const t = center.clone().sub(o).dot(d);
+      if (t < 1 || t > best) continue;
+      if (o.clone().addScaledVector(d, t).distanceTo(center) < c.radius + 0.3) best = t;
+    }
+    for (let t = 2; t < best; t += 1) {
+      const p = o.clone().addScaledVector(d, t);
+      if (p.y < this.groundY(p.x, p.z)) { best = t; break; }
+    }
+    return o.clone().addScaledVector(d, best);
+  }
+  private shootArrow(draw: number) {
+    const p = this.player;
+    if (!this.inv.remove('flecha')) return;
+    const origin = p.pos.clone().add(new THREE.Vector3(p.forward.x * 0.45, 1.45, p.forward.z * 0.45));
+    const target = this.aimPoint();
+    const dist = origin.distanceTo(target);
+    const dir = target.clone().sub(origin).normalize();
+    // a little lift so long shots land where the crosshair is
+    dir.y += 0.012 * Math.min(1, dist / 40);
+    const speed = 20 + 34 * draw;
+    const dmg = (9 + 23 * draw) * (this.skills.has('alcance') ? 1.1 : 1) * (this.skills.has('certeiro') ? 1.3 : 1);
+    this.archery.fire(origin, dir, speed, dmg);
+    this.audio.whoosh();
+    this.prog.gain('combate', 1);
+    if (!this.inv.has('flecha')) this.hud.message('Acabaram as flechas.');
+  }
+  private updateArchery(dt: number) {
+    const p = this.player;
+    const picked = this.archery.update(dt, (x, z) => this.groundY(x, z), this.crabs, (t, dmg, at) => {
+      const c = t as Crab;
+      const stunned = c.state === 'stunned';
+      const dealt = c.takeHit(dmg, p.pos, 1);
+      this.hud.damageNumber(at, this.camera, String(dealt), stunned || dmg > 26 ? 'crit' : '');
+      this.particles.burst(at, 8, 0xffd39a, { speed: 3, up: 2, size: 0.06 });
+      this.audio.hit();
+      if (this.skills.has('certeiro') && c.alive && dmg > 24) c.stun();
+      this.prog.gain('combate', 3);
+      this.combatTimer = 6;
+    }, p.pos);
+    if (picked > 0) { this.inv.add('flecha', picked); }
+    // camera tucks in and the view narrows while drawing
+    this.camRig.aiming = p.action === 'aim';
+    const fovT = this.settings.fov - 14 * this.camRig.aimK;
+    if (Math.abs(this.camera.fov - fovT) > 0.05) { this.camera.fov = fovT; this.camera.updateProjectionMatrix(); }
+  }
+
+  private crabAttack(c: Enemy) {
     const p = this.player;
     if (p.dead) return;
     const dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z;
     const d = Math.hypot(dx, dz);
-    this.audio.crabClack();
-    if (d > c.radius + 1.5 || Math.abs(p.pos.y - c.pos.y) > 2) return;
+    if (c instanceof Crab) this.audio.crabClack(); else this.audio.whoosh();
+    const reach = c instanceof Creature ? c.spec.reach : 1.5;
+    if (d > c.radius + reach || Math.abs(p.pos.y - c.pos.y) > 2) return;
+    if (p.mounted) { this.dismount(true); }
     const facingCrab = (-dx * p.forward.x + -dz * p.forward.z) / (d || 1) > 0.3;
     const head = p.pos.clone().add(new THREE.Vector3(0, 1.6, 0));
     if (p.invuln > 0 && p.action === 'roll') { this.hud.damageNumber(head, this.camera, 'Esquiva!', 'weak'); return; }
@@ -969,7 +1155,7 @@ export class Game {
       this.hitStop = 0.12;
       return;
     }
-    const taken = this.skills.has('casca') ? 0.85 : 1;
+    const taken = (this.skills.has('casca') ? 0.85 : 1) * (this.inv.has('gibao') ? 0.8 : 1);
     if (p.blocking && facingCrab) {
       const shield = this.inv.has('escudo');
       p.useStamina(shield ? 10 : 18);
@@ -988,7 +1174,7 @@ export class Game {
     }
   }
 
-  private crabDied(c: Crab) {
+  private crabDied(c: Enemy) {
     this.audio.crabDie();
     this.particles.burst(c.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 22, 0xa496ae, { speed: 4, up: 5, size: 0.12 });
     if (c === this.sentinel) {
@@ -1003,6 +1189,14 @@ export class Game {
       c.respawnAt = 1e12;
       setTimeout(() => { if (!c.alive) c.object.visible = false; }, 2500);
       this.save(false);
+      return;
+    }
+    if (c instanceof Creature) {
+      this.prog.gain('combate', c.spec.xp);
+      for (const [id, n] of c.rollDrops()) this.inv.add(id, n);
+      this.audio.pickup();
+      c.respawnAt = this.time + c.spec.respawn;
+      setTimeout(() => { if (!c.alive) c.object.visible = false; }, 3500);
       return;
     }
     this.prog.gain('combate', c.guardian ? 60 : 18);
@@ -1065,8 +1259,14 @@ export class Game {
     const p = this.player;
     const pos = p.pos;
     const near = (x: number, z: number, r: number) => Math.hypot(x - pos.x, z - pos.z) < r;
+    if (p.mounted) return { label: `Descer do ${HORSE.name}`, act: () => this.dismount() };
     // NPC
     if (near(this.npc.pos.x, this.npc.pos.z, 2.6) && Math.abs(this.npc.pos.y - pos.y) < 2) return { label: `Conversar com ${this.npc.name}`, act: () => this.talkNpc() };
+    if (near(this.manuella.pos.x, this.manuella.pos.z, 2.4)) return { label: 'Conversar com Manuella', act: () => this.talkManuella() };
+    if (near(this.horse.pos.x, this.horse.pos.z, 2.6) && !p.swimming) {
+      if (this.flags.has('has_horse')) return { label: `Montar no ${HORSE.name}`, act: () => this.mount() };
+      return { label: `${HORSE.name} é o cavalo da Manuella — fale com ela`, warn: true, act: () => {} };
+    }
     // fragments
     for (const f of this.structures.fragments) {
       if (this.flags.has(`frag_${f.id}`) || !f.mesh.visible) continue;
@@ -1458,7 +1658,8 @@ export class Game {
     const d: SaveData = {
       version: 1, savedAt: Date.now(), days: this.days,
       player: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, hp: p.hp, equipped: p.equipped },
-      inventory: this.inv.toJSON(), progression: this.prog.toJSON(), quest: this.quests.index,
+      inventory: this.inv.toJSON(), progression: this.prog.toJSON(), quest: this.quests.index, questId: this.quests.current.id,
+      horse: { x: this.horse.pos.x, z: this.horse.pos.z, yaw: this.horse.yaw },
       flags: [...this.flags, ...[...this.discovered].map((r) => `region_${r}`)], resources: this.resources.toJSON(this.time) as [number, number][], playTime: this.playTime,
       marks: this.marks, mana: this.mana,
       fires: this.fires.toJSON(), skills: this.skills.toJSON(), torch: { hours: this.torchHours, lit: this.player.torchLit },
@@ -1478,9 +1679,14 @@ export class Game {
     this.player.setTorch(!!s.torch?.lit && this.torchHours > 0);
     this.pillarSeq = s.sky?.pillars ?? [];
     this.prog.load(s.progression as any);
-    this.quests.index = s.quest;
+    {
+      // saves from before the Manuella step stored only the index: shift it past the new step
+      const byId = s.questId ? QUESTS.findIndex((q) => q.id === s.questId) : -1;
+      this.quests.index = byId >= 0 ? byId : s.quest >= 1 ? s.quest + 1 : s.quest;
+    }
     this.flags = new Set(s.flags.filter((f) => !f.startsWith('region_')));
     this.discovered = new Set(s.flags.filter((f) => f.startsWith('region_')).map((f) => f.slice(7)));
+    if (s.horse && this.flags.has('has_horse')) { this.horse.place(s.horse.x, s.horse.z, s.horse.yaw); this.horse.home.copy(this.horse.pos); }
     this.resources.load(s.resources, this.time);
     this.player.maxHp = this.prog.maxHp + this.amuletBonus();
     this.player.maxStamina = this.prog.maxStamina;
@@ -1674,6 +1880,12 @@ export class Game {
     this.env.update(this.days, rawDt, this.time, focus, this.camera, this.pipeline.renderer);
     this.underwater = damp(this.underwater, this.camera.position.y < this.env.waterLevel - 0.05 ? 1 : 0, 10, rawDt);
     this.pipeline.setUnderwater(this.underwater * 0.6);
+    if (this.underwater > 0.01) {
+      // under the surface: short turquoise visibility
+      const f = this.env.fog;
+      f.color.lerp(_underCol.setRGB(0.12, 0.42, 0.48), this.underwater);
+      f.density = f.density + (0.06 - f.density) * this.underwater;
+    }
     {
       const sd = this.env.sunDir;
       const up = smoothstep(-0.04, 0.08, sd.y);
@@ -1720,6 +1932,7 @@ export class Game {
     else if (k('KeyP')) this.enterPhoto();
     if (k('KeyH')) { this.settings.hudHidden = !this.settings.hudHidden; this.hud.hidden = this.settings.hudHidden; saveSettings(this.settings); }
     if (k('KeyT')) this.toggleTorch();
+    if (k('KeyB') && this.flags.has('has_horse') && !this.player.mounted) this.callHorse();
     for (const a of ABILITY_ORDER) if (k(ABILITIES[a].code)) this.castAbility(a);
     if (k('KeyV')) { this.camRig.firstPerson = !this.camRig.firstPerson; }
     if (k('KeyF')) this.useItem(this.inv.has('tonico') && this.player.hp < this.player.maxHp * 0.4 ? 'tonico' : this.inv.has('peixe_assado') ? 'peixe_assado' : this.inv.has('fruta') ? 'fruta' : this.inv.has('bandagem') ? 'bandagem' : 'peixe');
@@ -1757,7 +1970,8 @@ export class Game {
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
     // C toggles crouching: stays down until C is pressed again
-    if (this.state === 'play' && (i.wasPressed('KeyC') || i.padPressed(11))) this.crouchOn = !this.crouchOn;
+    // in deep water C/Ctrl dive and Space swims up instead
+    if (this.state === 'play' && !p.swimming && (i.wasPressed('KeyC') || i.padPressed(11))) this.crouchOn = !this.crouchOn;
     if (p.swimming) this.crouchOn = false;
     this.touch.setCrouch(this.crouchOn);
     const fwd = new THREE.Vector3(this.camRig.lookDir.x, 0, this.camRig.lookDir.z).normalize();
@@ -1768,16 +1982,29 @@ export class Game {
       jump: i.wasPressed('Space') || i.padPressed(0),
       crouch: this.crouchOn,
       aimYaw: this.camRig.aimYaw,
+      rise: this.state === 'play' && (i.isDown('Space') || i.pad(0)),
+      dive: this.state === 'play' && (i.isDown('KeyC') || i.isDown('ControlLeft') || i.pad(11)),
     };
     if (this.state === 'play' && !p.dead) {
-      if ((i.mouseClicked(0) || i.padPressed(2)) && (i.locked || i.usingPad || i.usingTouch) && (p.equipped === 'vara' || this.fishing)) this.fishClick();
-      else if ((i.mouseClicked(0) || i.padPressed(2)) && (i.locked || i.usingPad || i.usingTouch)) {
+      const ready = i.locked || i.usingPad || i.usingTouch;
+      if (p.equipped === 'arco' && !this.fishing) {
+        // bow: press to start drawing, hold to pull harder, release to shoot
+        if ((i.mouseClicked(0) || i.padPressed(2)) && ready && p.action !== 'aim') {
+          if (!this.inv.has('flecha')) { this.audio.denied(); this.hud.toast('Sem flechas. Fabrique no inventário (madeira, pedra e fibra).', 2.4); }
+          else if (p.startAim(true)) this.audio.uiHover();
+        }
+        if (p.action === 'aim' && !(i.mouse(0) || i.pad(2))) {
+          const d = p.releaseAim();
+          if (d !== null && d > 0.15) this.shootArrow(d);
+        }
+      } else if ((i.mouseClicked(0) || i.padPressed(2)) && ready && !p.mounted && (p.equipped === 'vara' || this.fishing)) this.fishClick();
+      else if ((i.mouseClicked(0) || i.padPressed(2)) && ready && !p.mounted) {
         const target = this.resources.findTarget(p.pos, p.forward, this.env.night > 0.5, TOOLS[p.equipped].reach);
         const nearCrab = this.crabs.some((c) => c.alive && c.state !== 'disguised' && c.pos.distanceTo(p.pos) < 6);
         if (target && !nearCrab && RES[target.type].tools !== 'any' && (RES[target.type].tools as ToolId[]).includes(p.equipped)) this.startGather(target);
         else if (p.startAction('attack')) this.audio.whoosh();
       }
-      if (i.mouse(2) || i.pad(4)) { if (p.action !== 'block' && p.action !== 'roll') p.startAction('block'); }
+      if ((i.mouse(2) || i.pad(4)) && !p.mounted) { if (p.action !== 'block' && p.action !== 'roll' && p.action !== 'aim') p.startAction('block'); }
       else p.endBlock();
       if (i.wasPressed('KeyQ') || i.wasPressed('AltLeft') || i.padPressed(1)) { if (p.startAction('roll')) this.audio.whoosh(); }
       const target = this.interactTarget();
@@ -1787,10 +2014,19 @@ export class Game {
     } else this.hud.setPrompt(null);
 
     p.hasShield = this.inv.has('escudo');
+    if (p.mounted) this.updateRiding(dt, intent);
+    this.camRig.extraDist = p.mounted ? 2.4 : 0;
     p.update(dt, intent, this.env.waterLevel);
+    this.hud.breath(p.breath, SWIM.maxBreath, p.exhausted, p.drowning);
+    this.camRig.allowUnderwater = p.underwater;
+    if (p.dead && this.state === 'play') {
+      this.hud.toast(p.drowning ? 'Você ficou sem ar…' : 'Você caiu…', 2.5);
+      this.onDeath();
+    }
     this.updateFishing(dt, Math.hypot(intent.x, intent.z) > 0.3 || intent.jump);
     this.mana = Math.min(this.maxMana, this.mana + dt * (this.env.night > 0.5 ? 2 : 1) * (this.skills.has('mente') ? 1.5 : 1));
     this.updateAbilities(dt, this.frameHours);
+    this.updateArchery(dt);
     // fell off the sky island: the sea catches you, the portal pulls you back
     if (this.flags.has('reached_sky') && p.pos.y < SANCTUARY.y - 40 && Math.hypot(p.pos.x - SANCTUARY.x, p.pos.z - SANCTUARY.z) < 40) {
       this.player.damage(10);
@@ -1827,6 +2063,9 @@ export class Game {
     this.fauna.update(dt, this.time, night, this.env.rain);
     this.seaLife?.update(dt, this.time, night, this.env.waterLevel);
     this.npc.update(dt, this.days, p.pos, this.env.waterLevel);
+    this.manuella.update(dt, p.pos);
+    this.manuella.object.visible = this.manuella.pos.distanceTo(p.pos) < 110 || this.state === 'menu';
+    if (!p.mounted) this.horse.update(dt, this.env.waterLevel, null, p.pos);
     {
       // grass carpet follows the camera, biased forward so the view ahead is full
       const cam = this.camera.position, fwd = new THREE.Vector3();
@@ -1859,7 +2098,8 @@ export class Game {
         if (!near && c.state === 'disguised') continue;
         const submerged = this.env.waterLevel - heightAt(c.pos.x, c.pos.z) > (c.guardian ? 1.3 : 0.8) && c.state === 'disguised';
         c.nightBoost = night > 0.5 ? 1.5 : 1;
-        c.update(dt, p.pos, !p.dead, this.collision, (x, z) => heightAt(x, z), !submerged && this.state === 'play');
+        if (c instanceof Creature) c.aggroRange = night > 0.5 ? c.spec.aggroNight : c.spec.aggroDay;
+        c.update(dt, p.pos, !p.dead, this.collision, (x, z) => heightAt(x, z), !submerged && this.state === 'play', this.env.waterLevel);
       }
       const g = this.guardian, sn = this.sentinel;
       const snEngaged = this.sentinelAwake && sn.alive && sn.pos.distanceTo(p.pos) < 30;

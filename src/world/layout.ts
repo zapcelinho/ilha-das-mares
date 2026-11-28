@@ -49,3 +49,11 @@ export const PATHS: V2[][] = [
 export const TIDE_POOLS: [number, number, number][] = [
   [96, 22, 4.5], [104, 50, 3.5], [116, 58, 5], [88, 40, 3], [132, 46, 4], [110, 8, 3.8], [124, 66, 3.2], [140, 34, 2.8],
 ];
+
+/** Manuella's corral (first mount), a short walk inland from the camp. Adjust here if the terrain changes. */
+export const MANUELLA = {
+  corral: [-36, 76] as V2,
+  radius: 7,
+  /** gate opening faces the camp */
+  gateYaw: 0,
+};

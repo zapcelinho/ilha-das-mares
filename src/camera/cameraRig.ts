@@ -15,6 +15,14 @@ export class CameraRig {
   /** over-the-shoulder offsets (meters) */
   shoulderSide = 0.65;
   shoulderUp = 0.45;
+  /** the player is diving: the camera may follow below the surface */
+  allowUnderwater = false;
+  /** drawing the bow: camera tucks closer over the shoulder */
+  aiming = false;
+  aimK = 0;
+  /** extra pull-back (e.g. on horseback) */
+  extraDist = 0;
+  private extraK = 0;
   private target = new THREE.Vector3();
   private shake = 0;
   private shakeT = 0;
@@ -50,7 +58,8 @@ export class CameraRig {
     } else {
       // over-the-shoulder pivot: above and to the right of the head, so the hero sits lower-left
       // on screen and the crosshair in the middle stays clear (classic third-person framing)
-      const zoomK = clamp((this.distance - 2.2) / 3, 0.45, 1);
+      this.aimK = damp(this.aimK, this.aiming ? 1 : 0, 10, dt);
+      const zoomK = clamp((this.distance - 2.2) / 3, 0.45, 1) * (1 + 0.35 * this.aimK);
       const pivot = _pivot.copy(eye);
       pivot.y += this.shoulderUp * zoomK;
       pivot.x += -this.lookDir.z * this.shoulderSide * zoomK;
@@ -58,15 +67,17 @@ export class CameraRig {
       // keep the pivot itself out of walls/terrain
       if (this.collision.pointBlocked(pivot, 0.2)) pivot.copy(eye);
       // collision: march out until blocked
-      let allowed = this.distance;
+      this.extraK = damp(this.extraK, this.extraDist, 3, dt);
+      const want = (this.distance + this.extraK) * (1 - 0.42 * this.aimK);
+      let allowed = want;
       const p = _p;
-      for (let d = 0.4; d <= this.distance; d += 0.2) {
+      for (let d = 0.4; d <= want; d += 0.2) {
         p.copy(pivot).addScaledVector(dir, d);
         if (this.collision.pointBlocked(p, 0.25)) { allowed = Math.max(0.6, d - 0.25); break; }
       }
       this.curDist = allowed < this.curDist ? allowed : damp(this.curDist, allowed, 4, dt);
       this.camera.position.copy(pivot).addScaledVector(dir, this.curDist);
-      const minY = Math.max(heightAt(this.camera.position.x, this.camera.position.z) + 0.3, waterLevel + 0.25);
+      const minY = Math.max(heightAt(this.camera.position.x, this.camera.position.z) + 0.3, this.allowUnderwater ? -999 : waterLevel + 0.25);
       if (this.camera.position.y < minY) this.camera.position.y = minY;
       // look straight along the aim direction through the pivot
       const lookAt = _look.copy(pivot).addScaledVector(this.lookDir, 6);

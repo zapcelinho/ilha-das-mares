@@ -22,14 +22,15 @@ Requisitos: Node.js 20+ (testado com 24.18) e um navegador com WebGL 2 (Chrome, 
 | --- | --- | --- |
 | Mover | W A S D | Analógico esquerdo |
 | Câmera | Mouse (clique na tela para capturar) | Analógico direito |
-| Correr | Shift | L3 |
-| Pular / subir na água | Espaço | A |
-| Agachar / levantar (alterna) | C | R3 |
-| Atacar / usar ferramenta | Botão esquerdo | X |
+| Correr (só correr gasta energia) | Shift | L3 |
+| Pular · na água: subir (segurar) | Espaço | A |
+| Agachar / levantar (alterna) · na água: mergulhar (segurar) | C ou Ctrl | R3 |
+| Atacar / usar ferramenta · com o arco: segurar para puxar, soltar para atirar | Botão esquerdo | X |
 | Bloquear (aparar no tempo certo) | Botão direito (segurar) | LB |
 | Esquivar (rolar) | Q | B |
-| Interagir / coletar | E | Y |
-| Ferramentas (6 = vara de pesca) | 1 – 6 (ou Shift + roda) | — |
+| Interagir / coletar · montar e descer do cavalo | E | Y |
+| Chamar o cavalo (assobio) | B | — |
+| Ferramentas (6 = vara de pesca, 7 = arco) | 1 – 7 (ou Shift + roda) | — |
 | Comer / curar (prefere peixe assado) | F | — |
 | Inventário e fabricação | Tab ou I | Start |
 | Mapa | M | Select |
@@ -55,6 +56,22 @@ de pedra (a do acampamento e as que você monta) guarda até 18 h de fogo e quei
 mas guarda só 8 h. Monte fogueiras novas clicando no kit dentro do inventário — onde houver fogo aceso dá para descansar,
 salvar e refazer a árvore de habilidades. A maré alta apaga fogueiras montadas perto do mar. A **tocha** (T) ilumina por
 cerca de 4 horas do jogo e apaga na água.
+
+**Cavalo:** logo no começo, siga para o curral perto do acampamento: a pequena **Manuella** (neta da Dona Nai) te dá o
+**Caju**, seu primeiro cavalo. **E** perto dele monta e desce; **Shift** galopa; **Espaço** salta; **B** assobia e ele vem
+correndo. Ele não entra em água funda. Dá para atirar com o arco montado.
+
+**Arco e flechas:** fabrique o **arco** (madeira e fibra) e **flechas** (madeira, pedra e fibra, 6 por vez). Equipe com 7,
+segure o botão esquerdo para puxar a corda — a câmera aproxima — e solte para atirar. Quanto mais puxar, mais longe e mais
+forte. Flechas cravadas no chão às vezes dá para recolher passando por cima.
+
+**Energia e fôlego:** a **energia** (barra amarela) só gasta correndo — pular, atacar e rolar são livres. Na água funda
+nadar também gasta energia; se ela acaba, você afunda. Fique parado para recuperar e boiar de volta. O **fôlego** (barra
+azul-clara) só gasta com a cabeça embaixo d'água (uns 20 s); se acabar, você começa a se afogar. Mergulhe segurando **C**
+(ou Ctrl) e suba segurando **Espaço**.
+
+**Criaturas:** **lobos** em dupla no bosque (mais ousados à noite, deixam couro), **aranhas** em volta do penhasco
+(deixam seda) e **cobras** escondidas no capim. Com 4 couros e 2 sedas dá para costurar o **gibão de couro** (−20% de dano).
 
 **Pesca e escudo:** fabrique a **vara de pesca** (madeira e fibra), equipe com 6 e clique de frente para o mar ou a
 lagoa. Quando a boia afundar, clique de novo rápido. Andar recolhe a linha. À noite e na maré alta os peixes mordem

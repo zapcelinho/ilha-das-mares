@@ -3,7 +3,8 @@ export type ItemId =
   | 'madeira' | 'pedra' | 'fibra' | 'fruta' | 'concha' | 'cobre' | 'flor_lume' | 'fragmento'
   | 'machado' | 'picareta' | 'porrete' | 'lanca' | 'tonico' | 'bandagem' | 'amuleto'
   | 'lenha' | 'tocha' | 'fogueira_madeira' | 'fogueira_pedra' | 'nucleo'
-  | 'escudo' | 'vara' | 'peixe' | 'peixe_assado';
+  | 'escudo' | 'vara' | 'peixe' | 'peixe_assado'
+  | 'arco' | 'flecha' | 'couro' | 'seda' | 'gibao';
 
 export interface ItemDef {
   id: ItemId; name: string; desc: string; /** <img> markup filled at load by ui/icons.ts (3D-rendered) */ icon: string; kind: 'recurso' | 'ferramenta' | 'consumivel' | 'especial' | 'construcao';
@@ -35,6 +36,11 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   peixe: { id: 'peixe', name: 'Peixe cru', desc: 'Dá para comer assim, mas assado na fogueira rende muito mais.', icon: '', kind: 'consumivel', heal: 8 },
   peixe_assado: { id: 'peixe_assado', name: 'Peixe assado', desc: 'Quentinho, do jeito que a Dona Nai faz. Recupera bastante vida.', icon: '', kind: 'consumivel', heal: 45 },
   nucleo: { id: 'nucleo', name: 'Núcleo celeste', desc: 'Um coração de luz que zumbe baixinho. Não é pedra, não é cristal: é uma máquina.', icon: '', kind: 'especial' },
+  arco: { id: 'arco', name: 'Arco de madeira', desc: 'Equipe (7), segure o botão esquerdo para puxar a corda e solte para atirar. Quanto mais puxar, mais longe e mais forte. Precisa de flechas.', icon: '', kind: 'ferramenta' },
+  flecha: { id: 'flecha', name: 'Flecha', desc: 'Haste de madeira com ponta de pedra. Às vezes dá para recolher do chão depois do tiro.', icon: '', kind: 'recurso' },
+  couro: { id: 'couro', name: 'Couro de lobo', desc: 'Pele grossa deixada pelos lobos do bosque.', icon: '', kind: 'recurso' },
+  seda: { id: 'seda', name: 'Seda de aranha', desc: 'Fio fino e muito resistente das aranhas do penhasco.', icon: '', kind: 'recurso' },
+  gibao: { id: 'gibao', name: 'Gibão de couro', desc: 'Roupa de couro costurada com seda: você recebe 20% menos dano.', icon: '', kind: 'especial' },
 };
 
 export interface Recipe { out: ItemId; qty: number; needs: Partial<Record<ItemId, number>>; unique?: boolean }
@@ -48,6 +54,9 @@ export const RECIPES: Recipe[] = [
   { out: 'amuleto', qty: 1, needs: { concha: 5, fibra: 2, cobre: 1 }, unique: true },
   { out: 'escudo', qty: 1, needs: { madeira: 5, fibra: 3, cobre: 1 }, unique: true },
   { out: 'vara', qty: 1, needs: { madeira: 2, fibra: 4 }, unique: true },
+  { out: 'arco', qty: 1, needs: { madeira: 3, fibra: 4 }, unique: true },
+  { out: 'flecha', qty: 6, needs: { madeira: 1, pedra: 1, fibra: 1 } },
+  { out: 'gibao', qty: 1, needs: { couro: 4, seda: 2 }, unique: true },
   { out: 'lenha', qty: 3, needs: { madeira: 2 } },
   { out: 'tocha', qty: 1, needs: { madeira: 1, fibra: 2, lenha: 1 } },
   { out: 'fogueira_madeira', qty: 1, needs: { madeira: 3, lenha: 2, fibra: 1 } },
@@ -62,7 +71,7 @@ export const FIRE = {
 } as const;
 
 /** Weapon/tool stats. 'mao' = bare hands. */
-export type ToolId = 'mao' | 'machado' | 'picareta' | 'porrete' | 'lanca' | 'vara';
+export type ToolId = 'mao' | 'machado' | 'picareta' | 'porrete' | 'lanca' | 'vara' | 'arco';
 export const TOOLS: Record<ToolId, { name: string; damage: number; reach: number; speed: number; stoneBonus: number }> = {
   mao: { name: 'Mãos', damage: 6, reach: 1.7, speed: 0.42, stoneBonus: 1 },
   machado: { name: 'Machado de pedra', damage: 12, reach: 2.0, speed: 0.55, stoneBonus: 1 },
@@ -70,5 +79,6 @@ export const TOOLS: Record<ToolId, { name: string; damage: number; reach: number
   porrete: { name: 'Porrete', damage: 15, reach: 2.0, speed: 0.6, stoneBonus: 1.5 },
   lanca: { name: 'Lança', damage: 18, reach: 2.8, speed: 0.58, stoneBonus: 1 },
   vara: { name: 'Vara de pesca', damage: 3, reach: 1.7, speed: 0.5, stoneBonus: 1 },
+  arco: { name: 'Arco de madeira', damage: 4, reach: 1.6, speed: 0.5, stoneBonus: 1 },
 };
-export const HOTBAR: ToolId[] = ['mao', 'machado', 'picareta', 'porrete', 'lanca', 'vara'];
+export const HOTBAR: ToolId[] = ['mao', 'machado', 'picareta', 'porrete', 'lanca', 'vara', 'arco'];

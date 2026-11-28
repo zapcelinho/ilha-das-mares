@@ -35,6 +35,14 @@ export class Hud {
     apply(value);
   }
   private mpFill = $('mp-fill'); private mpText = $('mp-text');
+  private brBar = $('br-bar'); private brFill = $('br-fill'); private stBar = this.stFill.parentElement!;
+  /** breath bar (only while it is not full) + exhausted stamina warning */
+  breath(v: number, max: number, exhausted: boolean, drowning: boolean) {
+    this.put('brv', v < max - 0.5 ? '1' : '0', (s) => this.brBar.classList.toggle('hidden', s === '0'));
+    this.put('br', ((v / max) * 100).toFixed(1), (s) => (this.brFill.style.width = `${s}%`));
+    this.put('brd', drowning ? '1' : '0', (s) => this.brBar.classList.toggle('low', s === '1'));
+    this.put('stx', exhausted ? '1' : '0', (s) => this.stBar.classList.toggle('exhausted', s === '1'));
+  }
   private hpBar = this.hpFill.parentElement!;
   private xpFill = $('xp-fill'); private xpText = $('xp-text');
   private nameEl = $('pc-name');

@@ -3,7 +3,28 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e numeração [SemVer](https://semver.org/lang/pt-BR/):
 `MAIOR.MENOR.CORREÇÃO`. Enquanto o jogo estiver em protótipo, a versão fica em `0.x`.
 
-## [Não lançado]
+## [Não lançado] — v0.3 "Ação e montaria"
+
+Resultado do primeiro teste com jogador: explorar, coletar e fabricar estão divertidos; faltava ação, arma à distância,
+monstros, montaria e um nado de verdade.
+
+### Adicionado
+- **Manuella** e o **Caju**: a neta da Dona Nai dá o primeiro cavalo logo no início (nova missão "Um amigo de quatro
+  patas"). Montar/descer (E), galopar (Shift), saltar (Espaço), chamar com assobio (B), sela com manta coral, curral.
+- **Arco e flechas**: puxar segurando o botão, soltar para atirar; força e alcance pela puxada; câmera aproxima ao mirar;
+  flechas cravam no chão e às vezes podem ser recolhidas; dá para atirar montado.
+- **Monstros novos** com animação: lobos em dupla no bosque (mais ousados à noite), aranhas do penhasco e cobras do capim.
+- Itens **couro**, **seda** e **gibão de couro** (−20% de dano).
+- **Nado com fôlego**: mergulhar (C/Ctrl) e subir (Espaço); fôlego só gasta com a cabeça submersa; sem energia o
+  personagem afunda, parado recupera e boia; sem fôlego, se afoga. Vista submersa com névoa turquesa e superfície por baixo.
+- Barra de fôlego no HUD; aviso quando a energia acaba na água.
+
+### Alterado
+- **Energia** (antes chamada de "fôlego") só gasta correndo e nadando: pular, atacar e rolar são livres; corrida gasta menos.
+- O salvamento guarda a missão pelo nome (saves antigos são convertidos sozinhos) e a posição do cavalo.
+- Créditos com os novos modelos Quaternius (CC0).
+
+## Base de produção (2026-11-28)
 
 ### Adicionado
 - `CLAUDE.md` com o contexto do projeto para continuar de qualquer conta.
