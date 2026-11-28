@@ -25,12 +25,12 @@ export const BRANCHES: Record<Branch, { name: string; color: string; desc: strin
 export const SKILL_TREE: SkillNode[] = [
   { id: 'golpe_firme', branch: 'combate', tier: 1, cost: 1, icon: '💪', name: 'Golpe firme', desc: '+15% de dano corpo a corpo.' },
   { id: 'casca', branch: 'combate', tier: 2, cost: 1, icon: '🛡️', name: 'Pele de casca', desc: 'Recebe 15% menos dano.' },
-  { id: 'folego', branch: 'combate', tier: 3, cost: 1, icon: '🫁', name: 'Fôlego de guerreiro', desc: '+25 de fôlego máximo.' },
-  { id: 'aparar', branch: 'combate', tier: 4, cost: 2, icon: '🤺', name: 'Mestre do aparar', desc: 'Janela de aparar 60% maior; aparar devolve 20 de fôlego.' },
-  { id: 'giro', branch: 'combate', tier: 5, cost: 2, icon: '🌪️', ability: 'giro', name: 'Golpe giratório', desc: 'Habilidade (R): gira a arma e acerta tudo ao redor. 25 de fôlego, recarga 7 s.' },
+  { id: 'folego', branch: 'combate', tier: 3, cost: 1, icon: '🫁', name: 'Vigor de guerreiro', desc: '+25 de energia máxima.' },
+  { id: 'aparar', branch: 'combate', tier: 4, cost: 2, icon: '🤺', name: 'Mestre do aparar', desc: 'Janela de aparar 60% maior; aparar devolve 20 de energia.' },
+  { id: 'giro', branch: 'combate', tier: 5, cost: 2, icon: '🌪️', ability: 'giro', name: 'Golpe giratório', desc: 'Habilidade (R): gira a arma e acerta tudo ao redor. 25 de energia, recarga 7 s.' },
 
   { id: 'alcance', branch: 'distancia', tier: 1, cost: 1, icon: '📏', name: 'Olho de águia', desc: '+25% de alcance dos ataques.' },
-  { id: 'passos', branch: 'distancia', tier: 2, cost: 1, icon: '🪶', name: 'Passos leves', desc: 'Esquivar gasta 35% menos fôlego.' },
+  { id: 'passos', branch: 'distancia', tier: 2, cost: 1, icon: '🪶', name: 'Passos leves', desc: 'Correr e nadar gastam 35% menos energia.' },
   { id: 'arremesso', branch: 'distancia', tier: 3, cost: 1, icon: '🪨', ability: 'arremesso', name: 'Arremesso', desc: 'Habilidade (G): arremessa uma pedra na direção da câmera. Gasta 1 pedra, recarga 2,5 s.' },
   { id: 'corrida', branch: 'distancia', tier: 4, cost: 2, icon: '🏃', name: 'Corredor da costa', desc: 'Anda e corre 12% mais rápido.' },
   { id: 'certeiro', branch: 'distancia', tier: 5, cost: 2, icon: '🎯', name: 'Tiro certeiro', desc: 'Arremessos causam 60% mais dano e atordoam.' },

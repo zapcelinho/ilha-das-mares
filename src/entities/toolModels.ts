@@ -127,3 +127,73 @@ export function buildTool(id: ToolId): THREE.Object3D | null {
   m.position.set(0, -0.02, -0.04);
   return m;
 }
+
+/** Stone-age arrow (Quaternius model, steel tip recoloured to flint); points along +Z from its nock. */
+export function buildArrow(): THREE.Object3D {
+  const holder = new THREE.Group();
+  const g = prop('Arrow', { recolor: { Steel: STONE.Steel, LightSteel: STONE.LightSteel, Red: 0xf2665a } });
+  if (g) {
+    // scale by the longest side (the shaft), whatever axis the file uses
+    g.updateMatrixWorld(true);
+    let b = new THREE.Box3().setFromObject(g);
+    const size = b.getSize(new THREE.Vector3());
+    g.scale.multiplyScalar(0.78 / Math.max(size.x, size.y, size.z));
+    // lay the shaft along +Z
+    if (size.y >= size.x && size.y >= size.z) g.rotation.x = Math.PI / 2;
+    else if (size.x >= size.z) g.rotation.y = Math.PI / 2;
+    // the stone tip (recoloured steel) must point forward
+    g.updateMatrixWorld(true);
+    let tipZ = 0, n = 0;
+    g.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const mats = ([] as THREE.Material[]).concat(m.material);
+      if (mats.some((mt) => (mt as THREE.MeshStandardMaterial).color?.getHex() === STONE.Steel || (mt as THREE.MeshStandardMaterial).color?.getHex() === STONE.LightSteel)) {
+        tipZ += new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3()).z; n++;
+      }
+    });
+    b = new THREE.Box3().setFromObject(g);
+    // flip in an outer pivot (an Euler tweak on g itself would not reliably reverse the shaft)
+    const pivot = new THREE.Group();
+    pivot.add(g);
+    if (n && tipZ / n < (b.min.z + b.max.z) / 2) pivot.rotation.y = Math.PI;
+    pivot.updateMatrixWorld(true);
+    b = new THREE.Box3().setFromObject(pivot);
+    const shift = new THREE.Group();
+    shift.add(pivot);
+    shift.position.set(-(b.min.x + b.max.x) / 2, -(b.min.y + b.max.y) / 2, -b.min.z); // nock at the origin
+    holder.add(shift);
+  } else {
+    const shaft = paint(facet(new THREE.CylinderGeometry(0.012, 0.012, 0.74, 5)), () => COL.wood);
+    const tip = paint(facet(new THREE.ConeGeometry(0.03, 0.09, 4)), () => COL.rockLight);
+    const fl = solid(new THREE.BoxGeometry(0.004, 0.09, 0.06), 0xf2665a);
+    const m = new THREE.Mesh(merge([tf(shaft, [0, 0.37, 0]), tf(tip, [0, 0.78, 0]), tf(fl, [0, 0.05, 0])]), MAT.painted);
+    m.rotation.x = Math.PI / 2;
+    holder.add(m);
+  }
+  holder.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = true; });
+  return holder;
+}
+
+/** Wooden bow held in the LEFT fist, limbs vertical, facing forward. */
+export function buildBow(): THREE.Object3D {
+  const holder = new THREE.Group();
+  const g = prop('Bow_Wooden', { recolor: { White: 0xf1e6cf } });
+  if (g) {
+    fitHeight(g, 1.15);
+    g.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(g);
+    const c = b.getCenter(new THREE.Vector3());
+    g.position.sub(c); // grip at the fist
+    holder.add(g);
+  } else {
+    const limb = paint(facet(new THREE.TorusGeometry(0.55, 0.022, 4, 12, Math.PI * 0.9)), () => COL.wood);
+    limb.rotateZ(Math.PI / 2 - Math.PI * 0.45);
+    holder.add(new THREE.Mesh(limb, MAT.painted));
+  }
+  holder.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = true; });
+  // hanging from the hand (arm down) the bow points forward: rotate so its plane faces the target when the arm is raised
+  holder.rotation.set(Math.PI / 2, 0, 0);
+  holder.position.set(0, -0.03, 0.02);
+  return holder;
+}

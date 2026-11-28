@@ -399,3 +399,11 @@ body.touch-ui .boss { top: 52px; width: 300px; }
     border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; font-size: 13px; white-space: nowrap; backdrop-filter: blur(6px); }
   .cover-art { object-position: 22% 40%; }
 }
+
+/* breath underwater + exhausted energy */
+.bar.br { height: 9px; }
+.bar.br span { font-size: 8px; top: -1px; left: 8px; right: auto; }
+#br-fill { background: linear-gradient(90deg, #3fb4d8, #7fe0f0 60%, #d8fbff); }
+.bar.br.low { animation: hpLow .6s ease infinite; }
+.bar.st.exhausted #st-fill { background: linear-gradient(90deg, #a03a30, #e0524a); }
+.bar.st.exhausted { animation: hpLow .8s ease infinite; }

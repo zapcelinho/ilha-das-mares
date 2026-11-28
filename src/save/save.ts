@@ -17,6 +17,9 @@ export interface SaveData {
   skills?: { learned: string[]; resets: number };
   torch?: { hours: number; lit: boolean };
   sky?: { pillars: string[] };
+  /** quest by id (index shifts when steps are inserted); horse spot */
+  questId?: string;
+  horse?: { x: number; z: number; yaw: number };
 }
 
 const KEY = 'ilha-das-mares:save:v1';

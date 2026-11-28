@@ -8,7 +8,7 @@ import { lightUniforms } from '../render/materials';
 
 export interface CharacterLook {
   skin: number; tunic: number; stripe: number; pants: number; cuff: number; sandal: number;
-  hair: number; hairLight?: number; rope: number; bag: number; hairStyle: 'spiky' | 'bun'; scale: number; bagSide?: boolean;
+  hair: number; hairLight?: number; rope: number; bag: number; hairStyle: 'spiky' | 'bun' | 'pigtails'; scale: number; bagSide?: boolean;
 }
 export const EXPLORER: CharacterLook = {
   skin: 0xeab08a, tunic: 0xf1e6d0, stripe: 0xc8573e, pants: 0x6f8a3e, cuff: 0x7f9a4a, sandal: 0x7a4626,
@@ -19,10 +19,15 @@ export const ELDER: CharacterLook = {
   hair: 0xe8e4ee, rope: 0xf2665a, bag: 0xa0703c, hairStyle: 'bun', scale: 0.95,
 };
 
-export type ActionKind = 'none' | 'attack' | 'gather' | 'roll' | 'hurt' | 'interact' | 'block' | 'drink' | 'wave' | 'fish';
+export const MANUELLA_LOOK: CharacterLook = {
+  skin: 0xf0bd96, tunic: 0xf4a6b8, stripe: 0xf2665a, pants: 0xa894c1, cuff: 0xb8a6d0, sandal: 0x8a5634,
+  hair: 0x4a2a1c, hairLight: 0x6e3c22, rope: 0xfbe3c4, bag: 0x9a6238, hairStyle: 'pigtails', scale: 0.72,
+};
+
+export type ActionKind = 'none' | 'attack' | 'gather' | 'roll' | 'hurt' | 'interact' | 'block' | 'drink' | 'wave' | 'fish' | 'aim';
 export interface AnimInput {
   speed: number; grounded: boolean; swimming: boolean; crouch: boolean; vy: number;
-  action: ActionKind; actionT: number; combo: number; sitting?: boolean;
+  action: ActionKind; actionT: number; combo: number; sitting?: boolean; riding?: boolean;
 }
 
 /** Soft rim light tinted by the sun/moon colour: characters read clearly against the scenery. */
@@ -289,6 +294,22 @@ export class CharacterRig {
         c.scale.set(1, 1, 0.7);
         hairParts.push(c);
       });
+    } else if (look.hairStyle === 'pigtails') {
+      // fringe + two bunches tied with coral ribbons (Manuella)
+      for (const [x, rz] of [[0.07, -0.35], [-0.07, 0.35], [0, 0]] as [number, number][]) {
+        const f = mesh(facet(new THREE.ConeGeometry(0.075, 0.16, 6, 1), 30, 0.003), M.hair, [x, 0.31, 0.15], this.head);
+        f.rotation.set(1.5, 0, rz); f.scale.z = 0.6; hairParts.push(f);
+      }
+      for (const s of [1, -1]) {
+        const tail = mesh(facet(new THREE.IcosahedronGeometry(0.085, 1), 40 + s, 0.006), M.hair, [0.22 * s, 0.13, -0.06], this.head);
+        tail.scale.set(0.85, 1.45, 0.85); tail.rotation.z = 0.35 * s; hairParts.push(tail);
+        const tip = mesh(facet(new THREE.ConeGeometry(0.06, 0.16, 6), 50 + s, 0.004), M.hairLight ?? M.hair, [0.25 * s, 0.0, -0.06], this.head);
+        tip.rotation.set(Math.PI, 0, -0.2 * s); hairParts.push(tip);
+        const ribbon = mesh(new THREE.TorusGeometry(0.035, 0.016, 5, 10), M.stripe, [0.2 * s, 0.22, -0.06], this.head);
+        ribbon.rotation.set(0, Math.PI / 2, 0.3 * s); hairParts.push(ribbon);
+        const bowL = mesh(facet(new THREE.ConeGeometry(0.04, 0.07, 4)), M.stripe, [0.2 * s, 0.22, -0.02], this.head);
+        bowL.rotation.set(Math.PI / 2, 0, 0); hairParts.push(bowL);
+      }
     } else {
       const bun = mesh(facet(new THREE.IcosahedronGeometry(0.1, 1), 4, 0.008), M.hair, [0, 0.3, -0.17], this.head);
       hairParts.push(bun);
@@ -475,6 +496,23 @@ export class CharacterRig {
         shRx = -0.9; shLx = -0.9; elR = -0.6; elL = -0.6; shLz = -0.2; shRz = 0.2;
         break;
       }
+      case 'aim': {
+        // archer: bow arm straight at the target, string hand pulled back towards the cheek (t = draw 0..1)
+        const k = smoothstep(0, 0.25, t);
+        shLx = shLx * (1 - k) - 1.52 * k; shLz = shLz * (1 - k) + 0.12 * k; elL = elL * (1 - k);
+        shRx = shRx * (1 - k) - 1.45 * k; shRz = shRz * (1 - k) - 0.55 * k;
+        elR = elR * (1 - k) - (0.7 + 1.6 * t) * k;
+        spineY += 0.18 * k; headY -= 0.1 * k;
+        break;
+      }
+    }
+    // riding: astride the saddle, knees gripping, hands on the reins
+    let legZ = 0;
+    if (a.riding) {
+      bodyYOverride = 0.06 + Math.sin(this.time * (a.speed > 6 ? 11 : 6)) * Math.min(0.05, a.speed * 0.006);
+      legLx = -1.0; legRx = -1.0; kneeL = 1.35; kneeR = 1.35; ankL = 0.2; ankR = 0.2; legZ = 0.42;
+      bodyPitch = a.speed > 6 ? 0.28 : 0.08;
+      if (a.action !== 'aim') { shLx = -0.75; shRx = -0.75; elL = -0.7; elR = -0.7; shLz = 0.1; shRz = -0.1; }
     }
 
     // ---------- ground contact: the lower foot touches the ground, so bent knees lower the hips ----------
@@ -490,7 +528,7 @@ export class CharacterRig {
     this.body.position.y = sm.bodyY;
     this.body.rotation.x = bodyPitch + rollX;
     this.hips.rotation.set(0, hipY, hipZ);
-    this.legL.rotation.x = legLx; this.legR.rotation.x = legRx;
+    this.legL.rotation.set(legLx, 0, legZ); this.legR.rotation.set(legRx, 0, -legZ);
     this.kneeL.rotation.x = kneeL; this.kneeR.rotation.x = kneeR;
     this.footL.rotation.x = ankL; this.footR.rotation.x = ankR;
     this.shoulderL.rotation.set(shLx, 0, shLz);

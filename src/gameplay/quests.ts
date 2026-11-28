@@ -1,6 +1,6 @@
 // Data-driven main quest ("Capítulo I — O que a maré esconde"). Add steps by appending to QUESTS.
 import type { Inventory } from './inventory';
-import { POI, type V2 } from '../world/layout';
+import { MANUELLA, POI, type V2 } from '../world/layout';
 
 export interface QuestCtx {
   inv: Inventory;
@@ -26,6 +26,12 @@ export const QUESTS: QuestStep[] = [
     detail: () => 'Converse com Dona Nai, a pescadora da enseada.',
     done: (c) => c.flags.has('talked_nai'),
     marker: (c) => c.npcPos, xp: 20,
+  },
+  {
+    id: 'manuella', title: 'Um amigo de quatro patas',
+    detail: () => 'Siga o caminho para dentro da ilha: a pequena Manuella cuida de um cavalo no curral perto do acampamento.',
+    done: (c) => c.flags.has('has_horse'),
+    marker: () => MANUELLA.corral, xp: 25,
   },
   {
     id: 'coleta', title: 'Mãos à obra',

@@ -96,9 +96,13 @@ describe('missões', () => {
     q.update(ctx());
     expect(q.current.id).toBe('despertar');
     flags.add('talked_nai');
+    q.update(ctx());
+    expect(q.current.id).toBe('manuella'); // Manuella gives the horse right after Dona Nai
+    flags.add('has_horse');
     inv.add('madeira', 4); inv.add('pedra', 3); inv.add('fibra', 2);
     q.update(ctx());
     expect(q.current.id).toBe('machado');
+
     inv.add('machado');
     flags.add('cut_tree');
     q.update(ctx());
@@ -116,5 +120,17 @@ describe('utilitários', () => {
   it('rng determinístico e ângulos', () => {
     expect(rng(5)()).toBe(rng(5)());
     expect(wrapAngle(Math.PI * 3)).toBeCloseTo(Math.PI);
+  });
+});
+
+describe('nado e energia', () => {
+  it('fôlego dura uns 20 s embaixo d\'água e volta rápido na superfície', async () => {
+    const { SWIM } = await import('../src/entities/player');
+    expect(SWIM.maxBreath / SWIM.breathDrain).toBeGreaterThan(18);
+    expect(SWIM.maxBreath / SWIM.breathDrain).toBeLessThan(30);
+    expect(SWIM.breathRefill).toBeGreaterThan(SWIM.breathDrain * 4);
+    // parado na água recupera energia; só volta a nadar depois de recuperar um pouco
+    expect(SWIM.staminaIdleRegen).toBeGreaterThan(0);
+    expect(SWIM.recoverAt).toBeGreaterThan(0);
   });
 });

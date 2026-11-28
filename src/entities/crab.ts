@@ -208,7 +208,7 @@ export class Crab {
   }
   stun() { if (this.alive) { this.set('stunned'); this.flash = 0.5; } }
 
-  update(dt: number, player: THREE.Vector3, playerAlive: boolean, collision: CollisionWorld, groundAt: (x: number, z: number) => number, active: boolean) {
+  update(dt: number, player: THREE.Vector3, playerAlive: boolean, collision: CollisionWorld, groundAt: (x: number, z: number) => number, active: boolean, _waterLevel?: number) {
     this.stateT += dt;
     const toP = this._toP.set(player.x - this.pos.x, 0, player.z - this.pos.z);
     const dist = toP.length();

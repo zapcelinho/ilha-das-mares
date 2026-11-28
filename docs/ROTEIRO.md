@@ -15,7 +15,28 @@ O risco agora é **continuar adicionando coisas sem saber se o núcleo é divert
 
 ---
 
-## Portão 1 — teste com jogadores (próximo passo)
+## Primeiro teste (28/11, o próprio dono jogando)
+
+- **Divertido:** explorar, coletar e fabricar.
+- **Faltava:** ação, arma à distância, mais monstros, montaria logo no início (cavalo dado pela Manuella).
+- **Trava:** o mapa acaba rápido — precisa crescer muito, a ponto de parecer infinito; falta interagir com o cenário
+  (cavar, construir casa).
+- **Ajustes:** energia gastava rápido e em tudo (agora só correndo); nado precisa de fôlego e de afundar sem energia.
+
+Entregas decididas a partir desse teste:
+
+| Versão | Conteúdo | Situação |
+| --- | --- | --- |
+| v0.3 Ação e montaria | Energia só correndo, nado com fôlego, arco e flechas, lobos/aranhas/cobras, Manuella e o cavalo Caju | Em revisão (PR) |
+| v0.4 Mundo sem fim | Arquipélago gerado em blocos que carregam conforme você navega/cavalga, biomas novos, barco | A seguir |
+| v0.5 Mexer no mundo | Cavar buracos (terreno deformável), construir casa em peças nos terrenos desbloqueados | Depois |
+
+Notas técnicas para a v0.4: hoje a ilha é um mapa fixo de 440 × 440 m (terreno, água e grama dependem disso). Para
+"infinito" será preciso trocar para **blocos de terreno gerados sob demanda** (com cache e descarregamento), a água
+lendo a altura do bloco em vez de uma textura fixa, e coordenadas recentralizadas para não perder precisão longe da
+origem. É a maior mudança de engenharia do projeto — vai num PR só dela.
+
+## Portão 1 — teste com mais jogadores
 
 - [ ] 5 a 8 pessoas jogam 20 minutos sem ajuda (gravar a tela ou observar em silêncio).
 - [ ] Anotar onde travam, onde se perdem, o que repetem por vontade própria.

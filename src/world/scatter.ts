@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { distToPolyline, distToSegment, rng, type Rng } from '../core/math';
-import { PATHS, POI, type V2 } from './layout';
+import { MANUELLA, PATHS, POI, type V2 } from './layout';
 import { heightAt, normalAt } from './terrain';
 
 export interface ScatterRule {
@@ -24,6 +24,7 @@ export const KEEP_OUT: { p: V2; r: number }[] = [
   { p: POI.plaza, r: 12 },
   { p: POI.pier, r: 5 },
   { p: [POI.pier[0], POI.pier[1] + 12], r: 5 },
+  { p: MANUELLA.corral, r: MANUELLA.radius + 5 },
 ];
 
 const _n = new THREE.Vector3();
