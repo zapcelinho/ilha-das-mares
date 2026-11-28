@@ -43,7 +43,7 @@ export interface PanelHost {
 const CONTROLS: [string, string][] = [
   ['Mover', 'W A S D'], ['Câmera', 'Mouse'], ['Correr', 'Shift'], ['Pular / nadar para cima', 'Espaço'],
   ['Agachar / levantar', 'C'], ['Atacar / coletar com ferramenta', 'Botão esquerdo'], ['Bloquear (aparar no tempo certo)', 'Botão direito'],
-  ['Esquivar (rolar)', 'Q'], ['Interagir / coletar', 'E'], ['Ferramentas', '1 – 5'], ['Comer fruta', 'F'],
+  ['Esquivar (rolar)', 'Q'], ['Interagir / coletar', 'E'], ['Ferramentas (6 = vara de pesca)', '1 – 6'], ['Comer fruta', 'F'],
   ['Inventário e fabricação', 'Tab ou I'], ['Mapa', 'M'], ['Personagem', 'K'], ['Árvore de habilidades', 'J'], ['Acender / apagar a tocha', 'T'],
   ['Magias: Lume · Cura · Pulso', 'Z · X · C'], ['Golpe giratório · Arremesso', 'R · G'], ['1ª / 3ª pessoa', 'V'], ['Zoom da câmera', 'Roda do mouse'],
   ['Modo foto', 'P'], ['Ocultar HUD', 'H'], ['Pausa / menu', 'Esc'], ['Controle (gamepad)', 'Suportado: A pular, X atacar, B esquivar, Y interagir'],

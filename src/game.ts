@@ -52,6 +52,7 @@ const NAME_KEY = 'ilha-das-mares:nome';
 function loadName() { try { return localStorage.getItem(NAME_KEY) || 'Zap'; } catch { return 'Zap'; } }
 import { readSave, writeSave, type SaveData } from './save/save';
 import { iconImg, renderIcons } from './ui/icons';
+import { fitHeight, hasProp, loadProps, prop } from './render/assets';
 
 type State = 'loading' | 'intro' | 'menu' | 'play' | 'panel' | 'dialog' | 'photo' | 'dead' | 'rest' | 'cutscene';
 
@@ -169,6 +170,8 @@ export class Game {
   // ======================= boot =======================
   async boot(progress: (p: number, msg: string) => void) {
     const tick = () => new Promise((r) => setTimeout(r, 0));
+    progress(0.04, 'Separando as ferramentas…');
+    await loadProps((f) => progress(0.04 + f * 0.04, 'Separando as ferramentas…'));
     progress(0.08, 'Erguendo a ilha do mar…');
     await tick();
     const terrain = buildTerrain();
@@ -205,6 +208,7 @@ export class Game {
       this.fires = new FireSystem(this.collision, this.settings.quality === 'economico' ? 1 : 2);
       this.fires.addMain(s.campfire.pos, s.campfire.light, s.campfire.ember.material as THREE.MeshBasicMaterial, 16);
       this.scene.add(this.fires.group);
+      this.buildChestModels();
       // Chapter II: the sanctuary in the sky (shown once the door opens)
       this.sanct = buildSanctuary(this.collision);
       this.sanct.group.visible = false;
@@ -567,6 +571,13 @@ export class Game {
     const opts: { label: string; action: () => void }[] = [];
     if (lit) opts.push({ label: 'Descansar…', action: () => { next = () => this.restMenu(f); } });
     opts.push({ label: logs ? `${lit ? 'Pôr lenha' : 'Acender'} (+${fmtHours(FIRE[f.kind].perLog)}) · ${logs} lenha` : 'Sem lenha', action: () => { if (logs) this.feedFire(f); else this.hud.toast('Fabrique lenha com madeira no inventário (Tab).', 2.6); } });
+    const raw = this.inv.count('peixe');
+    if (lit && raw) opts.push({ label: `Assar peixe (${raw})`, action: () => {
+      this.inv.remove('peixe', raw); this.inv.add('peixe_assado', raw);
+      this.audio.craft(); this.prog.gain('coleta', 2 * raw);
+      this.particles.burst(new THREE.Vector3(f.pos.x, f.pos.y + 0.6, f.pos.z), 10, 0xffc070, { speed: 1, up: 2.5, size: 0.05, gravity: -0.3, life: 1.2 });
+      this.hud.message(`${iconImg('peixe_assado')} ${raw} peixe${raw > 1 ? 's' : ''} assado${raw > 1 ? 's' : ''}`);
+    } });
     if (lit && this.skills.learned.size) opts.push({ label: `Refazer árvore (${this.skills.resetCost()} conchas)`, action: () => { next = () => this.openPanel('habilidades'); } });
     if (!f.main) opts.push({ label: 'Desmontar', action: () => { this.fires.remove(f); if (f.kind === 'pedra') this.inv.add('pedra', 4); this.inv.add('madeira', 1); this.save(false); } });
     opts.push({ label: 'Sair', action: () => {} });
@@ -710,6 +721,108 @@ export class Game {
   private spinT = 0;
   /** crouch is a toggle (C / R3 / touch button) */
   private crouchOn = false;
+
+  // ======================= fishing =======================
+  private fishing: { t: number; biteAt: number; bite: number; spot: THREE.Vector3; kind: 'mar' | 'lagoa' } | null = null;
+  private bobber: THREE.Mesh | null = null;
+  private fishLine: THREE.Line | null = null;
+  private ensureFishingGear() {
+    if (this.bobber) return;
+    const g = new THREE.SphereGeometry(0.07, 10, 8);
+    const pos = g.attributes.position, col: number[] = [];
+    for (let k = 0; k < pos.count; k++) { const c = new THREE.Color(pos.getY(k) > 0.005 ? 0xe8564a : 0xfaf3e6); col.push(c.r, c.g, c.b); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    this.bobber = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }));
+    this.fishLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+      new THREE.LineBasicMaterial({ color: 0xf8f0e0, transparent: true, opacity: 0.7 }));
+    this.fishLine.frustumCulled = false;
+    this.bobber.visible = this.fishLine.visible = false;
+    this.scene.add(this.bobber, this.fishLine);
+  }
+  /** first water surface 2–5.5 m in front of the player (sea or the pond) */
+  private waterAhead(): { spot: THREE.Vector3; kind: 'mar' | 'lagoa' } | null {
+    const p = this.player, pond = this.structures.pondLevel;
+    for (let d = 2.2; d <= 5.5; d += 0.5) {
+      const x = p.pos.x + p.forward.x * d, z = p.pos.z + p.forward.z * d;
+      // top surface including piers, rocks and boats: no casting onto the deck
+      const h = this.collision.groundAt(x, z, p.pos.y + 1).y;
+      if (Math.hypot(x - POI.pond[0], z - POI.pond[1]) < 14 && h < pond - 0.2) return { spot: new THREE.Vector3(x, pond, z), kind: 'lagoa' };
+      if (h < this.env.waterLevel - 0.25) return { spot: new THREE.Vector3(x, this.env.waterLevel, z), kind: 'mar' };
+    }
+    return null;
+  }
+  private nextBite() {
+    // fish bite sooner at night and when the tide is up
+    const k = (this.env.night > 0.5 ? 0.75 : 1) * (this.env.waterLevel > 0 ? 0.8 : 1);
+    return (3.5 + Math.random() * 6) * k;
+  }
+  private fishClick() {
+    const p = this.player;
+    if (this.fishing) {
+      if (this.fishing.bite > 0) this.catchFish();
+      else this.hud.message('Você recolheu a linha.');
+      this.endFishing();
+      return;
+    }
+    if (p.swimming || this.inSky) { this.audio.denied(); return; }
+    const w = this.waterAhead();
+    if (!w) { this.audio.denied(); this.hud.toast('Fique de frente para a água (mar ou lagoa) para lançar a linha.', 2.2); return; }
+    if (!p.startFishing()) return;
+    this.ensureFishingGear();
+    this.fishing = { t: 0, biteAt: this.nextBite(), bite: 0, spot: w.spot, kind: w.kind };
+    this.audio.whoosh();
+    this.hud.message('Linha na água… espere a boia afundar e clique.');
+  }
+  private catchFish() {
+    const f = this.fishing!;
+    const names = f.kind === 'lagoa' ? ['uma carpa', 'um lambari', 'uma tilápia'] : ['um peixe-palhaço', 'um cirurgião-azul', 'um baiacu', 'uma garoupa'];
+    const n = Math.random() < (this.env.night > 0.5 ? 0.3 : 0.15) ? 2 : 1;
+    this.inv.add('peixe', n);
+    this.audio.splash(); this.audio.pickup();
+    this.particles.burst(f.spot.clone(), 14, 0xdff6ff, { speed: 2, up: 3, size: 0.05, gravity: -6, life: 0.8 });
+    this.hud.message(`${iconImg('peixe')} Você pescou ${names[Math.floor(Math.random() * names.length)]}${n > 1 ? ' — e veio outro junto!' : '!'}`);
+    this.prog.gain('coleta', 5 * n);
+  }
+  private endFishing() {
+    this.fishing = null;
+    this.player.stopFishing();
+    if (this.bobber) this.bobber.visible = false;
+    if (this.fishLine) this.fishLine.visible = false;
+  }
+  private updateFishing(dt: number, moving: boolean) {
+    const f = this.fishing, p = this.player;
+    if (!f) return;
+    if (moving || p.equipped !== 'vara' || p.swimming || p.dead || !p.fishing) {
+      if (p.action === 'hurt') this.hud.message('A linha escapou com o susto.');
+      this.endFishing();
+      return;
+    }
+    f.t += dt;
+    if (f.kind === 'mar') f.spot.y = this.env.waterLevel;
+    const bob = this.bobber!, line = this.fishLine!;
+    const cast = Math.min(1, f.t / 0.5);
+    const tip = p.rodTip;
+    // flies from the rod tip in an arc, then floats
+    const pos = new THREE.Vector3().lerpVectors(tip, f.spot, cast);
+    pos.y += Math.sin(cast * Math.PI) * 1.2;
+    if (cast >= 1) {
+      pos.y = f.spot.y + Math.sin(f.t * 2.4) * 0.025;
+      if (f.bite > 0) {
+        f.bite -= dt;
+        pos.y = f.spot.y - 0.1 + Math.sin(f.t * 30) * 0.04;
+        if (f.bite <= 0) { this.hud.message('O peixe roubou a isca… espere outro.'); f.biteAt = f.t + this.nextBite(); }
+      } else if (f.t >= f.biteAt) {
+        f.bite = 1.4;
+        this.audio.splash();
+        this.particles.burst(f.spot.clone(), 8, 0xdff6ff, { speed: 1.2, up: 2, size: 0.04, gravity: -6, life: 0.6 });
+        this.hud.message('<b>Fisgou! Clique agora!</b>');
+      }
+    }
+    bob.position.copy(pos);
+    bob.visible = line.visible = true;
+    const a = line.geometry.attributes.position as THREE.BufferAttribute;
+    a.setXYZ(0, tip.x, tip.y, tip.z); a.setXYZ(1, pos.x, pos.y + 0.06, pos.z); a.needsUpdate = true;
+  }
   /** game hours elapsed in the previous frame */
   private frameHours = 0;
   private meleeMul() { return this.skills.has('golpe_firme') ? 1.15 : 1; }
@@ -851,8 +964,9 @@ export class Game {
     }
     const taken = this.skills.has('casca') ? 0.85 : 1;
     if (p.blocking && facingCrab) {
-      p.useStamina(18);
-      const dmg = Math.round(c.damage * 0.25 * taken);
+      const shield = this.inv.has('escudo');
+      p.useStamina(shield ? 10 : 18);
+      const dmg = Math.round(c.damage * (shield ? 0.1 : 0.25) * taken);
       if (p.damage(dmg)) this.hud.damageNumber(head, this.camera, `-${dmg}`, 'weak');
       this.audio.block();
       p.pos.addScaledVector(new THREE.Vector3(dx, 0, dz).normalize(), 0.4);
@@ -1092,7 +1206,25 @@ export class Game {
     this.inv.add('concha', 4); this.inv.add('cobre', 2); this.inv.add('fibra', 3);
     this.hud.toast('Dentro do baú: conchas, cobre… e um bilhete: “A porta abre com o que cai do céu.”', 4.5);
     this.prog.gain('exploracao', 30);
-    this.structures.chest.lid.rotation.x = -1.2;
+    this.setChestOpen(true);
+  }
+
+  /** Swap the procedural islet chest for the imported closed/open pair (keeps the old one if the GLBs failed). */
+  private chestModels: { closed: THREE.Object3D; open: THREE.Object3D } | null = null;
+  private buildChestModels() {
+    if (!hasProp('Chest_Closed') || !hasProp('Chest_Open')) return;
+    const ch = this.structures.chest;
+    const closed = prop('Chest_Closed')!, open = prop('Chest_Open')!;
+    const s = fitHeight(closed, 0.78);
+    open.scale.setScalar(s);
+    for (const m of [closed, open]) { m.position.copy(ch.pos); m.rotation.y = ch.group.rotation.y; this.scene.add(m); }
+    ch.group.visible = false;
+    this.chestModels = { closed, open };
+    this.setChestOpen(false);
+  }
+  private setChestOpen(open: boolean) {
+    this.structures.chest.lid.rotation.x = open ? -1.2 : 0;
+    if (this.chestModels) { this.chestModels.closed.visible = !open; this.chestModels.open.visible = open; }
   }
 
   private openDoor() {
@@ -1138,7 +1270,7 @@ export class Game {
     if (open && this.doorAnim < 0) this.doorAnim = 99; // already open (loaded save)
     this.sanct.group.visible = open && this.doorAnim > 3;
     if (!open) { this.doorAnim = -1; d.slabL.position.z = d.pos.z - 0.95; d.slabR.position.z = d.pos.z + 0.95; }
-    if (this.flags.has('chest_open')) this.structures.chest.lid.rotation.x = -1.2;
+    this.setChestOpen(this.flags.has('chest_open'));
   }
 
   private updateDoor(dt: number) {
@@ -1583,7 +1715,7 @@ export class Game {
     if (k('KeyT')) this.toggleTorch();
     for (const a of ABILITY_ORDER) if (k(ABILITIES[a].code)) this.castAbility(a);
     if (k('KeyV')) { this.camRig.firstPerson = !this.camRig.firstPerson; }
-    if (k('KeyF')) this.useItem(this.inv.has('tonico') && this.player.hp < this.player.maxHp * 0.4 ? 'tonico' : this.inv.has('fruta') ? 'fruta' : 'bandagem');
+    if (k('KeyF')) this.useItem(this.inv.has('tonico') && this.player.hp < this.player.maxHp * 0.4 ? 'tonico' : this.inv.has('peixe_assado') ? 'peixe_assado' : this.inv.has('fruta') ? 'fruta' : this.inv.has('bandagem') ? 'bandagem' : 'peixe');
     HOTBAR.forEach((t, idx) => {
       if (k(`Digit${idx + 1}`)) {
         if (this.owns(t)) { this.player.equip(t); this.audio.uiClick(); }
@@ -1631,7 +1763,8 @@ export class Game {
       aimYaw: this.camRig.aimYaw,
     };
     if (this.state === 'play' && !p.dead) {
-      if ((i.mouseClicked(0) || i.padPressed(2)) && (i.locked || i.usingPad || i.usingTouch)) {
+      if ((i.mouseClicked(0) || i.padPressed(2)) && (i.locked || i.usingPad || i.usingTouch) && (p.equipped === 'vara' || this.fishing)) this.fishClick();
+      else if ((i.mouseClicked(0) || i.padPressed(2)) && (i.locked || i.usingPad || i.usingTouch)) {
         const target = this.resources.findTarget(p.pos, p.forward, this.env.night > 0.5, TOOLS[p.equipped].reach);
         const nearCrab = this.crabs.some((c) => c.alive && c.state !== 'disguised' && c.pos.distanceTo(p.pos) < 6);
         if (target && !nearCrab && RES[target.type].tools !== 'any' && (RES[target.type].tools as ToolId[]).includes(p.equipped)) this.startGather(target);
@@ -1646,7 +1779,9 @@ export class Game {
       if (target && (i.wasPressed('KeyE') || i.padPressed(3))) { this.audio.uiClick(); target.act(); }
     } else this.hud.setPrompt(null);
 
+    p.hasShield = this.inv.has('escudo');
     p.update(dt, intent, this.env.waterLevel);
+    this.updateFishing(dt, Math.hypot(intent.x, intent.z) > 0.3 || intent.jump);
     this.mana = Math.min(this.maxMana, this.mana + dt * (this.env.night > 0.5 ? 2 : 1) * (this.skills.has('mente') ? 1.5 : 1));
     this.updateAbilities(dt, this.frameHours);
     // fell off the sky island: the sea catches you, the portal pulls you back

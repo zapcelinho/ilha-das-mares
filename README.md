@@ -29,8 +29,8 @@ Requisitos: Node.js 20+ (testado com 24.18) e um navegador com WebGL 2 (Chrome, 
 | Bloquear (aparar no tempo certo) | Botão direito (segurar) | LB |
 | Esquivar (rolar) | Q | B |
 | Interagir / coletar | E | Y |
-| Ferramentas | 1 – 5 (ou Shift + roda) | — |
-| Comer / curar | F | — |
+| Ferramentas (6 = vara de pesca) | 1 – 6 (ou Shift + roda) | — |
+| Comer / curar (prefere peixe assado) | F | — |
 | Inventário e fabricação | Tab ou I | Start |
 | Mapa | M | Select |
 | Personagem | K | — |
@@ -55,6 +55,11 @@ de pedra (a do acampamento e as que você monta) guarda até 18 h de fogo e quei
 mas guarda só 8 h. Monte fogueiras novas clicando no kit dentro do inventário — onde houver fogo aceso dá para descansar,
 salvar e refazer a árvore de habilidades. A maré alta apaga fogueiras montadas perto do mar. A **tocha** (T) ilumina por
 cerca de 4 horas do jogo e apaga na água.
+
+**Pesca e escudo:** fabrique a **vara de pesca** (madeira e fibra), equipe com 6 e clique de frente para o mar ou a
+lagoa. Quando a boia afundar, clique de novo rápido. Andar recolhe a linha. À noite e na maré alta os peixes mordem
+mais depressa. Peixe cru cura pouco; na fogueira acesa (E) dá para **assar** e ele cura bem mais. O **escudo de
+madeira** (madeira, fibra e cobre) aparece no braço quando você bloqueia: segura bem mais o golpe e cansa menos.
 
 **Árvore de habilidades (J):** três ramos — Corpo a corpo, À distância e Mágico — com um ponto por nível de sobrevivência.
 Os nós mais fundos custam mais e não dá para abrir tudo: escolha um caminho (misturar é permitido). O ramo Mágico usa a

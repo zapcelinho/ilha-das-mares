@@ -2,7 +2,8 @@
 // Every icon is a small 3D "product shot" taken once at load time with a dedicated offscreen renderer.
 import * as THREE from 'three';
 import { COL, crystalGeo, facet, merge, oreGeo, paint, rockGeo, shellGeo, solid, tf } from '../render/geo';
-import { buildTool, buildTorchModel } from '../entities/toolModels';
+import { buildShield, buildTool, buildTorchModel } from '../entities/toolModels';
+import { prop } from '../render/assets';
 import { ITEMS, type ItemId, type ToolId } from '../gameplay/items';
 import { rng, range } from '../core/math';
 
@@ -91,7 +92,29 @@ function buildModel(id: IconId): THREE.Object3D {
       break;
     }
     case 'fragmento': g.add(mesh(crystalGeo(51, 4, 1.4), glowMat())); break;
-    case 'machado': case 'picareta': case 'porrete': case 'lanca': {
+    case 'escudo': {
+      const sh = buildShield();
+      g.add(sh);
+      g.rotation.set(0, 0.5, 0);
+      break;
+    }
+    case 'peixe': case 'peixe_assado': {
+      const roasted = id === 'peixe_assado';
+      const fish = prop('Clownfish', { rigid: true, recolor: roasted ? { Clownfish_Main: 0xc9783e, Clownfish_Light: 0xe8b070, Clownfish_Dark: 0x6a3a20 } : undefined });
+      if (fish) {
+        fish.rotation.y = -0.4;
+        g.add(fish);
+        if (roasted) {
+          // on a skewer
+          const st = mesh(solid(new THREE.CylinderGeometry(0.09, 0.09, 6.2, 5), COL.wood));
+          st.rotation.z = Math.PI / 2; st.position.y = -0.2;
+          g.add(st);
+        }
+      } else g.add(mesh(solid(new THREE.IcosahedronGeometry(0.4, 1).scale(1.6, 0.8, 0.5), roasted ? 0xc9783e : 0xf08a3a)));
+      g.rotation.z = 0.25;
+      break;
+    }
+    case 'machado': case 'picareta': case 'porrete': case 'lanca': case 'vara': {
       const t = buildTool(id as ToolId)!;
       t.rotation.set(0, 0, 0); t.position.set(0, 0, 0);
       g.add(t);
@@ -99,6 +122,8 @@ function buildModel(id: IconId): THREE.Object3D {
       break;
     }
     case 'tonico': {
+      const bottle = prop('Potion3_Filled', { recolor: { Liquid_Green: 0x5ff2e8 }, emissive: { Liquid_Green: [0x47e6dc, 1.1] } });
+      if (bottle) { g.add(bottle); break; }
       const glass = new THREE.MeshPhysicalMaterial({ color: 0xdff6f4, roughness: 0.05, transmission: 0.6, transparent: true, opacity: 0.55, thickness: 0.2 });
       const body = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), glass); body.position.y = -0.1;
       const liquid = mesh(paint(new THREE.SphereGeometry(0.3, 14, 10, 0, Math.PI * 2, Math.PI * 0.38, Math.PI * 0.62), () => COL.cyan), glowMat());
@@ -110,6 +135,8 @@ function buildModel(id: IconId): THREE.Object3D {
       break;
     }
     case 'bandagem': {
+      const glbRoll = prop('Bandages', { recolor: { White: 0xeadbbd, Red: 0xc8644a } });
+      if (glbRoll) { glbRoll.rotation.x = 0.5; g.add(glbRoll); break; }
       const roll = mesh(paint(facet(new THREE.CylinderGeometry(0.3, 0.3, 0.32, 14)), (c, n) => (Math.abs(n.y) > 0.8 ? (Math.hypot(c.x, c.z) < 0.08 ? new THREE.Color(0xb89a6a) : new THREE.Color(0xe6d6b0)) : new THREE.Color(0xeadbbd))));
       roll.rotation.x = Math.PI / 2 - 0.4;
       const tail = mesh(solid(new THREE.BoxGeometry(0.3, 0.02, 0.5), 0xeadbbd)); tail.position.set(0.1, -0.28, 0.25); tail.rotation.y = 0.4;
@@ -235,7 +262,8 @@ export function renderIcons(size = 160) {
     renderer.render(scene, cam);
     ICON_URLS[id] = canvas.toDataURL('image/png');
     scene.remove(pivot);
-    pivot.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+    // imported props share geometry with the live game: only free our own
+    pivot.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !m.geometry.userData.prop) m.geometry.dispose(); });
   }
   renderer.dispose();
   renderer.forceContextLoss();

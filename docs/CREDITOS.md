@@ -2,8 +2,8 @@
 
 ## Conteúdo do jogo
 
-Todo o conteúdo visual e sonoro foi **gerado por código** neste projeto — nenhum modelo, textura, HDRI ou arquivo de
-áudio externo foi baixado ou incluído:
+Quase todo o conteúdo visual e sonoro foi **gerado por código** neste projeto. A única exceção são alguns modelos 3D de
+itens, listados na seção seguinte. Nenhuma textura, HDRI ou arquivo de áudio externo foi incluído:
 
 | Recurso | Origem |
 | --- | --- |
@@ -15,6 +15,21 @@ Todo o conteúdo visual e sonoro foi **gerado por código** neste projeto — ne
 | Céu, lua com fases, estrelas, nuvens, ilhas distantes, vulcão | Shaders e geometria procedurais (`src/world/sky.ts`) |
 | Água, espuma, cáusticas, cachoeira | Shaders próprios |
 | Ambiência, passos, efeitos, trilha | Sintetizados com a Web Audio API (`src/audio/audio.ts`) |
+
+## Modelos 3D importados
+
+Em `public/models/itens/`, carregados por `src/render/assets.ts` (se algum falhar, o jogo volta ao modelo feito por código):
+
+| Arquivo | Uso no jogo | Origem | Licença |
+| --- | --- | --- | --- |
+| Axe, WoodenTorch, Bandages | machado, tocha, ícone da bandagem | Quaternius — Survival Pack | CC0 1.0 |
+| Spear, Shield_Round | lança, escudo de madeira | Quaternius — Medieval Weapons Pack | CC0 1.0 |
+| Chest_Closed, Chest_Open, Potion3_Filled | baú da ilhota, ícone do tônico | Quaternius — RPG Items Pack | CC0 1.0 |
+| FishingRod_Lvl1, Clownfish, BlueTang | vara de pesca, ícones de peixe | Quaternius — Cute Fish Pack | CC0 1.0 |
+
+Autor: [Quaternius](https://quaternius.com) (domínio público, crédito opcional). Arquivos obtidos do espelho
+[trebeljahr/quaternius-showcase](https://github.com/trebeljahr/quaternius-showcase). Algumas cores foram ajustadas no
+código (ex.: lâminas de metal viram pedra) para combinar com a ilha.
 
 A direção de arte segue as referências internas da Vertere Games (concept arts da ilha ao pôr do sol, do caranguejo de
 pedra e do jovem explorador). Nenhum nome, marca ou personagem de terceiros foi usado.

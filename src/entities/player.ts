@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, dampAngle } from '../core/math';
 import { CharacterRig, EXPLORER, type ActionKind } from './characterRig';
-import { buildTool, buildTorchModel } from './toolModels';
+import { buildShield, buildTool, buildTorchModel } from './toolModels';
 import { FlameFx } from '../render/flame';
 import type { CollisionWorld } from '../world/collision';
 import { heightAt, normalAt } from '../world/terrain';
@@ -62,6 +62,11 @@ export class Player {
   readonly torch = buildTorchModel();
   readonly torchFlame = new FlameFx(0.32, 0xfff0b0, 0xff7a24, 2);
   torchLit = false;
+  /** wooden shield: owned → shown on the left forearm while blocking */
+  readonly shield = buildShield();
+  hasShield = false;
+  /** world-space tip of the fishing rod (line start) */
+  readonly rodTip = new THREE.Vector3();
 
   constructor(private collision: CollisionWorld) {
     for (const id of Object.keys(TOOLS) as ToolId[]) {
@@ -72,7 +77,22 @@ export class Player {
     this.rig.handL.add(this.torch.root);
     this.torch.tip.add(this.torchFlame.group);
     this.torch.root.visible = false;
+    this.rig.handL.add(this.shield);
+    // held up in the left fist, studded face toward the enemy
+    this.shield.position.set(0.06, -0.04, 0.1);
+    this.shield.rotation.set(0, Math.PI, 0);
+    this.shield.visible = false;
   }
+
+  /** cast the line: stands still holding the rod out until reeled in */
+  startFishing() {
+    if (this.dead || this.swimming || this.equipped !== 'vara') return false;
+    if (this.action !== 'none') return false;
+    this.action = 'fish'; this.actionT = 0; this.actionTime = 0;
+    return true;
+  }
+  stopFishing() { if (this.action === 'fish') { this.action = 'none'; this.actionT = 0; } }
+  get fishing() { return this.action === 'fish'; }
 
   setTorch(lit: boolean) { this.torchLit = lit; this.torch.root.visible = lit; }
 
@@ -167,6 +187,7 @@ export class Player {
     const acting = this.action === 'attack' || this.action === 'gather' || this.action === 'interact' || this.action === 'drink';
     if (acting) speed *= 0.25;
     if (this.action === 'block') speed *= 0.45;
+    if (this.action === 'fish') speed = 0;
     if (this.action === 'hurt') speed *= 0.3;
     let tx = ix * speed, tz = iz * speed;
     if (this.action === 'roll') {
@@ -268,6 +289,16 @@ export class Player {
       speed: hs, grounded: this.grounded, swimming: this.swimming, crouch: this.crouching, vy: this.vel.y,
       action: this.action, actionT: this.actionT, combo: this.combo, sitting: this.sitting,
     });
+    // shield comes out to block; the torch goes behind it meanwhile
+    const shieldUp = this.hasShield && this.action === 'block';
+    this.shield.visible = shieldUp;
+    this.torch.root.visible = this.torchLit && !shieldUp;
+    if (this.equipped === 'vara') {
+      const tip = this.toolMeshes.get('vara')?.getObjectByName('rodTip');
+      this.object.updateMatrixWorld(true);
+      if (tip) tip.getWorldPosition(this.rodTip);
+      else this.rig.handR.getWorldPosition(this.rodTip);
+    }
   }
 
   get reach() { return TOOLS[this.equipped].reach; }

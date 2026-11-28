@@ -64,7 +64,7 @@ export interface Structures {
   group: THREE.Group;
   door: { slabL: THREE.Mesh; slabR: THREE.Mesh; symbol: THREE.Mesh; collider: ReturnType<CollisionWorld['addBox']>; pos: THREE.Vector3; light: THREE.PointLight; sockets: THREE.Mesh[]; inner: THREE.Mesh };
   fragments: { id: number; mesh: THREE.Object3D; light: THREE.PointLight; pos: THREE.Vector3; name: string }[];
-  chest: { lid: THREE.Object3D; pos: THREE.Vector3 };
+  chest: { lid: THREE.Object3D; pos: THREE.Vector3; group: THREE.Group };
   campfire: { pos: THREE.Vector3; light: THREE.PointLight; flames: THREE.Mesh[]; ember: THREE.Mesh };
   lantern: { light: THREE.PointLight; glass: THREE.Mesh };
   boat: THREE.Object3D;
@@ -548,7 +548,7 @@ export function buildStructures(collision: CollisionWorld): Structures {
     group,
     door: { slabL, slabR, symbol, collider: doorCollider, pos: new THREE.Vector3(wallX - 2.4, doorBase, dz), light: doorLight, sockets, inner: doorInner },
     fragments,
-    chest: { lid, pos: chestPos },
+    chest: { lid, pos: chestPos, group: chest },
     campfire: { pos: firePos, light: fireLight, flames, ember },
     lantern: { light: lanternLight, glass },
     boat,
