@@ -28,7 +28,8 @@ Entregas decididas a partir desse teste:
 | Versão | Conteúdo | Situação |
 | --- | --- | --- |
 | v0.3 Ação e montaria | Energia só correndo, nado com fôlego, arco e flechas, lobos/aranhas/cobras, Manuella e o cavalo Caju | Publicada |
-| v0.4 Mundo sem fim | Arquipélago gerado em blocos que carregam conforme você navega/cavalga, biomas novos, barco | **Em andamento** — parte 1 (mundo em blocos + arquipélago com 4 tipos de ilha) em PR; faltam barco e biomas mais ricos |
+| v0.3.1 Ajustes | Ficha do inimigo, coletáveis com contorno e nome, NPCs e cavalo no mapa, escada do píer, visual novo da interface | Publicada |
+| v0.4 Mundo sem fim | Arquipélago gerado em blocos que carregam conforme você navega/cavalga, biomas novos, barco | **Em andamento** — parte 1 publicada (mundo em blocos + arquipélago com 4 tipos de ilha); faltam barco e biomas mais ricos |
 | v0.5 Mexer no mundo | Cavar buracos (terreno deformável), construir casa em peças nos terrenos desbloqueados | Depois |
 
 Notas técnicas para a v0.4: hoje a ilha é um mapa fixo de 440 × 440 m (terreno, água e grama dependem disso). Para

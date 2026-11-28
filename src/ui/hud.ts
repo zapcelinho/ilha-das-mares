@@ -16,7 +16,9 @@ export class Hud {
   private region = $('region'); private regionName = $('region-name'); private regionSub = $('region-sub');
   private compassStrip = $('compass-strip');
   private hotbar = $('hotbar');
-  private boss = $('boss'); private bossFill = $('boss-fill');
+  private hpLag = $('hp-lag'); private initial = $('pc-initial');
+  private foeCard = $('foe-card'); private foeFill = $('foe-fill'); private foeLag = $('foe-lag');
+  private foeName = $('foe-name'); private foeText = $('foe-text'); private foeTag = $('foe-tag');
   private hurt = $('vignette-hurt');
   private dmgLayer = $('dmg-layer');
   private fps = $('fps');
@@ -48,20 +50,20 @@ export class Hud {
   private nameEl = $('pc-name');
   bars(hp: number, maxHp: number, st: number, maxSt: number, lvl: number, xp: number, xpNext: number, mp = 0, maxMp = 1) {
     const f = hp / maxHp;
-    this.put("hp", (f * 100).toFixed(1), (v) => (this.hpFill.style.width = `${v}%`));
+    this.put("hp", (f * 100).toFixed(1), (v) => { this.hpFill.style.width = `${v}%`; this.hpLag.style.width = `${v}%`; });
     // green -> yellow -> red as life drops
     this.put("hpc", f > 0.6 ? 'ok' : f > 0.3 ? 'mid' : 'low', (v) => { this.hpBar.classList.remove('ok', 'mid', 'low'); this.hpBar.classList.add(v); });
     this.put("hpt", `${Math.ceil(hp)}/${maxHp}`, (v) => (this.hpText.textContent = v));
     this.put("mp", ((mp / maxMp) * 100).toFixed(1), (v) => (this.mpFill.style.width = `${v}%`));
     this.put("mpt", `${Math.floor(mp)}/${maxMp}`, (v) => (this.mpText.textContent = v));
     this.put("st", ((st / maxSt) * 100).toFixed(1), (v) => (this.stFill.style.width = `${v}%`));
-    this.put("lvl", `Nv ${lvl}`, (v) => (this.level.innerHTML = v));
+    this.put("lvl", `${lvl}`, (v) => (this.level.textContent = v));
     const xf = Math.min(1, xp / xpNext);
     this.put("xp", (xf * 100).toFixed(1), (v) => (this.xpFill.style.width = `${v}%`));
     this.put("xpt", `Nível ${lvl} · ${Math.floor(xp)} / ${xpNext} XP`, (v) => (this.xpText.textContent = v));
     this.put("hurt", (Math.max(0, 0.55 - f) * 1.4).toFixed(2), (v) => (this.hurt.style.opacity = v));
   }
-  setName(name: string) { this.put('name', name, (v) => (this.nameEl.textContent = v)); }
+  setName(name: string) { this.put('name', name, (v) => { this.nameEl.textContent = v; this.initial.textContent = (v.trim()[0] ?? 'Z').toUpperCase(); }); }
   setClock(_time: string, day: number, tide: string, moon: string, night: boolean) {
     this.put("clock", `Dia ${day} · <span class="tide">${tide}</span>${night ? `<br><span class="moon">${moon}</span>` : ''}`, (v) => (this.clock.innerHTML = v));
   }
@@ -126,12 +128,15 @@ export class Hud {
     this.region.classList.add('show');
     this.regionTimer = 4;
   }
-  bossBar(v: number | null, name = 'Guardião de Pedra') {
-    this.boss.classList.toggle('hidden', v === null);
-    if (v !== null) {
-      this.bossFill.style.width = `${Math.max(0, v) * 100}%`;
-      this.put('bossName', name, (t) => (this.boss.querySelector('.boss-name')!.textContent = t));
-    }
+  /** Enemy card next to the player's: name and life of the monster that is fighting the player (null hides it). */
+  foe(f: { name: string; hp: number; maxHp: number; boss: boolean } | null) {
+    this.put('foeOn', f ? '1' : '0', (v) => this.foeCard.classList.toggle('hidden', v === '0'));
+    if (!f) return;
+    const k = Math.max(0, f.hp) / f.maxHp;
+    this.put('foeName', f.name, (v) => (this.foeName.textContent = v));
+    this.put('foeBoss', f.boss ? '1' : '0', (v) => { this.foeTag.classList.toggle('hidden', v === '0'); this.foeCard.classList.toggle('boss', v === '1'); });
+    this.put('foeHp', (k * 100).toFixed(1), (v) => { this.foeFill.style.width = `${v}%`; this.foeLag.style.width = `${v}%`; });
+    this.put('foeTxt', `${Math.ceil(Math.max(0, f.hp))}/${f.maxHp}`, (v) => (this.foeText.textContent = v));
   }
 
   // ---- ability bar ----

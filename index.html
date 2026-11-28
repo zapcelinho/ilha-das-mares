@@ -56,14 +56,26 @@
   <!-- HUD -->
   <div id="hud" class="hidden">
     <div id="compass"><div id="compass-strip"></div><div class="compass-center"></div></div>
-    <div id="player-card">
-      <div class="pc-head"><span id="pc-name" class="pc-name">Zap</span><span id="level" class="level"></span></div>
-      <div class="bar hp" title="Vida"><div id="hp-fill"></div><span id="hp-text"></span></div>
-      <div class="bar mp" title="Mana"><div id="mp-fill"></div><span id="mp-text"></span></div>
-      <div class="bar st" title="Energia"><div id="st-fill"></div></div>
-      <div class="bar br hidden" id="br-bar" title="Fôlego (ar)"><div id="br-fill"></div><span>Fôlego</span></div>
-      <div id="clock" class="pill"></div>
+    <div id="unit-row">
+      <div id="player-card" class="unit">
+        <div class="unit-portrait"><span id="pc-initial">Z</span><span id="level" class="unit-level" title="Nível de sobrevivência"></span></div>
+        <div class="unit-main">
+          <div class="unit-name"><span id="pc-name">Zap</span></div>
+          <div class="bar hp" title="Vida"><div id="hp-lag" class="lag"></div><div id="hp-fill" class="fill"></div><span id="hp-text"></span></div>
+          <div class="bar mp" title="Mana"><div id="mp-fill" class="fill"></div><span id="mp-text"></span></div>
+          <div class="bar st" title="Energia"><div id="st-fill" class="fill"></div></div>
+          <div class="bar br hidden" id="br-bar" title="Fôlego (ar)"><div id="br-fill" class="fill"></div><span>Fôlego</span></div>
+        </div>
+      </div>
+      <div id="foe-card" class="unit foe hidden">
+        <div class="unit-portrait"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l7 7-1.5 1.5L3 5V3zm16 0v2l-6.5 6.5L12 10l7-7zM6.5 13.5l4 4-1.5 1.5-1.3-1.3L5 20.4 3.6 19l2.7-2.7L5 15zm11 0L19 15l-1.3 1.3L20.4 19 19 20.4l-2.7-2.7L15 19l-1.5-1.5z" fill="currentColor"/></svg></div>
+        <div class="unit-main">
+          <div class="unit-name"><span id="foe-name"></span><span id="foe-tag" class="unit-tag hidden">Chefe</span></div>
+          <div class="bar hp foe"><div id="foe-lag" class="lag"></div><div id="foe-fill" class="fill"></div><span id="foe-text"></span></div>
+        </div>
+      </div>
     </div>
+    <div id="clock" class="pill"></div>
     <div id="minimap-wrap">
       <canvas id="minimap"></canvas>
       <div id="mm-time" class="mm-time"></div>
@@ -79,7 +91,6 @@
     <div id="feed" class="feed"></div>
     <div id="region" class="region"><div id="region-name"></div><div id="region-sub"></div></div>
     <div id="toast" class="toast"></div>
-    <div id="boss" class="boss hidden"><div class="boss-name">Guardião de Pedra</div><div class="boss-bar"><div id="boss-fill"></div></div></div>
     <div id="crosshair"></div>
     <div id="vignette-hurt"></div>
   </div>

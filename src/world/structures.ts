@@ -435,6 +435,51 @@ export function buildStructures(collision: CollisionWorld): Structures {
     group.add(p);
   }
   collision.addBox(qx, qz + pierLen / 2, 1.1, pierLen / 2 + 0.2, 0, deckY - 1.2, deckY + 0.06, { walkable: true, tag: 'pier' });
+  // Stairs from the deck down to the beach (the deck starts ~2 m above the sand): low steps the player can walk up
+  {
+    const rise = 0.24, run = 0.5;
+    const stepGeo = paint(facet(new THREE.BoxGeometry(2.0, 0.1, run + 0.04), 11, 0.01), (_c, _n, i) => (i % 4 ? COL.wood : COL.woodDark));
+    const stringer = std(0x6e4630);
+    let top = deckY - rise, z = qz - run / 2 - 0.2;
+    const firstZ = z;
+    let lastZ = z, lastTop = top;
+    while (top > heightAt(qx, z) + 0.05) {
+      const s = new THREE.Mesh(stepGeo, MAT.painted);
+      s.position.set(qx, top, z);
+      s.castShadow = s.receiveShadow = true;
+      group.add(s);
+      const gy = heightAt(qx, z);
+      // a post under each side of the step, down to the sand
+      for (const sx of [-1, 1]) {
+        const h = top - gy + 0.2;
+        const p = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.07, 0.08, h, 5)), stringer);
+        p.position.set(qx + sx * 0.95, gy + h / 2 - 0.2, z);
+        group.add(p);
+      }
+      // boxes overlap their neighbours so the foot never falls into a seam between two steps
+      collision.addBox(qx, z, 1.0, run / 2 + 0.18, 0, gy - 1, top + 0.05, { walkable: true, tag: 'pier' });
+      lastZ = z; lastTop = top;
+      top -= rise; z -= run;
+    }
+    // handrails along both sides
+    // from the bottom step up to the deck edge, 0.85 m above the treads
+    const lo = new THREE.Vector3(0, lastTop + 0.85, lastZ - 0.2), hi = new THREE.Vector3(0, deckY + 0.85, firstZ + 0.45);
+    const dir = hi.clone().sub(lo);
+    const len = dir.length();
+    dir.normalize();
+    for (const sx of [-1, 1]) {
+      const rail = new THREE.Mesh(facet(new THREE.BoxGeometry(0.08, 0.08, len)), stringer);
+      rail.position.set(qx + sx * 0.98, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);
+      rail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+      rail.castShadow = true;
+      group.add(rail);
+      // a newel post at the foot of the stairs
+      const gy = heightAt(qx + sx * 0.98, lo.z);
+      const post = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.06, 0.07, lo.y - gy + 0.1, 5)), stringer);
+      post.position.set(qx + sx * 0.98, (lo.y + gy) / 2, lo.z);
+      group.add(post);
+    }
+  }
   // Quaternius ships pack (CC0), repainted: Dona Nai's rowboat and a sailboat moored off the pier end
   const boatPalette: Record<string, [string, number]> = {
     Wood: ['base', 0xc98a52], DarkWood: ['base', 0x8a5634], LightWood: ['base', 0xd9a86a],

@@ -71,14 +71,11 @@ export class Horse {
     const host = bone ?? this.root;
     const saddle = new THREE.Group();
     const leather = new THREE.MeshStandardMaterial({ color: 0x7a4626, roughness: 0.75, flatShading: true });
-    const blanket = new THREE.MeshStandardMaterial({ color: 0xf2665a, roughness: 0.9, flatShading: true });
-    const trim = new THREE.MeshStandardMaterial({ color: 0xfbe3c4, roughness: 0.9, flatShading: true });
+    // (the flat coral blanket was removed: on the animated spine it stuck out sideways like a red board)
     const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.12, 10, 1), leather); seat.scale.set(1, 1, 1.45);
     const pommel = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.14, 6), leather); pommel.position.set(0, 0.1, 0.3);
     const cantle = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.06), leather); cantle.position.set(0, 0.08, -0.36);
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.04, 0.85), blanket); pad.position.y = -0.07;
-    const padTrim = new THREE.Mesh(new THREE.BoxGeometry(0.97, 0.03, 0.87), trim); padTrim.position.y = -0.1;
-    for (const m of [seat, pommel, cantle, pad, padTrim]) { m.castShadow = true; saddle.add(m); }
+    for (const m of [seat, pommel, cantle]) { m.castShadow = true; saddle.add(m); }
     // place the saddle at the middle of the back, measured on the posed model
     this.root.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(this.model!);
