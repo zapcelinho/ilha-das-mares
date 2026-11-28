@@ -46,7 +46,8 @@ direita (atacar, pular, interagir, esquivar, bloquear, correr) e atalhos no alto
 Toque nas ferramentas da barra para trocar. Jogue com o celular na horizontal.
 
 **Minimapa e marcações:** o minimapa no canto superior direito gira com a câmera; o relógio no canto dele mostra o sol
-de dia e a lua (com a fase atual) à noite. No mapa (M), escolha um tipo de marcação e clique/toque para marcar
+de dia e a lua (com a fase atual) à noite; o mar dentro dele sobe e desce com a maré, com a altura em metros e uma seta
+vermelha indicando se está enchendo (▲) ou vazando (▼). No mapa (M), escolha um tipo de marcação e clique/toque para marcar
 pontos de interesse, recursos, perigos, bases ou mistérios — eles aparecem no minimapa e na bússola. O nome do
 personagem pode ser trocado no painel Personagem (K).
 

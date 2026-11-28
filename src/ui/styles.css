@@ -94,6 +94,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1528; col
 #minimap { width: 100%; height: 100%; display: block; border-radius: 50%; border: 3px solid rgba(251, 227, 196, .55); box-shadow: 0 6px 22px rgba(0, 0, 0, .35); background: rgba(36, 29, 54, .6); }
 #daydial { position: absolute; width: 62px; height: 62px; right: -16px; top: -16px; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .45)); }
 .mm-time { position: absolute; right: -16px; width: 62px; top: -38px; text-align: center; font: 700 15px var(--sans); color: #fff8ef; text-shadow: 0 1px 2px #000, 0 0 8px rgba(0, 0, 0, .6); letter-spacing: .04em; }
+.mm-tide { position: absolute; right: -22px; width: 74px; top: 44px; text-align: center; font: 700 11px var(--sans); color: #e6fbff;
+  background: rgba(36, 29, 54, .72); border: 1px solid var(--line); border-radius: 999px; padding: 1px 0; white-space: nowrap; }
+.mm-tide b { color: #ff4d42; }
 /* experience bar (above the hotbar) */
 #xpbar { position: absolute; left: 50%; bottom: 90px; transform: translateX(-50%); width: 302px; height: 7px; border-radius: 6px; background: rgba(36, 29, 54, .65); border: 1px solid var(--line); overflow: visible; }
 #xp-fill { height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #9b6be0, #c9a0ff); transition: width .3s ease; box-shadow: 0 0 8px rgba(185, 140, 255, .5); }
@@ -322,6 +325,7 @@ body.touch-ui .touch-top { top: calc(76px + env(safe-area-inset-top)); }
 body.touch-ui #minimap-wrap { width: 104px; height: 104px; top: calc(30px + env(safe-area-inset-top)); right: calc(26px + env(safe-area-inset-right)); }
 body.touch-ui #daydial { width: 44px; height: 44px; right: -12px; top: -12px; }
 body.touch-ui .mm-time { width: 44px; right: -12px; top: -28px; font-size: 12px; }
+body.touch-ui .mm-tide { top: 30px; right: -18px; width: 56px; font-size: 9px; }
 body.touch-ui .quest { top: calc(146px + env(safe-area-inset-top)); width: 190px; padding: 5px 10px; }
 body.touch-ui .quest-label { display: none; }
 body.touch-ui .quest-title { font-size: 13px; margin: 0; } body.touch-ui .quest-detail { display: none; }

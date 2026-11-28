@@ -1,7 +1,10 @@
 import { drawPin, type MapMarker, type WorldMap } from './map';
+import { CYCLES } from '../world/cycles';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const TAU = Math.PI * 2;
+/** biggest possible tide (spring tide), so the dial's sea shows the real range across the moon cycle */
+const CYCLES_MAX_AMP = CYCLES.maxAmp;
 
 /**
  * Round minimap (rotates with the camera, player in the middle) plus the day/night dial
@@ -28,14 +31,22 @@ export class Minimap {
   update(o: {
     waterLevel: number; px: number; pz: number; playerYaw: number; camYaw: number;
     markers: MapMarker[]; time: string; hour: number; moonPhase: number; moonName: string; night: number;
+    /** tide height in meters (0 = mean sea level), its max amplitude today and whether it is rising */
+    tide: number; tideAmp: number; tideRising: boolean; tideName: string;
   }) {
     if (o.time !== this.lastTime) { this.timeEl.textContent = o.time; this.lastTime = o.time; }
     this.drawMap(o);
+    const tideTxt = `${o.tideRising ? '▲' : '▼'} ${o.tide >= 0 ? '+' : '−'}${Math.abs(o.tide).toFixed(1).replace('.', ',')} m`;
+    if (tideTxt !== this.lastTide) { this.lastTide = tideTxt; this.tideEl.innerHTML = `<b>${o.tideRising ? '▲' : '▼'}</b> ${tideTxt.slice(2)}`; }
     // the dial only changes every few game minutes
-    const key = `${o.hour.toFixed(2)}|${o.moonPhase.toFixed(3)}|${this.dial.clientWidth}`;
-    if (key !== this.lastDialKey) { this.lastDialKey = key; this.drawDial(o.hour, o.moonPhase, o.night); }
-    this.dial.title = o.night > 0.5 ? `Noite · ${o.moonName}` : 'Dia';
+    const key = `${o.hour.toFixed(2)}|${o.moonPhase.toFixed(3)}|${o.tide.toFixed(2)}|${o.tideRising}|${this.dial.clientWidth}`;
+    if (key !== this.lastDialKey) { this.lastDialKey = key; this.drawDial(o.hour, o.moonPhase, o.night, o.tide / Math.max(0.1, CYCLES_MAX_AMP), o.tideRising); }
+    const tip = `${o.tideName} · ${tideTxt.slice(2)}`;
+    this.dial.title = o.night > 0.5 ? `Noite · ${o.moonName}\n${tip}` : `Dia\n${tip}`;
+    this.tideEl.title = tip;
   }
+  private tideEl = $('mm-tide');
+  private lastTide = '';
 
   private drawMap(o: { waterLevel: number; px: number; pz: number; playerYaw: number; camYaw: number; markers: MapMarker[] }) {
     const c = this.canvas;
@@ -99,7 +110,7 @@ export class Minimap {
   }
 
   /** Day/night dial: the sky window shows the sun by day and the moon (with its phase) by night. */
-  private drawDial(hour: number, phase: number, night: number) {
+  private drawDial(hour: number, phase: number, night: number, tideN: number, rising: boolean) {
     const c = this.dial;
     this.fit(c);
     const W = c.width, R = W / 2;
@@ -147,13 +158,30 @@ export class Minimap {
     ctx.fillStyle = '#ffd866'; ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, TAU); ctx.fill();
     // moon with its phase
     drawMoon(ctx, moonX, moonY, inner * 0.3, phase);
-    // horizon: sea below
-    const hy = R + inner * 0.28;
+    // sea: its surface rises and falls with the tide (tideN in -1..1)
+    const t = Math.max(-1, Math.min(1, tideN));
+    const hy = R + inner * 0.36 - t * inner * 0.2;
     const sea = ctx.createLinearGradient(0, hy, 0, R + inner);
     sea.addColorStop(0, night > 0.5 ? '#1d3b57' : '#3e9297'); sea.addColorStop(1, night > 0.5 ? '#13243a' : '#2a6f79');
-    ctx.fillStyle = sea; ctx.fillRect(0, hy, W, W);
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = Math.max(1, W * 0.012);
-    ctx.beginPath(); ctx.moveTo(0, hy); ctx.lineTo(W, hy); ctx.stroke();
+    ctx.fillStyle = sea;
+    ctx.beginPath(); ctx.moveTo(0, hy);
+    for (let x = 0; x <= W; x += W / 16) ctx.lineTo(x, hy + Math.sin(x / W * TAU * 2 + hour * 3) * W * 0.012);
+    ctx.lineTo(W, W); ctx.lineTo(0, W); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = Math.max(1, W * 0.014); ctx.stroke();
+    // mean-sea-level tick marks on both sides of the window
+    const my = R + inner * 0.36;
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = Math.max(1, W * 0.012);
+    ctx.beginPath(); ctx.moveTo(R - inner, my); ctx.lineTo(R - inner * 0.82, my); ctx.moveTo(R + inner * 0.82, my); ctx.lineTo(R + inner, my); ctx.stroke();
+    ctx.restore();
+    // red arrow: tide rising (up) or falling (down)
+    const ax = R, ay = R + inner * 0.68, s = inner * 0.2;
+    ctx.save();
+    ctx.fillStyle = '#ff3b30'; ctx.strokeStyle = '#fff8ef'; ctx.lineWidth = Math.max(1, W * 0.014); ctx.lineJoin = 'round';
+    ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = W * 0.03;
+    ctx.beginPath();
+    if (rising) { ctx.moveTo(ax, ay - s); ctx.lineTo(ax + s, ay + s * 0.55); ctx.lineTo(ax - s, ay + s * 0.55); }
+    else { ctx.moveTo(ax, ay + s); ctx.lineTo(ax + s, ay - s * 0.55); ctx.lineTo(ax - s, ay - s * 0.55); }
+    ctx.closePath(); ctx.fill(); ctx.shadowColor = 'transparent'; ctx.stroke();
     ctx.restore();
     // glass highlight
     const hl = ctx.createLinearGradient(0, R - inner, 0, R);

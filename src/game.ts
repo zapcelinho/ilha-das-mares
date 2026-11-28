@@ -1223,6 +1223,7 @@ export class Game {
       waterLevel: this.env.waterLevel, px: p.pos.x, pz: p.pos.z, playerYaw: p.yaw, camYaw: this.camRig.aimYaw,
       markers, time: formatClock(this.days), hour: hourOf(this.days), moonPhase: moonPhase(this.days),
       moonName: moonPhaseName(this.days), night: this.env.night,
+      tide: tideLevel(this.days), tideAmp: tideAmplitude(this.days), tideRising: tideLevel(this.days + 0.004) > tideLevel(this.days), tideName: tideName(this.days),
     });
   }
 
