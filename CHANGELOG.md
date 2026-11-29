@@ -3,7 +3,31 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e numeração [SemVer](https://semver.org/lang/pt-BR/):
 `MAIOR.MENOR.CORREÇÃO`. Enquanto o jogo estiver em protótipo, a versão fica em `0.x`.
 
-## [Não lançado] — Arco novo e mapa com zoom
+## [Não lançado] — Roda de itens, rosto ao vivo e correções
+
+### Adicionado
+- **Roda de itens (segure F):** ferramentas e armas em volta de uma roda e duas **curas** embaixo; o mouse (ou o
+  analógico direito) aponta, soltar o F escolhe. O mundo fica em câmera lenta enquanto a roda está aberta. Um toque
+  rápido em F usa a cura 1. No celular, tocar no indicador de baixo abre a roda; no controle, segure RB.
+- **Rosto ao vivo na ficha:** o círculo do canto superior esquerdo mostra o rosto do personagem em tempo real, com a
+  luz do jogo. Ao levar dano ele pisca vermelho e treme, e as bordas da tela piscam vermelho (mais forte em golpes maiores).
+- **Inventário com o personagem (Tab):** à esquerda o personagem em 3D ao vivo, girando devagar, com o que está
+  equipado (na mão, escudo, roupa, amuleto, tocha, flechas e as duas curas); nos alimentos da bolsa, os botões 1 e 2
+  escolhem as curas da roda. As curas escolhidas ficam salvas.
+
+### Alterado
+- A barra de quadrados 1–7 embaixo saiu; no lugar, um indicador com a ferramenta na mão e as duas curas.
+  As teclas 1–7 continuam funcionando como atalho.
+
+### Corrigido
+- **Degraus que não subiam e "brilhos":** entre dois blocos encostados (como a escadinha da Porta do Sol) havia uma
+  fresta onde o pé caía para o chão de baixo; na água, o personagem virava "nadando", era empurrado para trás e cada
+  tentativa soltava respingos brancos. Agora o pé conta como em cima do bloco até a borda, os passos (e respingos) só
+  contam quando o personagem realmente anda, e os respingos ficaram menores e azulados.
+- **Lume com "sombra quadrada":** o brilho da magia era um quadrado que cortava em linha reta onde encostava no chão,
+  nas paredes ou na cabeça; agora ele é desenhado um pouco à frente e fica sempre redondo.
+
+## [0.4.1] — 2026-11-28 — Arco novo e mapa com zoom
 
 ### Adicionado
 - **Mapa com zoom e arrastar:** roda do mouse (ou pinça no celular) aproxima e afasta no ponto do cursor, arrastar move

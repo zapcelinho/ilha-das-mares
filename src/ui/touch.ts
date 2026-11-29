@@ -163,16 +163,13 @@ export class TouchControls {
     });
   }
 
+  /** the loadout at the bottom opens the item wheel (same as tapping F) */
   private bindHotbar() {
     $('hotbar').addEventListener('pointerdown', (e) => {
       if (!this.enabled) return;
-      const slot = (e.target as HTMLElement).closest<HTMLElement>('.slot');
-      if (!slot) return;
       e.preventDefault();
-      const idx = Array.from(slot.parentElement!.children).indexOf(slot);
-      const code = `Digit${idx + 1}`;
-      this.input.virtualKey(code, true);
-      setTimeout(() => this.input.virtualKey(code, false), 60);
+      this.input.virtualKey('KeyF', true);
+      setTimeout(() => this.input.virtualKey('KeyF', false), 60);
     });
   }
 }

@@ -46,6 +46,9 @@ function fmtHours(h: number) {
 import { AudioEngine } from './audio/audio';
 import { Hud, type CompassMarker } from './ui/hud';
 import { PickHighlight } from './ui/pickHighlight';
+import { Portrait } from './ui/portrait';
+import { ItemWheel } from './ui/itemWheel';
+import { DEFAULT_CURES, sanitizeCures, type WheelEntry } from './gameplay/loadout';
 import { Panels, type PanelTab } from './ui/panels';
 import { WorldMap } from './ui/map';
 import { DialogBox, type DialogLine } from './ui/dialog';
@@ -110,6 +113,9 @@ export class Game {
   sentinel!: Crab;
   private spellFx = new SpellFx();
   private lume = new LumeOrb();
+  private wheel = new ItemWheel(document.getElementById('hud')!);
+  /** the two healing slots of the item wheel */
+  cures: [ItemId, ItemId] = [...DEFAULT_CURES];
   private lumeLeft = 0;
   private playerLight = new THREE.PointLight(0xffc27a, 0, 18, 1.5);
   private cooldowns: Record<AbilityId, number> = { lume: 0, cura: 0, pulso: 0, giro: 0, arremesso: 0 };
@@ -170,6 +176,9 @@ export class Game {
     this.panels = new Panels({
       inv: this.inv, prog: this.prog, settings: this.settings,
       craft: (i) => this.craft(i), use: (id) => this.useItem(id),
+      loadout: () => ({ equipped: this.player.equipped, cures: this.cures }),
+      setCure: (s, id) => { this.cures[s] = id; },
+      attachBody: (c) => this.attachBody(c),
       drawMap: (c, sharp) => this.drawMap(c, sharp), worldMap: this.map, applySettings: () => this.applySettings(),
       resume: () => this.closePanel(), save: () => this.save(true), toMenu: () => this.toMenu(),
       photo: () => { this.closePanel(); this.enterPhoto(); }, fullscreen: () => this.toggleFullscreen(),
@@ -260,6 +269,10 @@ export class Game {
     this.seaLife = new SeaLife();
     this.scene.add(this.seaLife.group);
     this.player = new Player(this.collision);
+    // live face in the HUD card: the player and the lights that touch it are also on the portrait layer
+    Portrait.show(this.player.object);
+    for (const l of [this.env.sun, this.env.hemi, this.playerLight]) l.layers.enable(1);
+    this.portrait = new Portrait(this.pipeline.renderer, document.getElementById('pc-face') as HTMLCanvasElement);
     this.scene.add(this.player.object);
     this.npc = new Npc(this.collision);
     this.npc.addTo(this.scene);
@@ -271,6 +284,7 @@ export class Game {
     this.scene.add(this.horse.object);
     this.spawnCrabs();
     this.camRig = new CameraRig(this.camera, this.collision);
+    this.wheel.onTap = (e) => { this.wheel.close(); this.fHeld = -1; this.applyWheel(e); };
     this.wirePlayer();
     this.inv.onChange = (id, d) => { if (d > 0) this.hud.pickup(id, d); this.hud.hotbarUpdate(this.player.equipped, (t) => this.owns(t)); };
     this.prog.onLevelUp = (lvl) => {
@@ -366,7 +380,8 @@ export class Game {
       const surf = p.swimming || p.wading > 0.1 ? 'water' : this.surfaceUnderPlayer();
       this.audio.step(surf, s);
       if (surf === 'sand' || surf === 'path') this.particles.burst(p.pos.clone().add(new THREE.Vector3(0, 0.05, 0)), 2, 0xe8cfa6, { speed: 0.8, up: 1.2, size: 0.05, life: 0.5, gravity: 6 });
-      if (surf === 'water') this.particles.burst(new THREE.Vector3(p.pos.x, this.env.waterLevel + 0.05, p.pos.z), 4, 0xe8fbff, { speed: 1.5, up: 2.2, size: 0.06, life: 0.5 });
+      // water splashes: few, soft blue-white and short, so they read as water and not as sparkles under a light
+      if (surf === 'water') this.particles.burst(new THREE.Vector3(p.pos.x, this.env.waterLevel + 0.05, p.pos.z), 3, 0xa9d6dc, { speed: 1.2, up: 1.8, size: 0.05, life: 0.4 });
     };
     p.onLand = (v) => { this.audio.land(); if (v > 9) this.camRig.addShake(0.3); };
     p.onSplash = () => { this.audio.splash(); this.particles.burst(new THREE.Vector3(p.pos.x, this.env.waterLevel, p.pos.z), 14, 0xe8fbff, { speed: 2.5, up: 4, size: 0.08 }); };
@@ -464,6 +479,7 @@ export class Game {
     this.flags.clear();
     this.discovered.clear();
     this.marks = [];
+    this.cures = [...DEFAULT_CURES];
     this.skills.load(undefined);
     this.fires.load(undefined, 16);
     this.torchHours = 0; this.player.setTorch(false);
@@ -1328,7 +1344,7 @@ export class Game {
       const def = RES[node.type];
       const ok = def.tools === 'any' || def.tools.includes(p.equipped);
       const needTool = def.tools !== 'any' && def.tools.length && !ok && this.owns(def.tools[0]);
-      const label = ok ? `${def.verb} · ${def.name}` : needTool ? `${def.name} — equipe ${TOOLS[def.tools[0] as ToolId].name} (${HOTBAR.indexOf(def.tools[0] as ToolId) + 1})` : `${def.name} — ${def.needMsg ?? ''}`;
+      const label = ok ? `${def.verb} · ${def.name}` : needTool ? `${def.name} — equipe ${TOOLS[def.tools[0] as ToolId].name} (segure F)` : `${def.name} — ${def.needMsg ?? ''}`;
       return { label, warn: !ok, act: () => this.startGather(node) };
     }
     return null;
@@ -1673,6 +1689,7 @@ export class Game {
       player: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, hp: p.hp, equipped: p.equipped },
       inventory: this.inv.toJSON(), progression: this.prog.toJSON(), quest: this.quests.index, questId: this.quests.current.id,
       horse: { x: this.horse.pos.x, z: this.horse.pos.z, yaw: this.horse.yaw },
+      cures: [...this.cures],
       flags: [...this.flags, ...[...this.discovered].map((r) => `region_${r}`)], resources: this.resources.toJSON(this.time) as [number, number][], playTime: this.playTime,
       marks: this.marks, mana: this.mana,
       fires: this.fires.toJSON(), skills: this.skills.toJSON(), torch: { hours: this.torchHours, lit: this.player.torchLit },
@@ -1700,6 +1717,7 @@ export class Game {
     this.flags = new Set(s.flags.filter((f) => !f.startsWith('region_')));
     this.discovered = new Set(s.flags.filter((f) => f.startsWith('region_')).map((f) => f.slice(7)));
     if (s.horse && this.flags.has('has_horse')) { this.horse.place(s.horse.x, s.horse.z, s.horse.yaw); this.horse.home.copy(this.horse.pos); }
+    this.cures = sanitizeCures(s.cures);
     this.resources.load(s.resources, this.time);
     this.player.maxHp = this.prog.maxHp + this.amuletBonus();
     this.player.maxStamina = this.prog.maxStamina;
@@ -1781,6 +1799,14 @@ export class Game {
    * the player (chasing/attacking/hurt) or was hit a moment ago. The card lingers 2 s after the fight ends.
    */
   private foeShown: Enemy | null = null;
+  private portrait: Portrait | null = null;
+  /** full-body live view in the inventory (Tab) */
+  private body: { view: Portrait; canvas: HTMLCanvasElement } | null = null;
+  private attachBody(canvas: HTMLCanvasElement | null) {
+    this.body?.view.dispose();
+    this.body = canvas ? { canvas, view: new Portrait(this.pipeline.renderer, canvas, { width: 240, height: 300, mode: 'body', every: 2 }) } : null;
+  }
+  private lastHp = 0;
   private pick!: PickHighlight;
   private foeLinger = 0;
   private foeInFight(at: THREE.Vector3, boss: Enemy | null, dt: number): { name: string; hp: number; maxHp: number; boss: boolean } | null {
@@ -1855,6 +1881,7 @@ export class Game {
     input.pollGamepad();
     let dt = rawDt;
     if (this.hitStop > 0) { this.hitStop -= rawDt; dt = rawDt * 0.05; }
+    else if (this.wheel.open) dt = rawDt * 0.3; // the world slows down while choosing an item
     this.time += rawDt;
 
     // global keys
@@ -1940,6 +1967,19 @@ export class Game {
     this.updateAudio(rawDt);
     this.hud.update(rawDt);
     this.pipeline.render();
+    if (this.portrait && !this.settings.hudHidden && (this.state === 'play' || this.state === 'dialog' || this.state === 'rest')) {
+      const p = this.player;
+      this.portrait.update(this.scene, p.object, p.rig.head, p.yaw, this.time, (v) => { const was = p.rig.head.visible; p.rig.setHeadVisible(v); return () => p.rig.setHeadVisible(was); });
+    }
+    if (this.body) {
+      if (!this.body.canvas.isConnected || this.state !== 'panel') this.attachBody(null);
+      else { const p = this.player; this.body.view.update(this.scene, p.object, p.rig.head, p.yaw, this.time, (v) => { const was = p.rig.head.visible; p.rig.setHeadVisible(v); return () => p.rig.setHeadVisible(was); }); }
+    }
+    // took damage this frame: the face card and the screen flash red
+    if (this.player) {
+      if (this.player.hp < this.lastHp - 0.5 && !this.player.dead) this.hud.hurtFlash((this.lastHp - this.player.hp) / this.player.maxHp);
+      this.lastHp = this.player.hp;
+    }
     input.endFrame();
   }
 
@@ -1980,7 +2020,7 @@ export class Game {
     if (k('KeyB') && this.flags.has('has_horse') && !this.player.mounted) this.callHorse();
     for (const a of ABILITY_ORDER) if (k(ABILITIES[a].code)) this.castAbility(a);
     if (k('KeyV')) { this.camRig.firstPerson = !this.camRig.firstPerson; }
-    if (k('KeyF')) this.useItem(this.inv.has('tonico') && this.player.hp < this.player.maxHp * 0.4 ? 'tonico' : this.inv.has('peixe_assado') ? 'peixe_assado' : this.inv.has('fruta') ? 'fruta' : this.inv.has('bandagem') ? 'bandagem' : 'peixe');
+    // (F = item wheel / quick heal: handled in itemWheelInput; 1–7 stay as hidden shortcuts for the tools)
     HOTBAR.forEach((t, idx) => {
       if (k(`Digit${idx + 1}`)) {
         if (this.owns(t)) { this.player.equip(t); this.audio.uiClick(); }
@@ -1997,11 +2037,59 @@ export class Game {
     }
   }
 
+  // ======================= item wheel (hold F) =======================
+  private fHeld = -1;
+  /**
+   * Hold F (or RB on a controller): the item wheel opens and the mouse/right stick points at a tool or a healing slot;
+   * letting go picks it. A quick tap on F uses healing slot 1. On touch, the loadout button toggles the wheel and a
+   * tap on a slice picks it. Returns true while the wheel owns the mouse (the camera must not turn).
+   */
+  private itemWheelInput(dt: number): boolean {
+    const i = this.input, w = this.wheel, p = this.player;
+    const down = i.isDown('KeyF') || i.pad(5);
+    if (this.state !== 'play' || p.dead) { if (w.open) w.close(); this.fHeld = -1; return false; }
+    if (i.usingTouch) {
+      if (i.wasPressed('KeyF')) { if (w.open) w.close(); else this.openWheel(); }
+      return false;
+    }
+    if (down) {
+      if (this.fHeld < 0) this.fHeld = 0;
+      this.fHeld += dt;
+      if (!w.open && this.fHeld > 0.2) this.openWheel();
+    } else if (this.fHeld >= 0) {
+      const wasOpen = w.open;
+      const pick = w.close();
+      this.fHeld = -1;
+      if (wasOpen) { if (pick) this.applyWheel(pick); } else this.useCure(0); // quick tap
+    }
+    if (!w.open) return false;
+    w.move(i.mouseDX, i.mouseDY);
+    if (i.usingPad) w.point(i.padLook.x, i.padLook.y);
+    return true;
+  }
+  private openWheel() {
+    if (this.player.action === 'aim') this.player.cancelAim();
+    this.wheel.show({ equipped: this.player.equipped, owns: (t) => this.owns(t), cures: this.cures, count: (id) => this.inv.count(id) });
+    this.audio.uiHover();
+  }
+  private applyWheel(e: WheelEntry) {
+    if (e.kind === 'tool') {
+      if (!this.owns(e.tool)) { this.audio.denied(); this.hud.toast(`Você ainda não tem: ${TOOLS[e.tool].name}`, 1.8); return; }
+      if (e.tool !== this.player.equipped) { this.player.equip(e.tool); this.audio.uiClick(); this.hud.hotbarUpdate(e.tool); }
+    } else this.useCure(e.slot);
+  }
+  private useCure(slot: 0 | 1) {
+    const id = this.cures[slot];
+    if (!this.inv.has(id)) { this.audio.denied(); this.hud.message(`Sem ${ITEMS[id].name} na bolsa (cura ${slot + 1}). Troque no inventário (Tab).`); return; }
+    this.useItem(id);
+  }
+
   private updatePlay(dt: number) {
     const i = this.input, p = this.player;
     const sens = 0.0022 * this.settings.sensitivity;
-    let lookDX = i.mouseDX * sens + i.padLook.x * 2.4 * dt;
-    let lookDY = i.mouseDY * sens * (this.settings.invertY ? -1 : 1) + i.padLook.y * 1.8 * dt * (this.settings.invertY ? -1 : 1);
+    const wheelOpen = this.itemWheelInput(dt);
+    let lookDX = wheelOpen ? 0 : i.mouseDX * sens + i.padLook.x * 2.4 * dt;
+    let lookDY = wheelOpen ? 0 : i.mouseDY * sens * (this.settings.invertY ? -1 : 1) + i.padLook.y * 1.8 * dt * (this.settings.invertY ? -1 : 1);
     if (this.state === 'rest') { lookDX = 0.04 * dt; lookDY = 0; }
     // movement relative to camera
     let mx = 0, mz = 0;
@@ -2030,7 +2118,7 @@ export class Game {
       rise: this.state === 'play' && (i.isDown('Space') || i.pad(0)),
       dive: this.state === 'play' && (i.isDown('KeyC') || i.isDown('ControlLeft') || i.pad(11)),
     };
-    if (this.state === 'play' && !p.dead) {
+    if (this.state === 'play' && !p.dead && !this.wheel.open) {
       const ready = i.locked || i.usingPad || i.usingTouch;
       if (p.equipped === 'arco' && !this.fishing) {
         // bow: hold the right button (or LB / the shield button on touch) to aim and pull the string,
@@ -2213,6 +2301,7 @@ export class Game {
     for (const m of this.marks) markers.push({ x: m.x, z: m.z, label: m.label, kind: 'mark', icon: MARK_TYPES[m.type].icon });
     this.hud.compass(this.camRig.aimYaw, markers, p.pos.x, p.pos.z);
     this.hud.hotbarUpdate(p.equipped, (t) => this.owns(t));
+    this.hud.curesUpdate(this.cures, (id) => this.inv.count(id));
     // ruins reached at low tide
     if (!this.flags.has('reached_ruins') && Math.hypot(p.pos.x - POI.plaza[0], p.pos.z - POI.plaza[1]) < 22 && this.env.waterLevel < -0.2) this.flags.add('reached_ruins');
   }

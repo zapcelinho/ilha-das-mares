@@ -20,6 +20,8 @@ export interface SaveData {
   /** quest by id (index shifts when steps are inserted); horse spot */
   questId?: string;
   horse?: { x: number; z: number; yaw: number };
+  /** the two healing slots of the item wheel (added later) */
+  cures?: string[];
 }
 
 const KEY = 'ilha-das-mares:save:v1';

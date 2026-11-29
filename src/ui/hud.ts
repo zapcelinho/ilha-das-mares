@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { iconImg } from './icons';
-import { HOTBAR, ITEMS, TOOLS, type ItemId, type ToolId } from '../gameplay/items';
+import { ITEMS, TOOLS, type ItemId, type ToolId } from '../gameplay/items';
 import { wrapAngle } from '../core/math';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -63,6 +63,13 @@ export class Hud {
     this.put("xpt", `Nível ${lvl} · ${Math.floor(xp)} / ${xpNext} XP`, (v) => (this.xpText.textContent = v));
     this.put("hurt", (Math.max(0, 0.55 - f) * 1.4).toFixed(2), (v) => (this.hurt.style.opacity = v));
   }
+  private portraitEl = $('pc-portrait'); private hitFlash = $('hit-flash');
+  /** a hit: the face card blinks red and the screen edges flash red (stronger for bigger hits) */
+  hurtFlash(fraction: number) {
+    const k = Math.min(1, 0.45 + fraction * 4);
+    for (const el of [this.portraitEl, this.hitFlash]) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
+    this.hitFlash.style.setProperty('--hit', k.toFixed(2));
+  }
   setName(name: string) { this.put('name', name, (v) => { this.nameEl.textContent = v; this.initial.textContent = (v.trim()[0] ?? 'Z').toUpperCase(); }); }
   setClock(_time: string, day: number, tide: string, moon: string, night: boolean) {
     this.put("clock", `Dia ${day} · <span class="tide">${tide}</span>${night ? `<br><span class="moon">${moon}</span>` : ''}`, (v) => (this.clock.innerHTML = v));
@@ -81,22 +88,34 @@ export class Hud {
     this.prompt.classList.toggle('warn', warn);
     this.prompt.innerHTML = text;
   }
-  hotbarUpdate(equipped: ToolId, owned: (id: ToolId) => boolean) {
+  /**
+   * Bottom-centre loadout (replaces the old 1–7 bar): the tool in the hand and the two healing slots.
+   * Holding F opens the item wheel to change them; a quick tap on F uses healing slot 1.
+   */
+  hotbarUpdate(equipped: ToolId, _owned?: (id: ToolId) => boolean) {
     if (!this.hotbar.childElementCount) {
-      HOTBAR.forEach((id, i) => {
-        const d = document.createElement('div');
-        d.className = 'slot';
-        d.dataset.id = id;
-        d.title = TOOLS[id].name;
-        d.innerHTML = `<span class="key">${i + 1}</span>${id === 'mao' ? iconImg('mao') : ITEMS[id as ItemId].icon}`;
-        this.hotbar.appendChild(d);
+      this.hotbar.innerHTML = `<div class="lo-tool"><div class="lo-icon"></div><div class="lo-name"></div></div>
+        <div class="lo-cure" data-slot="0"><div class="lo-icon"></div><span class="lo-n"></span></div>
+        <div class="lo-cure" data-slot="1"><div class="lo-icon"></div><span class="lo-n"></span></div>
+        <div class="lo-hint"><span class="kbd">F</span>segure: itens</div>`;
+    }
+    this.put('loTool', equipped, () => {
+      (this.hotbar.querySelector('.lo-tool .lo-icon') as HTMLElement).innerHTML = equipped === 'mao' ? iconImg('mao') : ITEMS[equipped as ItemId].icon;
+      (this.hotbar.querySelector('.lo-name') as HTMLElement).textContent = TOOLS[equipped].name;
+    });
+  }
+  curesUpdate(cures: [ItemId, ItemId], count: (id: ItemId) => number) {
+    if (!this.hotbar.childElementCount) this.hotbarUpdate('mao');
+    cures.forEach((id, i) => {
+      const n = count(id);
+      this.put(`loCure${i}`, `${id}|${n}`, () => {
+        const el = this.hotbar.querySelector(`.lo-cure[data-slot="${i}"]`) as HTMLElement;
+        el.title = `Cura ${i + 1}: ${ITEMS[id].name}${i === 0 ? ' (toque rápido em F)' : ''}`;
+        (el.querySelector('.lo-icon') as HTMLElement).innerHTML = ITEMS[id].icon;
+        (el.querySelector('.lo-n') as HTMLElement).textContent = String(n);
+        el.classList.toggle('empty', n === 0);
       });
-    }
-    for (const el of Array.from(this.hotbar.children) as HTMLElement[]) {
-      const id = el.dataset.id as ToolId;
-      el.classList.toggle('active', id === equipped);
-      el.classList.toggle('locked', !owned(id));
-    }
+    });
   }
   pickup(id: ItemId, n: number) {
     const existing = this.feedItems.find((f) => f.id === id && f.t > 0.8);

@@ -44,7 +44,9 @@ npm run preview    # serve o build em http://localhost:4190 (o Iniciar.cmd faz i
 - `gameplay/` itens e receitas (`items.ts`), inventário, progressão, missões (`quests.ts`, dirigidas por dados),
   recursos coletáveis, fogueiras, árvore de habilidades.
 - `render/` pipeline de pós-processamento, geometria facetada (`geo.ts`), materiais (vento, translucidez), assets GLB.
-- `ui/` HUD, painéis, mapa e minimapa, diálogos, controles de toque, **ícones 3D** (`icons.ts`, renderizados com
+- `ui/` HUD, painéis, mapa e minimapa, diálogos, controles de toque, roda de itens (`itemWheel.ts`, segure F),
+  retrato ao vivo (`portrait.ts`: rosto na ficha e corpo no inventário; desenha só a **camada 1** — o personagem e as
+  luzes que o iluminam ficam nela), **ícones 3D** (`icons.ts`, renderizados com
   Three.js — **não usar emojis** para itens/ferramentas, é pedido explícito do dono).
 - Física: colisão cinemática própria (heightfield + cilindros + caixas), não Rapier. Convenção: `addBox(..., rot)`
   usa o mesmo `rotation.y` do mesh (há teste em `tests/world.test.ts`).

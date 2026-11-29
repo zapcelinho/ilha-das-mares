@@ -1,4 +1,5 @@
-import { ITEMS, RECIPES, type ItemId } from '../gameplay/items';
+import { ITEMS, RECIPES, TOOLS, type ItemId, type ToolId } from '../gameplay/items';
+import { iconImg } from './icons';
 import type { Inventory } from '../gameplay/inventory';
 import { SKILL_NAMES, xpForLevel, type Progression, type Skill } from '../gameplay/progression';
 import { QUALITY, type QualityLevel, type Settings } from '../config/settings';
@@ -33,6 +34,11 @@ export interface PanelHost {
   removeMark(id: number): void;
   playerPos(): [number, number];
   playerName(): string;
+  /** tool in the hand and the item wheel's two healing slots */
+  loadout(): { equipped: ToolId; cures: [ItemId, ItemId] };
+  setCure(slot: 0 | 1, id: ItemId): void;
+  /** the inventory shows the character live on this canvas (null when the tab closes) */
+  attachBody(canvas: HTMLCanvasElement | null): void;
   setPlayerName(name: string): void;
   skills: SkillTree;
   fragments(): number;
@@ -46,7 +52,7 @@ const CONTROLS: [string, string][] = [
   ['Mover', 'W A S D'], ['Câmera', 'Mouse'], ['Correr', 'Shift'], ['Pular / nadar para cima', 'Espaço'],
   ['Agachar / levantar', 'C'], ['Atacar / coletar com ferramenta', 'Botão esquerdo'], ['Bloquear (aparar no tempo certo)', 'Botão direito'],
   ['Arco: mirar · atirar', 'Segurar botão direito · botão esquerdo'],
-  ['Esquivar (rolar)', 'Q'], ['Interagir / coletar', 'E'], ['Ferramentas (6 = vara de pesca)', '1 – 6'], ['Comer fruta', 'F'],
+  ['Esquivar (rolar)', 'Q'], ['Interagir / coletar', 'E'], ['Roda de itens: ferramentas, armas e curas', 'Segurar F'], ['Usar a cura 1', 'Toque rápido em F'],
   ['Inventário e fabricação', 'Tab ou I'], ['Mapa', 'M'], ['Personagem', 'K'], ['Árvore de habilidades', 'J'], ['Acender / apagar a tocha', 'T'],
   ['Magias: Lume · Cura · Pulso', 'Z · X · C'], ['Golpe giratório · Arremesso', 'R · G'], ['1ª / 3ª pessoa', 'V'], ['Zoom da câmera', 'Roda do mouse'],
   ['Modo foto', 'P'], ['Ocultar HUD', 'H'], ['Pausa / menu', 'Esc'], ['Controle (gamepad)', 'Suportado: A pular, X atacar, B esquivar, Y interagir'],
@@ -95,7 +101,11 @@ export class Panels {
   private renderInventory() {
     const inv = this.host.inv;
     const items = inv.entries();
-    const grid = items.map(([id, n]) => `<div class="item" data-id="${id}" title="${ITEMS[id].desc}"><div class="ic">${ITEMS[id].icon}</div><div class="nm">${ITEMS[id].name}</div><div class="qt">${n}</div></div>`).join('')
+    const lo = this.host.loadout();
+    // consumables get two small buttons to put them in the item wheel's healing slots
+    const cureBtns = (id: ItemId) => ITEMS[id].kind !== 'consumivel' ? '' : `<div class="cure-set">${[0, 1].map((s) =>
+      `<button data-cure="${s}" data-cid="${id}" class="${lo.cures[s] === id ? 'on' : ''}" title="Pôr na cura ${s + 1} da roda (F)">${s + 1}</button>`).join('')}</div>`;
+    const grid = items.map(([id, n]) => `<div class="item" data-id="${id}" title="${ITEMS[id].desc}"><div class="ic">${ITEMS[id].icon}</div><div class="nm">${ITEMS[id].name}</div><div class="qt">${n}</div>${cureBtns(id)}</div>`).join('')
       // empty slots complete the bag grid (visual only)
       + '<div class="item empty"></div>'.repeat(Math.max(0, 12 - items.length) + ((4 - (Math.max(12, items.length) % 4)) % 4))
       + (items.length ? '' : '<div class="desc bag-empty">Sua bolsa está vazia. Recolha madeira de praia, pedras soltas e capim.</div>');
@@ -109,10 +119,35 @@ export class Panels {
       return `<div class="recipe"><div class="ic">${ITEMS[r.out].icon}</div><div class="info"><div class="nm">${ITEMS[r.out].name}</div><div class="need">${owned ? 'Já fabricado' : need}</div></div>
         <button class="btn ${can ? 'primary' : ''}" data-craft="${i}" ${can ? '' : 'disabled'}>Fabricar</button></div>`;
     }).join('');
-    this.body.innerHTML = `<div class="cols"><div><h3 class="h">Bolsa</h3><div class="grid">${grid}</div>
-      <p class="desc" id="item-desc" style="margin-top:16px">Clique num item para usar: comer, acender a tocha, pôr lenha numa fogueira próxima ou montar uma fogueira.</p></div>
+    // equipment column: what the character has on right now
+    const has = (id: ItemId) => inv.has(id);
+    const eq = (label: string, icon: string, name: string, on: boolean, extra = '') =>
+      `<div class="eq-row${on ? '' : ' off'}"><div class="eq-ic">${on ? icon : ''}</div><div class="eq-txt"><div class="eq-label">${label}</div><div class="eq-name">${on ? name : '—'}${extra}</div></div></div>`;
+    const tool = lo.equipped;
+    const equipment = [
+      eq('Na mão', tool === 'mao' ? iconImg('mao') : ITEMS[tool as ItemId].icon, TOOLS[tool].name, true),
+      eq('Escudo', ITEMS.escudo.icon, ITEMS.escudo.name, has('escudo')),
+      eq('Roupa', ITEMS.gibao.icon, ITEMS.gibao.name, has('gibao'), ' <small>−20% dano</small>'),
+      eq('Amuleto', ITEMS.amuleto.icon, ITEMS.amuleto.name, has('amuleto'), ' <small>+25 vida</small>'),
+      eq('Tocha', ITEMS.tocha.icon, `${ITEMS.tocha.name} ×${inv.count('tocha')}`, has('tocha')),
+      eq('Flechas', ITEMS.flecha.icon, `${inv.count('flecha')} na aljava`, has('flecha')),
+      ...lo.cures.map((id, s) => eq(`Cura ${s + 1} (roda F)`, ITEMS[id].icon, `${ITEMS[id].name} ×${inv.count(id)}`, true)),
+    ].join('');
+    this.body.innerHTML = `<div class="cols inv3">
+      <div class="char-col"><h3 class="h">Personagem</h3>
+        <div class="char-view"><canvas id="char-canvas"></canvas><div class="char-name">${escapeHtml(this.host.playerName())}</div></div>
+        <div class="equip">${equipment}</div></div>
+      <div><h3 class="h">Bolsa</h3><div class="grid">${grid}</div>
+      <p class="desc" id="item-desc" style="margin-top:16px">Clique num item para usar: comer, acender a tocha, pôr lenha numa fogueira próxima ou montar uma fogueira. Nos alimentos, os botões <b>1</b> e <b>2</b> escolhem as curas da roda de itens (segure <span class="kbd">F</span>).</p></div>
       <div><h3 class="h">Fabricação</h3>${recipes}</div></div>`;
+    this.host.attachBody($('char-canvas') as HTMLCanvasElement);
     this.body.querySelectorAll<HTMLElement>('[data-craft]').forEach((b) => b.addEventListener('click', () => { this.host.craft(Number(b.dataset.craft)); this.render(); }));
+    this.body.querySelectorAll<HTMLElement>('[data-cure]').forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.host.setCure(Number(b.dataset.cure) as 0 | 1, b.dataset.cid as ItemId);
+      this.host.uiClick();
+      this.render();
+    }));
     this.body.querySelectorAll<HTMLElement>('.item[data-id]').forEach((el) => {
       el.addEventListener('mouseenter', () => { const d = ITEMS[el.dataset.id as ItemId]; $('item-desc').innerHTML = `<b>${d.name}</b> — ${d.desc}`; });
       el.addEventListener('click', () => { this.host.use(el.dataset.id as ItemId); this.render(); });
