@@ -15,7 +15,9 @@ import { addRim, type AnimInput, type CharacterRig } from './characterRig';
 import { fitRigToPoints } from './skinnedModel';
 
 /** height of the explorer in game units (metres) */
-const HEIGHT = 1.74;
+const HEIGHT = 1.72;
+/** the backpack (model units, metres, model 1.70 tall facing +Z): behind the back, between the belt and the neck */
+const BACKPACK = { halfWidth: 0.22, y0: 0.72, y1: 1.17, zBehind: -0.11 };
 type Loco = 'idle' | 'idle2' | 'walk' | 'run' | 'swim';
 const CLIP_NAMES: Record<Loco, string> = { idle: 'Idle_3', idle2: 'Idle_4', walk: 'Walking', run: 'Running', swim: 'Swim_Forward' };
 
@@ -81,7 +83,7 @@ export class MixamoBody {
   readonly holder = new THREE.Group();
   private mixer: THREE.AnimationMixer;
   private act = {} as Record<Loco, THREE.AnimationAction | null>;
-  private w = { idle: 1, idle2: 0, walk: 0, run: 0, swim: 0, upper: 0, lower: 0 };
+  private w = { idle: 1, idle2: 0, walk: 0, run: 0, swim: 0, upper: 0, lower: 0, missing: 0 };
   private bones: BoneInfo[] = [];
   private world: THREE.Quaternion[] = [];
   private hips!: BoneInfo;
@@ -116,6 +118,19 @@ export class MixamoBody {
     rig.skinned = sk;
     rig.root.updateMatrixWorld(true);
 
+    // the backpack is auto-weighted partly to the arms and head: arms up (swimming, aiming) squashed it.
+    // It rides on the upper spine only (a box behind the back, in the model's own units).
+    const pack = sk.skeleton.bones.findIndex((b) => baseName(b) === 'Spine2');
+    if (pack >= 0) {
+      const pos = sk.geometry.attributes.position, si = sk.geometry.attributes.skinIndex, sw = sk.geometry.attributes.skinWeight;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        if (Math.abs(x) > BACKPACK.halfWidth || y < BACKPACK.y0 || y > BACKPACK.y1 || z > BACKPACK.zBehind) continue;
+        si.setXYZW(i, pack, 0, 0, 0); sw.setXYZW(i, 1, 0, 0, 0);
+      }
+      si.needsUpdate = true; sw.needsUpdate = true;
+    }
+
     // ---------- bones (parents first) ----------
     const all = sk.skeleton.bones.slice();
     const depth = (b: THREE.Object3D) => { let d = 0; for (let o = b.parent; o; o = o.parent) d++; return d; };
@@ -128,8 +143,9 @@ export class MixamoBody {
     const L = leftIsPlusX ? 'Left' : 'Right', R = leftIsPlusX ? 'Right' : 'Left';
     const pair = (n: string): [THREE.Vector3, THREE.Vector3] => [wpos(get(L + n)), wpos(get(R + n))];
     const palm = (side: string) => {
-      const hand = wpos(get(side + 'Hand')), mid = get(side + 'HandMiddle1');
-      return mid ? hand.lerp(wpos(mid), 0.6) : hand;
+      // with finger bones: towards the middle finger's base; without (only the fingertip end bone): a third of the way
+      const hand = wpos(get(side + 'Hand')), mid = get(side + 'HandMiddle1'), tip = get(side + 'HandMiddle4');
+      return mid ? hand.lerp(wpos(mid), 0.6) : tip ? hand.lerp(wpos(tip), 0.35) : hand;
     };
 
     // ---------- the rig's joints onto the skeleton's joints, rig in the model's A-pose ----------
@@ -233,10 +249,14 @@ export class MixamoBody {
     const tgt = swimming
       ? { idle: 0, idle2: 0, walk: 0, run: 0, swim: 1 }
       : { idle: (1 - move) * (1 - idle2), idle2: (1 - move) * idle2, walk: move * (1 - run), run: move * run, swim: 0 };
+    // a state the model has no clip for (e.g. no idle or swim clip) is filled by the procedural pose instead
+    let missing = 0;
     for (const k of Object.keys(tgt) as Loco[]) {
+      if (!this.act[k]) { missing += tgt[k]; tgt[k] = 0; }
       w[k] = damp(w[k], tgt[k], 7, dt);
       this.act[k]?.setEffectiveWeight(w[k]);
     }
+    w.missing = damp(w.missing, missing, 7, dt);
     const aw = this.act.walk, ar = this.act.run;
     if (aw) aw.timeScale = clamp(a.speed / this.walkSpeed, 0.55, 1.7);
     if (ar) {
@@ -254,8 +274,8 @@ export class MixamoBody {
     const upperAct = act === 'attack' || act === 'gather' || act === 'block' || act === 'aim' || act === 'whistle'
       || act === 'wave' || act === 'fish' || act === 'hurt' ? 1 : 0;
     const rate = act === 'roll' || act === 'attack' ? 24 : 12;
-    w.upper = damp(w.upper, Math.max(full, upperAct), rate, dt);
-    w.lower = damp(w.lower, full, rate, dt);
+    w.upper = Math.max(damp(w.upper, Math.max(full, upperAct), rate, dt), w.missing);
+    w.lower = Math.max(damp(w.lower, full, rate, dt), w.missing);
 
     // ---------- bones, parents first ----------
     for (let i = 0; i < this.bones.length; i++) {

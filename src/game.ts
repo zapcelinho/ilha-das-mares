@@ -66,7 +66,6 @@ function loadName() { try { return localStorage.getItem(NAME_KEY) || 'Zap'; } ca
 import { readSave, writeSave, type SaveData } from './save/save';
 import { iconImg, renderIcons } from './ui/icons';
 import { fitHeight, hasProp, loadProps, prop } from './render/assets';
-import { loadExplorerModel } from './entities/skinnedModel';
 import { loadExplorerRig } from './entities/mixamoBody';
 import { buildCampProps } from './world/campProps';
 
@@ -205,7 +204,7 @@ export class Game {
   async boot(progress: (p: number, msg: string) => void) {
     const tick = () => new Promise((r) => setTimeout(r, 0));
     progress(0.04, 'Separando as ferramentas…');
-    await Promise.all([loadProps((f) => progress(0.04 + f * 0.04, 'Separando as ferramentas…')), loadExplorerRig().then((ok) => ok || loadExplorerModel())]);
+    await Promise.all([loadProps((f) => progress(0.04 + f * 0.04, 'Separando as ferramentas…')), loadExplorerRig()]);
     progress(0.08, 'Erguendo a ilha do mar…');
     await tick();
     // the world streams in around the player; at boot, around the starting beach

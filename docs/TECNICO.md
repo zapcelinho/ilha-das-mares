@@ -99,8 +99,9 @@ tests/                    testes (ciclos, inventário, fabricação, progressão
 
 ### Explorador com esqueleto (Meshy + Mixamo) — `entities/mixamoBody.ts`
 
-`public/models/personagem/explorador-rig.glb` tem o esqueleto Mixamo (42 ossos) e 5 animações: parado (2), andar,
-correr e nadar. Ele foi montado com `tools/personagem-glb.cjs` a partir do GLB animado do Meshy (que vem sem textura):
+`public/models/personagem/explorador-rig.glb` (o explorador de mochila) tem o esqueleto Mixamo (28 ossos, sem dedos)
+e 2 animações: andar e correr. O código também aceita parado (2) e nadar, se um modelo futuro trouxer; enquanto
+faltarem, a pose procedural preenche esses estados. Ele foi montado com `tools/personagem-glb.cjs` a partir do GLB animado do Meshy (que vem sem textura):
 põe as texturas do modelo "texture" (mesmos UVs), guarda só as rotações e a altura do quadril, e reempacota (1,65 MB).
 
 - **Andar/correr/parado/nadar** vêm das animações, misturadas pela velocidade. A velocidade natural de cada animação é
@@ -111,7 +112,10 @@ põe as texturas do modelo "texture" (mesmos UVs), guarda só as rotações e a 
   e misturadas por cima das animações. Ações de braço só pegam tronco, cabeça e braços: as pernas continuam correndo.
 - As articulações do rig são posicionadas nos próprios ossos (`fitRigToPoints`), e as mãos do rig passam a ser filhas
   das mãos do esqueleto, então ferramentas, tocha, escudo e arco seguem as animações.
-- Ordem de reserva: com esqueleto → modelo estático com pesos gerados por código (abaixo) → boneco procedural.
+- A mochila vinha com pesos automáticos nos braços e na cabeça (achatava com os braços para cima): os vértices atrás
+  das costas (caixa `BACKPACK`) são presos só ao osso Spine2.
+- Se o arquivo não carregar, fica o boneco procedural. O caminho "modelo sem esqueleto com pesos gerados por código"
+  (abaixo, `skinToRig`) continua disponível para modelos estáticos.
 
 ### Personagem importado sem esqueleto (reserva)
 
