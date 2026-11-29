@@ -365,6 +365,7 @@ export class Player {
     }
 
     // ---- horizontal move with slope + collider handling ----
+    const startX = this.pos.x, startZ = this.pos.z;
     const nx = this.pos.x + this.vel.x * dt, nz = this.pos.z + this.vel.z * dt;
     const nGround = this.collision.groundAt(nx, nz, this.pos.y, 0.55, 0.3);
     const rise = nGround.y - this.pos.y;
@@ -397,8 +398,8 @@ export class Player {
 
     this.surfaceY = this.swimming ? waterLevel : ground.y;
 
-    // ---- footsteps ----
-    const hs = Math.hypot(this.vel.x, this.vel.z);
+    // ---- footsteps: from the real movement, so pushing against a wall makes no steps (nor splashes) ----
+    const hs = dt > 0 ? Math.min(Math.hypot(this.vel.x, this.vel.z), Math.hypot(this.pos.x - startX, this.pos.z - startZ) / dt) : 0;
     if ((this.grounded || this.swimming) && hs > 0.5) {
       const prev = this.stepPhase;
       this.stepPhase += dt * hs * (this.swimming ? 0.45 : 0.62);

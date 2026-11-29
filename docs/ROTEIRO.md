@@ -43,6 +43,19 @@ boa até o limite de 12 km (ver `docs/TECNICO.md`). Próximos passos da v0.4: **
 sem nadar), biomas com mais identidade (fauna, monstros e decoração próprios de cada tipo de ilha) e "neblina de guerra"
 no mapa (hoje o mapa mostra todas as ilhas, só os nomes dependem de descobrir).
 
+## Próximo: personagem novo (modelo 3D do Meshy) — onde parou em 29/11
+
+O dono gerou no **Meshy** um modelo 3D do explorador (igual à capa: cabelo espetado, bermuda, bolsa lateral,
+sandálias), ainda cinza, com animação de corrida (só há um vídeo da tela; o arquivo ainda não foi baixado).
+Para trocar o personagem procedural (`src/entities/characterRig.ts`) por ele:
+1. Baixar do Meshy em **.glb** com esqueleto ("rig") e animações; conferir a licença do plano (uso comercial) e
+   registrar em `docs/CREDITOS.md` (é gerado por IA: a Steam exige o aviso).
+2. Pintar na paleta do GDD (vertex colors ou textura simples), reduzir polígonos (alvo: Intel UHD a ~40 FPS).
+3. Animações necessárias: parado, andar, correr, pular, nadar, atacar (combo), bloquear, rolar, mirar com o arco,
+   montar, coletar, acenar. As que faltarem: Mixamo ou gerar no Meshy.
+4. Manter a mesma interface do `CharacterRig` (o jogo chama `animate()`, `head`, `setHeadVisible`, pontos das mãos para
+   ferramentas/tocha/arco) para não mexer no resto. O rosto ao vivo (`ui/portrait.ts`) usa a cabeça e a camada 1.
+
 ## Portão 1 — teste com mais jogadores
 
 - [ ] 5 a 8 pessoas jogam 20 minutos sem ajuda (gravar a tela ou observar em silêncio).

@@ -4,8 +4,20 @@ import { MAT } from './materials';
 
 const halo = (color: number, size: number) => {
   const m = new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color(color) }, uPower: { value: 1 } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0.0,0.0,0.0,1.0); mv.xy += position.xy; gl_Position = projectionMatrix * mv; }',
+    uniforms: { uColor: { value: new THREE.Color(color) }, uPower: { value: 1 }, uPush: { value: size * 0.6 } },
+    // The glow quad is slid towards the camera (same size on screen) so it no longer slices through the floor,
+    // walls or the player's head right next to the orb: that slicing showed up as a hard, square-edged "shadow".
+    vertexShader: `varying vec2 vUv; uniform float uPush;
+      void main(){
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        float dist = -mv.z;
+        float push = clamp(dist - 0.35, 0.0, uPush);
+        float k = dist > 0.001 ? (dist - push) / dist : 1.0;
+        mv.xyz *= k;
+        mv.xy += position.xy * k;
+        gl_Position = projectionMatrix * mv;
+      }`,
     fragmentShader: 'uniform vec3 uColor; uniform float uPower; varying vec2 vUv; void main(){ float d = length(vUv-0.5)*2.0; float a = pow(max(0.0,1.0-d),2.0)*uPower; if(a<0.004) discard; gl_FragColor = vec4(uColor*a, a); }',
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
   });

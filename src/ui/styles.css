@@ -528,3 +528,97 @@ body.touch-ui .bar.mp { height: 7px; } body.touch-ui .bar.mp span { display: non
 .mz:hover { border-color: var(--gold); transform: translateY(-1px); }
 #map-canvas { cursor: grab; touch-action: none; }
 #map-canvas:active { cursor: grabbing; }
+
+/* live face in the player card */
+.unit-portrait { overflow: visible; background: radial-gradient(circle at 50% 35%, #ffe3c2, #f6b08f 45%, #a8708a 100%); }
+#pc-face { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; display: block; }
+#pc-initial { position: relative; }
+.unit-portrait::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, rgba(255, 40, 30, .25), rgba(220, 20, 20, .85)); opacity: 0; pointer-events: none; }
+.unit-portrait.hit::after { animation: faceHit .55s ease-out; }
+.unit-portrait.hit { animation: faceShake .3s ease-out; }
+@keyframes faceHit { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes faceShake { 0%, 100% { transform: none; } 25% { transform: translateX(-3px); } 50% { transform: translateX(3px); } 75% { transform: translateX(-2px); } }
+.unit-level { z-index: 2; }
+/* red screen on damage (the low-life vignette stays as it is) */
+#hit-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at center, rgba(200, 20, 20, 0) 35%, rgba(200, 20, 20, .55) 75%, rgba(150, 0, 0, .85) 100%); }
+#hit-flash.hit { animation: hitFlash .6s ease-out; }
+@keyframes hitFlash { 0% { opacity: var(--hit, .8); } 100% { opacity: 0; } }
+
+/* ---------- loadout (bottom centre; replaces the 1–7 squares) ---------- */
+#hotbar { display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px; border-radius: 14px;
+  background: var(--plate); border: 1px solid var(--gold-dim); box-shadow: var(--plate-shadow); }
+.lo-tool { display: flex; align-items: center; gap: 8px; padding-right: 10px; border-right: 1px solid var(--gold-faint); }
+.lo-tool .lo-icon { width: 46px; height: 46px; border-radius: 10px; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 35%, rgba(233, 201, 143, .25), rgba(10, 6, 20, .35)); border: 1px solid var(--gold); }
+.lo-tool .lo-icon .ico { width: 40px; height: 40px; }
+.lo-name { font: 15px var(--serif); color: #fff8ef; white-space: nowrap; }
+.lo-cure { position: relative; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(10, 6, 20, .35); border: 1px solid rgba(127, 232, 160, .55); }
+.lo-cure .ico { width: 32px; height: 32px; }
+.lo-cure.empty { opacity: .4; filter: grayscale(.7); }
+.lo-n { position: absolute; right: -4px; bottom: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  font: 700 11px/18px var(--sans); text-align: center; color: #241d36; background: linear-gradient(180deg, #d6ffe0, #7fe8a0); }
+.lo-hint { font: 600 11px var(--sans); color: var(--sand); opacity: .75; white-space: nowrap; }
+.lo-hint .kbd { margin-right: 5px; }
+body.touch-ui #hotbar { pointer-events: auto; cursor: pointer; padding: 4px 8px 4px 6px; gap: 6px; }
+body.touch-ui .lo-name, body.touch-ui .lo-hint { display: none; }
+body.touch-ui .lo-tool { padding-right: 6px; }
+body.touch-ui .lo-tool .lo-icon { width: 38px; height: 38px; }
+
+/* ---------- item wheel (hold F) ---------- */
+.wheel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 14; pointer-events: auto; animation: wheelIn .16s ease-out; }
+@keyframes wheelIn { from { opacity: 0; transform: translate(-50%, -50%) scale(.9); } to { opacity: 1; transform: translate(-50%, -50%); } }
+.wheel-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 14px 30px rgba(10, 6, 20, .55)); }
+.wheel-band { fill: none; stroke: rgba(30, 24, 46, .86); stroke-width: 116; }
+.wheel-sector { fill: rgba(233, 201, 143, .26); stroke: var(--gold); stroke-width: 2; }
+.wheel-div { stroke: rgba(233, 201, 143, .22); stroke-width: 1.5; }
+.wslot { position: absolute; width: 96px; transform: translate(-50%, -50%); text-align: center; transition: transform .12s ease; cursor: pointer; }
+.wslot .wicon { width: 54px; height: 54px; margin: 0 auto; display: grid; place-items: center; border-radius: 50%;
+  background: rgba(10, 6, 20, .35); border: 1px solid rgba(233, 201, 143, .25); }
+.wslot .wicon .ico { width: 46px; height: 46px; }
+.wslot .wname { font: 600 11px var(--sans); color: var(--sand); margin-top: 3px; text-shadow: 0 1px 3px #000c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wslot.on { transform: translate(-50%, -50%) scale(1.14); }
+.wslot.on .wicon { border-color: var(--gold); background: radial-gradient(circle at 50% 35%, rgba(255, 236, 190, .35), rgba(10, 6, 20, .3)); box-shadow: 0 0 18px rgba(233, 201, 143, .5); }
+.wslot.current .wicon::after { content: ''; position: absolute; top: 2px; right: 22px; width: 9px; height: 9px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 6px var(--gold); }
+.wslot.locked { opacity: .35; filter: grayscale(.8); }
+.wslot.cure .wicon { border-color: rgba(127, 232, 160, .6); }
+.wslot.cure.empty { opacity: .45; }
+.wslot .wcount { position: absolute; top: 34px; left: 58px; min-width: 20px; height: 20px; border-radius: 10px; padding: 0 5px;
+  font: 700 11px/20px var(--sans); color: #241d36; background: linear-gradient(180deg, #d6ffe0, #7fe8a0); }
+.wheel-center { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 170px; text-align: center; pointer-events: none; }
+.wheel-title { font: 20px var(--serif); color: #fff8ef; text-shadow: 0 2px 8px #000c; }
+.wheel-sub { font: 600 11px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--gold); margin-top: 4px; text-shadow: 0 1px 4px #000c; }
+.wslot .wicon { position: relative; }
+
+/* ---------- inventory (Tab): character + equipment | bag | crafting ---------- */
+.cols.inv3 { grid-template-columns: 230px minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+.inv3 .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.char-view { position: relative; height: 270px; border-radius: 14px; overflow: hidden; border: 1px solid var(--gold-dim);
+  background: radial-gradient(ellipse at 50% 70%, rgba(246, 176, 143, .35), rgba(168, 148, 193, .18) 45%, rgba(10, 6, 20, .4) 80%),
+              linear-gradient(180deg, rgba(62, 146, 151, .25), rgba(36, 29, 54, .2));
+  box-shadow: inset 0 0 30px rgba(10, 6, 20, .5); }
+.char-view::after { content: ''; position: absolute; left: 20%; right: 20%; bottom: 22px; height: 14px; border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(10, 6, 20, .45), transparent 70%); }
+#char-canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+.char-name { position: absolute; left: 0; right: 0; bottom: 6px; z-index: 2; text-align: center; font: 16px var(--serif); color: #fff8ef; text-shadow: 0 2px 6px #000c; }
+.equip { margin-top: 10px; display: flex; flex-direction: column; gap: 5px; }
+.eq-row { display: flex; align-items: center; gap: 9px; padding: 4px 8px 4px 4px; border-radius: 10px;
+  background: linear-gradient(90deg, rgba(255, 240, 215, .06), rgba(10, 6, 20, .15)); border: 1px solid var(--gold-faint); }
+.eq-row.off { opacity: .5; }
+.eq-ic { width: 34px; height: 34px; flex: none; border-radius: 8px; display: grid; place-items: center; background: rgba(10, 6, 20, .35); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .4); }
+.eq-ic .ico { width: 30px; height: 30px; }
+.eq-txt { min-width: 0; }
+.eq-label { font: 700 9px var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--gold); }
+.eq-name { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eq-name small { opacity: .6; }
+/* healing-slot buttons on food in the bag */
+.item .cure-set { position: absolute; left: 6px; top: 4px; display: flex; gap: 3px; }
+.item .cure-set button { width: 18px; height: 18px; padding: 0; border-radius: 50%; cursor: pointer; font: 700 10px/16px var(--sans);
+  color: var(--sand); background: rgba(10, 6, 20, .55); border: 1px solid rgba(127, 232, 160, .45); }
+.item .cure-set button:hover { border-color: #7fe8a0; }
+.item .cure-set button.on { color: #241d36; background: linear-gradient(180deg, #d6ffe0, #7fe8a0); border-color: transparent; }
+@media (max-width: 980px) { .cols.inv3 { grid-template-columns: 1fr; } .char-view { height: 220px; } }
+body.touch-ui .cols.inv3 { grid-template-columns: 170px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+body.touch-ui .char-view { height: 180px; }
+body.touch-ui .eq-row { padding: 2px 4px 2px 2px; } body.touch-ui .eq-ic { width: 26px; height: 26px; }

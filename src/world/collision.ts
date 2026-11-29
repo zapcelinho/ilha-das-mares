@@ -18,6 +18,8 @@ export interface Collider {
 }
 
 const CELL = 8;
+/** how far past the edge of a walkable top a foot still stands on it (m) */
+export const GROUND_EDGE = 0.03;
 let nextId = 1;
 
 export class CollisionWorld {
@@ -102,13 +104,17 @@ export class CollisionWorld {
     return d;
   }
 
-  /** Highest supporting surface under (x,z) that is not above footY+step. */
+  /**
+   * Highest supporting surface under (x,z) that is not above footY+step.
+   * The point counts as "on" a walkable top up to its very edge (plus a hair), so two blocks that touch — like the
+   * steps of a stair — leave no seam in between where the foot would drop to the ground below.
+   */
   groundAt(x: number, z: number, footY: number, step = 0.5, radius = 0.25): { y: number; onCollider: Collider | null } {
     let y = heightAt(x, z);
     let on: Collider | null = null;
     for (const c of this.query(x, z, radius + 1)) {
       if (!c.walkable) continue;
-      if (CollisionWorld.sdf(c, x, z) < -Math.min(radius * 0.5, 0.1) && c.top <= footY + step && c.top > y) { y = c.top; on = c; }
+      if (CollisionWorld.sdf(c, x, z) < GROUND_EDGE && c.top <= footY + step && c.top > y) { y = c.top; on = c; }
     }
     return { y, onCollider: on };
   }

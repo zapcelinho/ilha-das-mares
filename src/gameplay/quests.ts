@@ -46,7 +46,7 @@ export const QUESTS: QuestStep[] = [
   },
   {
     id: 'arvore', title: 'Madeira de verdade',
-    detail: () => 'Equipe o machado (tecla 2) e corte uma árvore.',
+    detail: () => 'Equipe o machado na roda de itens (segure F) e corte uma árvore.',
     done: (c) => c.flags.has('cut_tree'), xp: 30,
   },
   {

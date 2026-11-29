@@ -39,6 +39,17 @@ describe('colisões', () => {
     expect(w.pointBlocked(new THREE.Vector3(0, 30, 2.5), 0.1)).toBe(true);
     expect(w.pointBlocked(new THREE.Vector3(2.5, 30, 0), 0.1)).toBe(false);
   });
+  it('não há fresta entre dois degraus encostados', () => {
+    const w = new CollisionWorld();
+    // dois degraus de 1 m encostados em x = 101, alturas 10,0 e 10,35
+    w.addBox(100.5, 100, 0.5, 3, 0, 5, 10.0, { walkable: true });
+    w.addBox(101.5, 100, 0.5, 3, 0, 5, 10.35, { walkable: true });
+    for (let x = 100.2; x < 101.8; x += 0.02) {
+      const g = w.groundAt(x, 100, 10.0, 0.55);
+      expect(g.onCollider).not.toBeNull();
+      expect(g.y).toBeGreaterThanOrEqual(10.0);
+    }
+  });
   it('topos caminháveis viram chão', () => {
     const w = new CollisionWorld();
     w.addBox(100, 100, 2, 2, 0, -5, 10.3, { walkable: true });
