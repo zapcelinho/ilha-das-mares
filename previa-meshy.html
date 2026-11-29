@@ -14,7 +14,7 @@ await loadExplorerModel();
 const poses = [
   ['parado', { speed: 0 }], ['andando', { speed: 2.4 }], ['correndo', { speed: 6.5 }], ['ataque', { speed: 0, action: 'attack', actionT: 0.5 }],
   ['mirando', { speed: 0, action: 'aim', actionT: 0.8 }], ['nadando', { speed: 1, swimming: true, grounded: false }], ['montado', { speed: 0, riding: true }],
-  ['rolando', { speed: 0, action: 'roll', actionT: 0.3 }], ['agachado', { speed: 0, crouch: true }],
+  ['rolando', { speed: 0, action: 'roll', actionT: 0.3 }], ['assobiando', { speed: 0, action: 'whistle', actionT: 0.5 }],
 ];
 const params = new URLSearchParams(location.search);
 const rigs = poses.map(([, p], i) => {

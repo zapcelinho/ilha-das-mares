@@ -24,7 +24,7 @@ export const MANUELLA_LOOK: CharacterLook = {
   hair: 0x4a2a1c, hairLight: 0x6e3c22, rope: 0xfbe3c4, bag: 0x9a6238, hairStyle: 'pigtails', scale: 0.72,
 };
 
-export type ActionKind = 'none' | 'attack' | 'gather' | 'roll' | 'hurt' | 'interact' | 'block' | 'drink' | 'wave' | 'fish' | 'aim';
+export type ActionKind = 'none' | 'attack' | 'gather' | 'roll' | 'hurt' | 'interact' | 'block' | 'drink' | 'wave' | 'fish' | 'aim' | 'whistle';
 export interface AnimInput {
   speed: number; grounded: boolean; swimming: boolean; crouch: boolean; vy: number;
   action: ActionKind; actionT: number; combo: number; sitting?: boolean; riding?: boolean;
@@ -501,6 +501,14 @@ export class CharacterRig {
       }
       case 'wave': {
         shRz = -2.6; shRx = -0.2; elR = -0.4 + Math.sin(this.time * 9) * 0.35;
+        break;
+      }
+      case 'whistle': {
+        // two fingers to the lips, chin up, then the hand comes back down
+        const k = smoothstep(0, 0.2, t) * (1 - smoothstep(0.8, 1, t));
+        shRx = shRx * (1 - k) - 1.4 * k; shRz = shRz * (1 - k) + 1.0 * k;
+        elR = elR * (1 - k) - 2.35 * k;
+        headX -= 0.2 * k; headY -= 0.4 * k; spineX -= 0.06 * k; spineY -= 0.15 * k;
         break;
       }
       case 'fish': {

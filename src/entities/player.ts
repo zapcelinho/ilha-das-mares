@@ -32,7 +32,7 @@ export const SWIM = {
 };
 
 const ACTION_DUR: Record<ActionKind, number> = {
-  none: 0, attack: 0.55, gather: 0.6, roll: 0.55, hurt: 0.35, interact: 0.7, block: 999, drink: 0.9, wave: 1.5, fish: 999, aim: 999,
+  none: 0, attack: 0.55, gather: 0.6, roll: 0.55, hurt: 0.35, interact: 0.7, block: 999, drink: 0.9, wave: 1.5, fish: 999, aim: 999, whistle: 1.1,
 };
 
 export class Player {

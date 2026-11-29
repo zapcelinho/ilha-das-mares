@@ -400,6 +400,8 @@ export class Game {
     $('btn-skip').addEventListener('click', () => this.cinematic?.skip());
     $('btn-revive').addEventListener('click', () => this.revive());
     $('panel-close').addEventListener('click', () => { this.audio.uiClick(); this.closeAnyPanel(); });
+    // the minimap opens the full map
+    $('minimap').addEventListener('click', (e) => { e.stopPropagation(); if (this.state === 'play') { this.audio.uiClick(); this.openPanel('mapa'); } });
     // clicking the dimmed backdrop outside the panel also closes it
     $('panel').addEventListener('click', (e) => { if (e.target === $('panel')) this.closeAnyPanel(); });
     document.querySelectorAll('.btn').forEach((b) => b.addEventListener('mouseenter', () => this.audio.uiHover()));
@@ -1052,7 +1054,9 @@ export class Game {
   private callHorse() {
     const p = this.player, h = this.horse;
     const d = h.pos.distanceTo(p.pos);
-    this.audio.uiClick();
+    // fingers to the lips and a whistle (the hand pose is skipped if busy, e.g. mid-swing; the sound always plays)
+    p.startAction('whistle');
+    this.audio.whistle();
     if (d > 160) {
       // too far to hear: trots in from behind you
       h.place(p.pos.x - p.forward.x * 12, p.pos.z - p.forward.z * 12, p.yaw);
@@ -1996,7 +2000,10 @@ export class Game {
     if (st === 'panel') {
       // the same Esc that released the pointer lock (and opened the pause) must not close it again
       const esc = k('Escape') && this.time - this.panelOpenedAt > 0.25;
-      if (esc || i.padPressed(1) || (k('Tab') && this.panels.tab === 'inventario') || (k('KeyI') && this.panels.tab === 'inventario') || (k('KeyM') && this.panels.tab === 'mapa') || (k('KeyK') && this.panels.tab === 'personagem') || (k('KeyJ') && this.panels.tab === 'habilidades')) this.closePanel();
+      const charPage = this.panels.tab === 'inventario' || this.panels.tab === 'personagem' || this.panels.tab === 'habilidades';
+      // Esc in Settings / Controls (opened from the pause) goes back to the pause menu
+      if ((esc || i.padPressed(1)) && this.panels.goBack()) return;
+      if (esc || i.padPressed(1) || ((k('Tab') || k('KeyI')) && charPage) || (k('KeyM') && this.panels.tab === 'mapa') || (k('KeyK') && this.panels.tab === 'personagem') || (k('KeyJ') && this.panels.tab === 'habilidades')) this.closePanel();
       else if (k('Tab') || k('KeyI')) this.panels.show('inventario');
       else if (k('KeyM')) this.panels.show('mapa');
       else if (k('KeyJ')) this.panels.show('habilidades');

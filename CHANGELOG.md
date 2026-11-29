@@ -10,6 +10,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
   túnica com listras, bolsa de couro, bermuda verde e sandálias), com textura pintada. Ele usa as mesmas animações de
   antes (andar, correr, pular, nadar, golpes, rolar, mirar com o arco, montar), também no rosto da ficha e no inventário.
   Se o arquivo não carregar, o personagem antigo feito por código aparece no lugar.
+- **Assobio para chamar o cavalo:** ao apertar B o personagem leva os dedos à boca e assobia ("fiu-fiuuu").
 - **Roda de itens (segure F):** ferramentas e armas em volta de uma roda e duas **curas** embaixo; o mouse (ou o
   analógico direito) aponta, soltar o F escolhe. O mundo fica em câmera lenta enquanto a roda está aberta. Um toque
   rápido em F usa a cura 1. No celular, tocar no indicador de baixo abre a roda; no controle, segure RB.
@@ -20,6 +21,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
   escolhem as curas da roda. As curas escolhidas ficam salvas.
 
 ### Alterado
+- **Menus reorganizados:** o Tab mostra só Inventário, Personagem e Habilidades. O mapa abre com M ou clicando no
+  minimapa. Configurações e Controles saíram das abas e viraram botões no menu do Esc; cada um abre numa janela própria
+  (Esc ou "← Voltar" volta ao menu).
+- **Nome dos coletáveis:** só o nome do item, em letras douradas maiúsculas (saiu a palavra "coletável" e a caixa escura).
 - A barra de quadrados 1–7 embaixo saiu; no lugar, um indicador com a ferramenta na mão e as duas curas.
   As teclas 1–7 continuam funcionando como atalho.
 
