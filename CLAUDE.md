@@ -7,6 +7,8 @@ automaticamente pelo Claude ao abrir a pasta: mantenha-o atualizado quando o pro
 
 - Ele é iniciante em programação: explique em **português simples**, sem jargão, com passos concretos.
 - Todo texto que o jogador vê é em **português brasileiro**.
+- O personagem principal se chama **Lucca** (nome padrão; o jogador pode trocar na ficha). "Zap Adventures" é o nome do
+  jogo, não do personagem.
 - Não faça commit, push nem publique sem ele pedir. Um push em `main` **publica o jogo** no GitHub Pages.
 
 ## Trabalho em andamento
@@ -55,7 +57,8 @@ npm run preview    # serve o build em http://localhost:4190 (o Iniciar.cmd faz i
   estúdio do personagem (`studio.ts`: cópia do explorador numa cena própria com luz fixa, sempre iluminado e
   respirando; alimenta o rosto do HUD e o corpo das fichas, que gira 360° arrastando — o dono pediu que **não** use a
   luz do mundo), árvore de habilidades em constelação (`skillTreeView.ts`: SVG com zoom/arrastar/setas; posições e
-  navegação são funções puras testadas), **ícones 3D** (`icons.ts`, renderizados com
+  navegação são funções puras testadas), mapa grande em pergaminho (`mapParchment.ts`; o minimapa mantém as cores do
+  jogo via `paintHeights` em `map.ts`), **ícones 3D** (`icons.ts`, renderizados com
   Three.js — **não usar emojis** para itens/ferramentas, é pedido explícito do dono).
 - Física: colisão cinemática própria (heightfield + cilindros + caixas), não Rapier. Convenção: `addBox(..., rot)`
   usa o mesmo `rotation.y` do mesh (há teste em `tests/world.test.ts`).

@@ -2,6 +2,7 @@ import { drawGlyph, type GlyphName } from './glyphs';
 import { peekHeight } from '../world/terrain';
 import { POI, REGIONS, WORLD, PATHS } from '../world/layout';
 import { isleAt } from '../world/archipelago';
+import { ageChart, drawCompassRose, drawRhumbs, drawScale, drawWaves, inkLabel, paintParchment } from './mapParchment';
 
 /** Meters from the origin to the edge of the map panel right now (it grows as islands are discovered). */
 let mapExtent: number = WORLD.half;
@@ -86,6 +87,8 @@ export function drawPin(ctx: CanvasRenderingContext2D, x: number, y: number, ico
 export class WorldMap {
   private base: HTMLCanvasElement;
   private size = 720;
+  /** samples across the whole painted chart: 360 keeps the inked coastline smooth at 720 px (about 60 ms, once per open) */
+  static readonly GRID = 360;
   private extent: number = WORLD.half; // meters from center shown
   constructor() {
     this.base = document.createElement('canvas');
@@ -94,7 +97,7 @@ export class WorldMap {
   private heights: Float32Array | null = null;
   private ensureHeights() {
     if (this.heights) return this.heights;
-    const N = 240;
+    const N = WorldMap.GRID;
     const h = new Float32Array(N * N);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       h[j * N + i] = peekHeight(-this.extent + (i / (N - 1)) * this.extent * 2, -this.extent + (j / (N - 1)) * this.extent * 2);
@@ -147,14 +150,14 @@ export class WorldMap {
   get sizePx() { return this.size; }
 
   private terrainWater = NaN;
-  /** Painted terrain + trails for a given water level (cached; shared by the map panel and the minimap). */
+  /** The whole map painted as a chart for a given water level (cached; the map panel only). */
   terrainCanvas(waterLevel: number): HTMLCanvasElement {
     if (Math.abs(waterLevel - this.terrainWater) < 0.04) return this.base;
     this.terrainWater = waterLevel;
-    const N = 240;
+    const N = WorldMap.GRID;
     const h = this.ensureHeights();
     const g = this.base.getContext('2d')!;
-    const img = paintHeights(h, N, waterLevel);
+    const img = paintParchment(h, N, waterLevel);
     const tmp = document.createElement('canvas'); tmp.width = tmp.height = N;
     tmp.getContext('2d')!.putImageData(img, 0, 0);
     g.imageSmoothingEnabled = true;
@@ -214,7 +217,7 @@ export class WorldMap {
     const h = new Float32Array(N * N);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) h[j * N + i] = peekHeight(w.cx - w.half + i * step, w.cz - w.half + j * step);
     this.detail.width = this.detail.height = N;
-    this.detail.getContext('2d')!.putImageData(paintHeights(h, N, waterLevel), 0, 0);
+    this.detail.getContext('2d')!.putImageData(paintParchment(h, N, waterLevel), 0, 0);
     this.detailKey = key;
     return this.detail;
   }
@@ -230,46 +233,34 @@ export class WorldMap {
     const w = this.window();
     const kpm = this.size / (w.half * 2); // canvas px per meter
     const P = (x: number, z: number): [number, number] => [(x - (w.cx - w.half)) * kpm, (z - (w.cz - w.half)) * kpm];
-    // open sea beyond the painted area, then the whole-map image, then (zoomed in) the sharp window on top
-    ctx.fillStyle = 'rgb(34,98,142)'; ctx.fillRect(0, 0, this.size, this.size);
+    // open sea beyond the painted area, then the whole-map chart, then (zoomed in) the sharp window on top
+    ctx.fillStyle = 'rgb(106, 166, 148)'; ctx.fillRect(0, 0, this.size, this.size);
     ctx.imageSmoothingEnabled = true;
     const E = this.extent, [ox, oz] = P(-E, -E);
     ctx.drawImage(this.terrainCanvas(waterLevel), ox, oz, E * 2 * kpm, E * 2 * kpm);
     if (sharp && w.half < E * 0.6) { const d = this.detailFor(w, waterLevel); if (d) ctx.drawImage(d, 0, 0, this.size, this.size); }
-    // trails (thin dashes at any zoom)
-    ctx.strokeStyle = 'rgba(150,100,60,0.75)'; ctx.setLineDash([6, 5]); ctx.lineWidth = 2;
+    // chart lines, little waves on deep water, trails as inked dashes
+    const rose = { x: 82, y: 86, r: 50 };
+    drawRhumbs(ctx, this.size, rose.x, rose.y);
+    drawWaves(ctx, this.size, kpm, w.cx - w.half, w.cz - w.half, (x, z) => peekHeight(x, z) < waterLevel - 2.2 && peekHeight(x + 6, z) < waterLevel - 1.5 && peekHeight(x - 6, z) < waterLevel - 1.5);
+    ctx.strokeStyle = 'rgba(92, 62, 34, .8)'; ctx.setLineDash([5, 5]); ctx.lineWidth = 2; ctx.lineCap = 'round';
     for (const p of PATHS) { ctx.beginPath(); p.forEach(([x, z], i) => { const [px, pz] = P(x, z); if (i) ctx.lineTo(px, pz); else ctx.moveTo(px, pz); }); ctx.stroke(); }
     ctx.setLineDash([]);
-    // scale bar (bottom-left)
-    {
-      const nice = [10, 20, 50, 100, 200, 500, 1000, 2000];
-      const meters = nice.find((m) => m * kpm >= 70) ?? 2000;
-      const len = meters * kpm, x0 = 22, y0 = this.size - 24;
-      ctx.fillStyle = 'rgba(22,38,34,0.75)'; ctx.fillRect(x0 - 8, y0 - 20, len + 16, 30);
-      ctx.strokeStyle = '#fbe3c4'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(x0, y0 - 4); ctx.lineTo(x0, y0); ctx.lineTo(x0 + len, y0); ctx.lineTo(x0 + len, y0 - 4); ctx.stroke();
-      ctx.fillStyle = '#fbe3c4'; ctx.font = '600 11px "Nunito Sans", "Segoe UI", sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(meters >= 1000 ? `${meters / 1000} km` : `${meters} m`, x0 + len / 2, y0 - 7);
-    }
-    // paper vignette
-    const grad = ctx.createRadialGradient(this.size / 2, this.size / 2, this.size * 0.3, this.size / 2, this.size / 2, this.size * 0.72);
-    grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(22,38,34,0.55)');
-    ctx.fillStyle = grad; ctx.fillRect(0, 0, this.size, this.size);
+    drawCompassRose(ctx, rose.x, rose.y, rose.r);
+    drawScale(ctx, 34, this.size - 34, kpm);
+    // the paper: aged, stained, cut to a torn and scorched sheet (names and pins go on top, in fresh ink)
+    ageChart(ctx, this.size);
     // regions
     ctx.textAlign = 'center';
     for (const r of REGIONS) {
       const [px, pz] = P(r.center[0], r.center[1]);
       const known = discovered.has(r.id);
-      ctx.font = '600 16px Cinzel, Georgia, serif';
-      ctx.fillStyle = known ? 'rgba(22,38,34,0.9)' : 'rgba(22,38,34,0.35)';
-      ctx.fillText(known ? r.name : '???', px, pz - 14);
+      inkLabel(ctx, known ? r.name : '???', px, pz - 14, 18, !known);
     }
     // procedural islands the player has set foot on
     for (const s of discoveredIsles(discovered)) {
       const [px, pz] = P(s.x, s.z);
-      ctx.font = '600 14px Cinzel, Georgia, serif';
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(251,227,196,0.7)'; ctx.strokeText(s.name, px, pz - s.radius * kpm - 6);
-      ctx.fillStyle = 'rgba(22,38,34,0.9)'; ctx.fillText(s.name, px, pz - s.radius * kpm - 6);
+      inkLabel(ctx, s.name, px, pz - s.radius * kpm - 6, 15);
     }
     // camp
     const [cx, cz] = P(POI.campfire[0], POI.campfire[1]);
@@ -281,14 +272,14 @@ export class WorldMap {
     // markers — pins that would sit on top of each other slide sideways, labels that would overlap stack downwards
     const pins: [number, number][] = [];
     const labels: [number, number, number][] = [];
-    ctx.font = '600 12px "Nunito Sans", "Segoe UI", sans-serif';
+    ctx.font = '800 12px Nunito, "Segoe UI", sans-serif';
     const label = (text: string, x: number, y: number) => {
       if (!text) return;
       const w = ctx.measureText(text).width;
       for (let guard = 0; guard < 8 && labels.some(([lx, ly, lw]) => Math.abs(ly - y) < 13 && Math.abs(lx - x) < (lw + w) / 2 + 4); guard++) y += 13;
       labels.push([x, y, w]);
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(251,227,196,0.85)'; ctx.strokeText(text, x, y);
-      ctx.fillStyle = '#192b27'; ctx.fillText(text, x, y);
+      ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(241,226,189,0.85)'; ctx.strokeText(text, x, y);
+      ctx.fillStyle = 'rgb(74,52,32)'; ctx.fillText(text, x, y);
     };
     for (const m of markers) {
       let [px, pz] = P(m.x, m.z);
@@ -296,29 +287,26 @@ export class WorldMap {
       pins.push([px, pz]);
       if (m.glyph) {
         drawGlyphPin(ctx, px, pz, m.glyph, m.color, 12);
-        ctx.font = '600 12px "Nunito Sans", "Segoe UI", sans-serif';
+        ctx.font = '800 12px Nunito, "Segoe UI", sans-serif';
         label(m.label, px, pz + 26);
         continue;
       }
       if (m.icon) {
         drawPin(ctx, px, pz, m.icon, m.color, 15);
-        ctx.font = '600 12px "Nunito Sans", "Segoe UI", sans-serif';
+        ctx.font = '800 12px Nunito, "Segoe UI", sans-serif';
         label(m.label, px, pz + 30);
         continue;
       }
       ctx.fillStyle = m.color; ctx.strokeStyle = '#fff8ef'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(px, pz - 10); ctx.lineTo(px + 7, pz); ctx.lineTo(px, pz + 10); ctx.lineTo(px - 7, pz); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.font = '600 12px "Nunito Sans", "Segoe UI", sans-serif';
+      ctx.font = '800 12px Nunito, "Segoe UI", sans-serif';
       label(m.label, px, pz + 24);
     }
     // player arrow
     const [ppx, ppz] = P(player.x, player.z);
     ctx.save(); ctx.translate(ppx, ppz); ctx.rotate(-player.yaw + Math.PI);
-    ctx.fillStyle = '#fff8ef'; ctx.strokeStyle = '#192b27'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(8, 9); ctx.lineTo(0, 4); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e2604a'; ctx.strokeStyle = 'rgb(74,52,32)'; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(9, 10); ctx.lineTo(0, 5); ctx.lineTo(-9, 10); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
-    // compass rose
-    ctx.fillStyle = 'rgba(22,38,34,0.8)'; ctx.font = '700 14px Cinzel, serif'; ctx.fillText('N', this.size - 34, 34);
-    ctx.beginPath(); ctx.moveTo(this.size - 34, 40); ctx.lineTo(this.size - 29, 58); ctx.lineTo(this.size - 39, 58); ctx.fill();
   }
 }

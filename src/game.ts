@@ -65,7 +65,11 @@ import { AmbientMotes } from './render/motes';
 import { MARK_TYPES, type MapMark, type MapMarker, type MarkType } from './ui/map';
 
 const NAME_KEY = 'ilha-das-mares:nome';
-function loadName() { try { return localStorage.getItem(NAME_KEY) || 'Zap'; } catch { return 'Zap'; } }
+/** the main character is Lucca; "Zap" was the old default name, so a save still holding it becomes Lucca too */
+export const DEFAULT_NAME = 'Lucca';
+function loadName() {
+  try { const n = localStorage.getItem(NAME_KEY); return !n || n === 'Zap' ? DEFAULT_NAME : n; } catch { return DEFAULT_NAME; }
+}
 import { readSave, writeSave, type SaveData } from './save/save';
 import { iconImg, renderIcons } from './ui/icons';
 import { fitHeight, hasProp, loadProps, prop } from './render/assets';
@@ -1922,7 +1926,7 @@ export class Game {
     this.save(false);
   }
   private setPlayerName(n: string) {
-    this.playerName = n.trim().slice(0, 18) || 'Zap';
+    this.playerName = n.trim().slice(0, 18) || DEFAULT_NAME;
     try { localStorage.setItem(NAME_KEY, this.playerName); } catch { /* ignore */ }
     this.hud.setName(this.playerName);
   }

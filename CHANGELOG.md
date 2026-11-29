@@ -6,6 +6,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 ## [Não lançado] — Roda de itens, rosto ao vivo, explorador novo e correções
 
 ### Adicionado
+- **Mapa de explorador (M):** o mapa grande agora é uma carta antiga em pergaminho: papel envelhecido e manchado com
+  bordas rasgadas e queimadas, mar verde-água com ondinhas desenhadas, terra em aquarela com o contorno da costa a
+  tinta, linhas de rumo, rosa dos ventos com o norte em vermelho e uma escala gravada. Nomes de lugares escritos a
+  tinta. O minimapa continua com as cores do jogo, para ler rápido durante a ação.
+- **O personagem principal se chama Lucca:** é o nome padrão no HUD e na ficha (quem nunca trocou o nome e ainda
+  aparecia como "Zap" passa a ver "Lucca"; nomes escolhidos pelo jogador continuam iguais).
 - **Árvore de habilidades em constelação (J):** as habilidades agora são estrelas num céu noturno, com o explorador
   no centro e os três ramos saindo dele (Mágico para cima, Corpo a corpo à esquerda, À distância à direita). Estrelas
   aprendidas acendem na cor do ramo e o caminho entre elas brilha; a próxima que dá para aprender pulsa. Um cartão
