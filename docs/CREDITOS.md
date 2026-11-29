@@ -11,7 +11,7 @@ importados (todos CC0), listados na seção seguinte. Nenhuma textura, HDRI ou a
 | Árvores, palmeiras, arbustos, grama, flores, corais, rochas | Geometria facetada e pintada por código (`src/render/geo.ts`, `src/world/decor.ts`) |
 | Ruínas, Porta do Sol, acampamento, píer, barco | Modelados por código (`src/world/structures.ts`) |
 | Símbolos (sol, espiral, círculos concêntricos), placas | Desenhados em canvas em tempo de execução |
-| Explorador, Dona Nai, caranguejo de pedra, gaivotas | Modelados e animados por código (`src/entities/`) |
+| Dona Nai, Manuella, caranguejo de pedra, gaivotas (e o explorador, se o modelo do Meshy não carregar) | Modelados e animados por código (`src/entities/`) |
 | Céu, lua com fases, estrelas, nuvens, ilhas distantes, vulcão | Shaders e geometria procedurais (`src/world/sky.ts`) |
 | Água, espuma, cáusticas, cachoeira | Shaders próprios |
 | Ambiência, passos, efeitos, trilha | Sintetizados com a Web Audio API (`src/audio/audio.ts`) |
@@ -39,6 +39,17 @@ Autor: [Quaternius](https://quaternius.com) (domínio público, crédito opciona
 [trebeljahr/quaternius-showcase](https://github.com/trebeljahr/quaternius-showcase). Algumas cores foram ajustadas no
 código (ex.: lâminas de metal viram pedra) para combinar com a ilha. A vegetação é convertida em geometria
 com cores por vértice na paleta da ilha, para usar o mesmo material (vento, luz de contorno) das plantas feitas por código.
+
+## Personagem principal (Meshy)
+
+| Arquivo | Uso no jogo | Origem | Licença |
+| --- | --- | --- | --- |
+| `public/models/personagem/explorador.glb` | o explorador (jogador) | Gerado pelo dono do projeto no [Meshy](https://www.meshy.ai) (IA), a partir da arte da capa | Conforme o plano do Meshy usado (ver nota) |
+
+O arquivo original (8 MB, sem esqueleto) foi reduzido para 0,8 MB: texturas de cor e relevo em 1024 px JPEG e sem a
+textura de metal/rugosidade. O esqueleto e as animações são do próprio jogo (`src/entities/skinnedModel.ts`).
+**Nota de licença:** no plano gratuito do Meshy os modelos saem em CC BY 4.0 (exige dar crédito ao Meshy); nos planos
+pagos o dono do modelo é quem o gerou. Confirmar o plano antes de vender o jogo.
 
 A direção de arte segue as referências internas da Vertere Games (concept arts da ilha ao pôr do sol, do caranguejo de
 pedra e do jovem explorador). Nenhum nome, marca ou personagem de terceiros foi usado.

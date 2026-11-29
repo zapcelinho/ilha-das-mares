@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, dampAngle } from '../core/math';
 import { CharacterRig, EXPLORER, type ActionKind } from './characterRig';
+import { useExplorerModel } from './skinnedModel';
 import { buildArrow, buildBow, buildShield, buildTool, buildTorchModel } from './toolModels';
 import { FlameFx } from '../render/flame';
 import type { CollisionWorld } from '../world/collision';
@@ -31,7 +32,7 @@ export const SWIM = {
 };
 
 const ACTION_DUR: Record<ActionKind, number> = {
-  none: 0, attack: 0.55, gather: 0.6, roll: 0.55, hurt: 0.35, interact: 0.7, block: 999, drink: 0.9, wave: 1.5, fish: 999, aim: 999,
+  none: 0, attack: 0.55, gather: 0.6, roll: 0.55, hurt: 0.35, interact: 0.7, block: 999, drink: 0.9, wave: 1.5, fish: 999, aim: 999, whistle: 1.1,
 };
 
 export class Player {
@@ -99,6 +100,8 @@ export class Player {
   readonly rodTip = new THREE.Vector3();
 
   constructor(private collision: CollisionWorld) {
+    // imported explorer model (Meshy), skinned to this rig; keeps the procedural body if it didn't load
+    useExplorerModel(this.rig);
     for (const id of Object.keys(TOOLS) as ToolId[]) {
       const m = buildTool(id);
       if (m) { m.visible = false; this.rig.handR.add(m); }

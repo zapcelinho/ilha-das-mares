@@ -464,9 +464,7 @@ body.touch-ui .region #region-name { font-size: 32px; }
 
 /* ---------- collectible name ---------- */
 .pick-label { position: absolute; left: 0; top: 0; pointer-events: none; text-align: center; white-space: nowrap; transition: opacity .2s ease; }
-.pick-name { font: 15px var(--serif); color: #fff8ef; padding: 3px 12px 2px; border-radius: 8px; background: rgba(30, 24, 46, .8);
-  border: 1px solid var(--gold-dim); box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
-.pick-tag { font: 700 9px var(--sans); letter-spacing: .2em; text-transform: uppercase; color: var(--gold); margin-top: 2px; text-shadow: 0 1px 3px #000c; }
+.pick-name { font: 700 12px var(--sans); letter-spacing: .2em; text-transform: uppercase; color: var(--gold); text-shadow: 0 1px 3px #000c, 0 0 8px #000a; }
 .pick-label::after { content: ''; display: block; width: 0; height: 0; margin: 1px auto 0; border: 5px solid transparent; border-top-color: var(--gold); }
 
 /* ---------- other HUD pieces in the same style ---------- */
@@ -622,3 +620,17 @@ body.touch-ui .lo-tool .lo-icon { width: 38px; height: 38px; }
 body.touch-ui .cols.inv3 { grid-template-columns: 170px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 body.touch-ui .char-view { height: 180px; }
 body.touch-ui .eq-row { padding: 2px 4px 2px 2px; } body.touch-ui .eq-ic { width: 26px; height: 26px; }
+
+/* minimap opens the full map */
+#minimap { pointer-events: auto; cursor: pointer; }
+#minimap:hover { filter: brightness(1.08); }
+/* single-window panels (map, pause, settings, controls): a title instead of tabs */
+.panel-title { padding: 10px 6px 12px; font: 600 15px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: #fff8ef; }
+.panel-back { margin: 4px 10px 8px 0; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--gold-dim); background: rgba(251, 227, 196, .06);
+  color: inherit; font: 600 12px var(--sans); cursor: pointer; }
+.panel-back:hover { background: rgba(233, 201, 143, .18); }
+.panel-tabs:has(.panel-title) { align-items: center; padding-top: 8px; }
+/* the Esc menu is a small window; Settings / Controls open as their own, medium window */
+.panel.compact { width: min(420px, 94vw); height: auto; max-height: 88vh; }
+.panel.compact .panel-body { padding: 26px; }
+.panel.sub { width: min(760px, 94vw); height: min(600px, 88vh); }

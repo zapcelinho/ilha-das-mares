@@ -245,6 +245,15 @@ export class AudioEngine {
     this.tone(mtof(36), 5, { gain: 0.2, attack: 1.5, type: 'sawtooth', filter: 400 });
     [60, 67, 72, 79, 84].forEach((n, i) => this.tone(mtof(n), 3, { gain: 0.05, when: t + 1.5 + i * 0.25, attack: 0.1 }));
   }
+  /** two-note call whistle ("fiu-fiuuu"): pure tones with a breathy edge, delayed to match the hand reaching the lips */
+  whistle(delay = 0.22) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + delay;
+    this.tone(1500, 0.16, { gain: 0.1, attack: 0.02, slide: 1.45, when: t });
+    this.tone(1350, 0.42, { gain: 0.11, attack: 0.03, slide: 1.75, when: t + 0.22 });
+    this.burst(0.16, { freq: 2400, q: 4, gain: 0.04, when: t });
+    this.burst(0.42, { freq: 3000, q: 4, gain: 0.04, sweep: 1.6, when: t + 0.22 });
+  }
   chest() { this.tone(220, 0.3, { type: 'triangle', slide: 1.4, gain: 0.15, filter: 800 }); this.pickup(); }
 
   // ---------- update: ambience + music ----------

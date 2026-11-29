@@ -24,14 +24,14 @@ export const MANUELLA_LOOK: CharacterLook = {
   hair: 0x4a2a1c, hairLight: 0x6e3c22, rope: 0xfbe3c4, bag: 0x9a6238, hairStyle: 'pigtails', scale: 0.72,
 };
 
-export type ActionKind = 'none' | 'attack' | 'gather' | 'roll' | 'hurt' | 'interact' | 'block' | 'drink' | 'wave' | 'fish' | 'aim';
+export type ActionKind = 'none' | 'attack' | 'gather' | 'roll' | 'hurt' | 'interact' | 'block' | 'drink' | 'wave' | 'fish' | 'aim' | 'whistle';
 export interface AnimInput {
   speed: number; grounded: boolean; swimming: boolean; crouch: boolean; vy: number;
   action: ActionKind; actionT: number; combo: number; sitting?: boolean; riding?: boolean;
 }
 
 /** Soft rim light tinted by the sun/moon colour: characters read clearly against the scenery. */
-function addRim(m: THREE.MeshStandardMaterial) {
+export function addRim(m: THREE.MeshStandardMaterial) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uSunCol = lightUniforms.uSunCol;
     sh.fragmentShader = sh.fragmentShader
@@ -83,6 +83,12 @@ export class CharacterRig {
   readonly handR = new THREE.Group();
   readonly handL = new THREE.Group();
   private bag: THREE.Group | null = null;
+  /** leg segment lengths used by the ground-contact solver (an imported model sets its own) */
+  readonly legs = { thigh: THIGH, shin: SHIN, ankleH: ANKLE_H };
+  /** the meshes built by the constructor (removed when an imported model replaces them) */
+  readonly procedural: THREE.Object3D[] = [];
+  /** set when an imported skinned model replaces the procedural body (see skinnedModel.ts) */
+  skinned: THREE.SkinnedMesh | null = null;
   private phase = 0;
   private time = 0;
   private sm = { lean: 0, crouch: 0, swim: 0, air: 0, blink: 0, run: 0, move: 0, bodyY: 0.55, land: 0 };
@@ -320,12 +326,17 @@ export class CharacterRig {
     this.headMeshes.push(...hairParts);
     this.root.scale.setScalar(look.scale);
     mergeStaticChildren(this.root);
+    this.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) this.procedural.push(o); });
   }
 
-  setHeadVisible(v: boolean) { this.head.visible = v; }
+  setHeadVisible(v: boolean) {
+    this.head.visible = v;
+    // a skinned head can't be hidden with `visible`: collapse its vertices into the neck instead
+    if (this.skinned) this.head.scale.setScalar(v ? 1 : 1e-4);
+  }
 
   /** Height of the sole below the hip for a leg pose (thigh angle a, knee bend k). */
-  private static legDrop(a: number, k: number) { return THIGH * Math.cos(a) + SHIN * Math.cos(a + k) + ANKLE_H; }
+  private legDrop(a: number, k: number) { const l = this.legs; return l.thigh * Math.cos(a) + l.shin * Math.cos(a + k) + l.ankleH; }
 
   animate(dt: number, a: AnimInput) {
     this.time += dt;
@@ -492,6 +503,14 @@ export class CharacterRig {
         shRz = -2.6; shRx = -0.2; elR = -0.4 + Math.sin(this.time * 9) * 0.35;
         break;
       }
+      case 'whistle': {
+        // two fingers to the lips, chin up, then the hand comes back down
+        const k = smoothstep(0, 0.2, t) * (1 - smoothstep(0.8, 1, t));
+        shRx = shRx * (1 - k) - 1.4 * k; shRz = shRz * (1 - k) + 1.0 * k;
+        elR = elR * (1 - k) - 2.35 * k;
+        headX -= 0.2 * k; headY -= 0.4 * k; spineX -= 0.06 * k; spineY -= 0.15 * k;
+        break;
+      }
       case 'fish': {
         shRx = -0.9; shLx = -0.9; elR = -0.6; elL = -0.6; shLz = -0.2; shRz = 0.2;
         break;
@@ -516,12 +535,12 @@ export class CharacterRig {
     }
 
     // ---------- ground contact: the lower foot touches the ground, so bent knees lower the hips ----------
-    const dropL = CharacterRig.legDrop(legLx, kneeL), dropR = CharacterRig.legDrop(legRx, kneeR);
+    const dropL = this.legDrop(legLx, kneeL), dropR = this.legDrop(legRx, kneeR);
     const support = Math.max(dropL, dropR);
     // running has a short flight phase: lift a little at mid-stride
     const flight = run * moving * Math.max(0, Math.cos(2 * p)) * 0.035;
     let bodyY = support - LEG_TOP + flight;
-    if (sm.air > 0.01) bodyY = bodyY * (1 - sm.air) + (THIGH + SHIN + ANKLE_H - LEG_TOP) * sm.air;
+    if (sm.air > 0.01) bodyY = bodyY * (1 - sm.air) + (this.legs.thigh + this.legs.shin + this.legs.ankleH - LEG_TOP) * sm.air;
     if (bodyYOverride !== null) bodyY = bodyYOverride;
     sm.bodyY = damp(sm.bodyY, bodyY, 22, dt);
 

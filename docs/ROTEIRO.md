@@ -43,7 +43,14 @@ boa até o limite de 12 km (ver `docs/TECNICO.md`). Próximos passos da v0.4: **
 sem nadar), biomas com mais identidade (fauna, monstros e decoração próprios de cada tipo de ilha) e "neblina de guerra"
 no mapa (hoje o mapa mostra todas as ilhas, só os nomes dependem de descobrir).
 
-## Próximo: personagem novo (modelo 3D do Meshy) — onde parou em 29/11
+## Personagem novo (modelo 3D do Meshy) — feito em 29/11
+
+O modelo baixado do Meshy veio só com textura, sem esqueleto. Ele foi ligado ao rig do jogo por código
+(`src/entities/skinnedModel.ts`, explicado em `docs/TECNICO.md`), então todas as animações antigas valem para ele.
+Pendências: confirmar a licença do plano do Meshy; Manuella e Dona Nai ainda são procedurais (dá para fazer o mesmo
+com modelos delas); o piscar de olhos se perdeu (os olhos agora são pintura).
+
+Plano original, para referência:
 
 O dono gerou no **Meshy** um modelo 3D do explorador (igual à capa: cabelo espetado, bermuda, bolsa lateral,
 sandálias), ainda cinza, com animação de corrida (só há um vídeo da tela; o arquivo ainda não foi baixado).

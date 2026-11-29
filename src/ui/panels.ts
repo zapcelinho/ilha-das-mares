@@ -53,9 +53,9 @@ const CONTROLS: [string, string][] = [
   ['Agachar / levantar', 'C'], ['Atacar / coletar com ferramenta', 'Botão esquerdo'], ['Bloquear (aparar no tempo certo)', 'Botão direito'],
   ['Arco: mirar · atirar', 'Segurar botão direito · botão esquerdo'],
   ['Esquivar (rolar)', 'Q'], ['Interagir / coletar', 'E'], ['Roda de itens: ferramentas, armas e curas', 'Segurar F'], ['Usar a cura 1', 'Toque rápido em F'],
-  ['Inventário e fabricação', 'Tab ou I'], ['Mapa', 'M'], ['Personagem', 'K'], ['Árvore de habilidades', 'J'], ['Acender / apagar a tocha', 'T'],
+  ['Inventário e fabricação', 'Tab ou I'], ['Mapa', 'M ou clique no minimapa'], ['Personagem', 'K'], ['Árvore de habilidades', 'J'], ['Chamar o cavalo (assobio)', 'B'], ['Acender / apagar a tocha', 'T'],
   ['Magias: Lume · Cura · Pulso', 'Z · X · C'], ['Golpe giratório · Arremesso', 'R · G'], ['1ª / 3ª pessoa', 'V'], ['Zoom da câmera', 'Roda do mouse'],
-  ['Modo foto', 'P'], ['Ocultar HUD', 'H'], ['Pausa / menu', 'Esc'], ['Controle (gamepad)', 'Suportado: A pular, X atacar, B esquivar, Y interagir'],
+  ['Modo foto', 'P'], ['Ocultar HUD', 'H'], ['Pausa, configurações e controles', 'Esc'], ['Controle (gamepad)', 'Suportado: A pular, X atacar, B esquivar, Y interagir'],
 ];
 
 export class Panels {
@@ -64,29 +64,49 @@ export class Panels {
   private body = $('panel-body');
   private foot = $('panel-foot');
   tab: PanelTab | null = null;
+  /** window to return to (Settings / Controls opened from the pause menu go back to it) */
+  private back: PanelTab | null = null;
+  private box = this.el.querySelector('.panel') as HTMLElement;
   constructor(private host: PanelHost) {}
 
   get open() { return this.tab !== null; }
 
   show(tab: PanelTab) {
+    const sub = tab === 'config' || tab === 'controles';
+    this.back = sub ? (this.tab === 'pausa' ? 'pausa' : this.back) : null;
     this.tab = tab;
     this.el.classList.remove('hidden');
     this.render();
   }
+  /** Esc inside Settings / Controls opened from the pause: back to the pause menu. False when there's nowhere to go back. */
+  goBack(): boolean {
+    if (!this.back) return false;
+    this.show(this.back);
+    return true;
+  }
   close() {
     this.tab = null;
+    this.back = null;
     this.el.classList.add('hidden');
   }
 
   render() {
     const t = this.tab;
     if (!t) return;
-    const tabDefs: [PanelTab, string][] = t === 'pausa'
-      ? [['pausa', 'Pausa'], ['config', 'Configurações'], ['controles', 'Controles']]
-      : [['inventario', 'Inventário'], ['personagem', 'Personagem'], ['habilidades', 'Habilidades'], ['mapa', 'Mapa'], ['config', 'Configurações'], ['controles', 'Controles']];
-    this.tabs.innerHTML = tabDefs.map(([id, name]) => `<div class="tab ${id === t ? 'active' : ''}" data-tab="${id}">${name}</div>`).join('');
-    this.tabs.querySelectorAll<HTMLElement>('.tab').forEach((el) => el.addEventListener('click', () => { this.host.uiClick(); this.show(el.dataset.tab as PanelTab); }));
-    this.foot.innerHTML = `<span>Esc para fechar</span><span>${this.host.stats()}</span>`;
+    // Tab: the three character pages; the map, the pause menu and its windows each stand alone
+    const TITLES: Partial<Record<PanelTab, string>> = { mapa: 'Mapa', pausa: 'Pausa', config: 'Configurações', controles: 'Controles' };
+    const title = TITLES[t];
+    this.box.classList.toggle('compact', t === 'pausa');
+    this.box.classList.toggle('sub', t === 'config' || t === 'controles');
+    if (title) {
+      this.tabs.innerHTML = `${this.back ? '<button class="panel-back" id="panel-back" title="Voltar (Esc)">← Voltar</button>' : ''}<div class="panel-title">${title}</div>`;
+      document.getElementById('panel-back')?.addEventListener('click', () => { this.host.uiClick(); this.goBack(); });
+    } else {
+      const tabDefs: [PanelTab, string][] = [['inventario', 'Inventário'], ['personagem', 'Personagem'], ['habilidades', 'Habilidades']];
+      this.tabs.innerHTML = tabDefs.map(([id, name]) => `<div class="tab ${id === t ? 'active' : ''}" data-tab="${id}">${name}</div>`).join('');
+      this.tabs.querySelectorAll<HTMLElement>('.tab').forEach((el) => el.addEventListener('click', () => { this.host.uiClick(); this.show(el.dataset.tab as PanelTab); }));
+    }
+    this.foot.innerHTML = `<span>${this.back ? 'Esc para voltar' : 'Esc para fechar'}</span><span>${this.host.stats()}</span>`;
     switch (t) {
       case 'inventario': this.renderInventory(); break;
       case 'personagem': this.renderCharacter(); break;
@@ -371,10 +391,14 @@ export class Panels {
     this.body.innerHTML = `<div class="pause-list">
       <button class="btn primary" id="p-resume">Voltar ao jogo</button>
       <button class="btn" id="p-save">Salvar agora</button>
+      <button class="btn" id="p-config">Configurações</button>
+      <button class="btn" id="p-controls">Controles</button>
       <button class="btn" id="p-photo">Modo foto</button>
       <button class="btn" id="p-fs">Tela cheia</button>
       <button class="btn" id="p-menu">Menu inicial</button></div>`;
     $('p-resume').addEventListener('click', () => this.host.resume());
+    $('p-config').addEventListener('click', () => { this.host.uiClick(); this.show('config'); });
+    $('p-controls').addEventListener('click', () => { this.host.uiClick(); this.show('controles'); });
     $('p-save').addEventListener('click', () => { this.host.save(); this.render(); });
     $('p-photo').addEventListener('click', () => this.host.photo());
     $('p-fs').addEventListener('click', () => this.host.fullscreen());

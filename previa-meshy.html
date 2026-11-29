@@ -1,0 +1,47 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Prévia — explorador do Meshy</title>
+<style>body{margin:0;background:#e9dfd0;font:12px 'Segoe UI',sans-serif}canvas{display:block}</style></head><body>
+<script type="module">
+// Página de teste (só no `npm run dev`): o modelo do Meshy movido pelo rig do jogo em várias poses.
+import * as THREE from 'three';
+import { CharacterRig, EXPLORER } from '/src/entities/characterRig.ts';
+import { loadExplorerModel, useExplorerModel } from '/src/entities/skinnedModel.ts';
+const W = 1400, H = 520;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.appendChild(r.domElement);
+r.setScissorTest(true); r.shadowMap.enabled = true;
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0xe9dfd0);
+sc.add(new THREE.HemisphereLight(0xfff4e0, 0x8a7aa0, 1.6)); const d = new THREE.DirectionalLight(0xffe2b8, 2.2); d.position.set(2, 4, 3); sc.add(d);
+await loadExplorerModel();
+const poses = [
+  ['parado', { speed: 0 }], ['andando', { speed: 2.4 }], ['correndo', { speed: 6.5 }], ['ataque', { speed: 0, action: 'attack', actionT: 0.5 }],
+  ['mirando', { speed: 0, action: 'aim', actionT: 0.8 }], ['nadando', { speed: 1, swimming: true, grounded: false }], ['montado', { speed: 0, riding: true }],
+  ['rolando', { speed: 0, action: 'roll', actionT: 0.3 }], ['assobiando', { speed: 0, action: 'whistle', actionT: 0.5 }],
+];
+const params = new URLSearchParams(location.search);
+const rigs = poses.map(([, p], i) => {
+  const rig = new CharacterRig(EXPLORER); if (!params.has('proc')) useExplorerModel(rig);
+  sc.add(rig.root);
+  rig.root.position.set(i * 3, 0, 0);
+  rig.root.rotation.y = Number(params.get('yaw') ?? 0.6);
+  const inp = { speed: 0, grounded: true, swimming: false, crouch: false, vy: 0, action: 'none', actionT: 0, combo: 0, ...p };
+  return { rig, inp };
+});
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 6), new THREE.MeshStandardMaterial({ color: 0xd8c7a8 })); floor.rotation.x = -Math.PI / 2; floor.position.x = 12; sc.add(floor);
+const cam = new THREE.PerspectiveCamera(30, (W / poses.length) / H, 0.1, 50);
+window.step = (t = 0.5) => { for (let k = 0; k < t * 60; k++) for (const { rig, inp } of rigs) rig.animate(1 / 60, inp); };
+window.draw = () => {
+  const w = W / poses.length;
+  rigs.forEach(({ rig }, i) => {
+    cam.position.set(i * 3, 1.0, 4.6); cam.lookAt(i * 3, 0.85, 0);
+    r.setViewport(i * w, 0, w, H); r.setScissor(i * w, 0, w, H); r.render(sc, cam);
+  });
+};
+/** one pose, big: i = pose index, yaw = turn, h = look-at height, dist = camera distance */
+window.one = (i, yaw = 0.6, h = 0.85, dist = 3) => {
+  const { rig } = rigs[i]; rig.root.rotation.y = yaw;
+  const c = new THREE.PerspectiveCamera(30, W / H, 0.1, 50);
+  c.position.set(i * 3, h + 0.15, dist); c.lookAt(i * 3, h, 0);
+  r.setViewport(0, 0, W, H); r.setScissor(0, 0, W, H); r.render(sc, c);
+};
+window.rigs = rigs; window.THREE = THREE;
+step(1); draw(); window.ready = true;
+</script></body></html>

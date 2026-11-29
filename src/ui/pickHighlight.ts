@@ -37,10 +37,7 @@ export class PickHighlight {
     }
     this.label.className = 'pick-label hidden';
     this.labelName.className = 'pick-name';
-    const tag = document.createElement('div');
-    tag.className = 'pick-tag';
-    tag.textContent = 'coletável';
-    this.label.append(this.labelName, tag);
+    this.label.append(this.labelName);
     hudRoot.appendChild(this.label);
   }
 
