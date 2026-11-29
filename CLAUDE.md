@@ -72,6 +72,8 @@ npm run preview    # serve o build em http://localhost:4190 (o Iniciar.cmd faz i
    pintadas, fontes Lilita One (títulos/botões) e Nunito (textos), ícones SVG de `src/ui/glyphs.ts`. Use os materiais
    `--m-*`, as sombras `--lift`/`--edge` e os componentes `.ui-*` dali, nunca cores soltas nem emojis. O dono **recusou**
    visual genérico (placas escuras com borda dourada fina), de desenho (contornos grossos) e low-poly facetado na UI.
+   Nada do HUD pode cobrir o Lucca nem chamar mais atenção que ele: avisos de interação são só tecla + texto, sem
+   fundo, ao lado do personagem (pedido do dono).
 2. Toda mudança visível é **verificada no navegador** com capturas (`__zap.view(...)`, `__zap.shot(nome)` grava em
    `screenshots/`). Compilar não basta.
 3. `npm test` e `npm run build` passando antes de entregar. Lógica nova e pura ganha teste em `tests/`.

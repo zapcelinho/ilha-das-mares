@@ -83,7 +83,12 @@ export class Hud {
     this.qTitle.textContent = title;
     this.qDetail.textContent = detail;
   }
+  private promptKey = '';
+  /** called every frame: touches the DOM only when the text changes (so its fade-in plays once, not every frame) */
   setPrompt(text: string | null, warn = false) {
+    const key = text ? (warn ? '!' : '') + text : '';
+    if (key === this.promptKey) return;
+    this.promptKey = key;
     if (!text) { this.prompt.classList.add('hidden'); return; }
     this.prompt.classList.remove('hidden');
     this.prompt.classList.toggle('warn', warn);

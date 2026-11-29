@@ -6,6 +6,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 ## [Não lançado] — Roda de itens, rosto ao vivo, explorador novo e correções
 
 ### Adicionado
+- **Avisos de interação discretos:** "E Descer do Caju", "E Fogueira…" e os outros avisos não têm mais fundo nem
+  ficam em cima do Lucca: aparecem ao lado dele, à direita, só com a tecla e um texto claro com sombra suave, um pouco
+  transparente. Textos longos quebram em duas linhas em vez de sair da tela.
 - **Mapa de explorador (M):** o mapa grande agora é uma carta antiga em pergaminho: papel envelhecido e manchado com
   bordas rasgadas e queimadas, mar verde-água com ondinhas desenhadas, terra em aquarela com o contorno da costa a
   tinta, linhas de rumo, rosa dos ventos com o norte em vermelho e uma escala gravada. Nomes de lugares escritos a
