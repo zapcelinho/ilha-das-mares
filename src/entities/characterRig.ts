@@ -329,8 +329,12 @@ export class CharacterRig {
     this.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) this.procedural.push(o); });
   }
 
+  /** set by an imported body with its own skeleton (mixamoBody.ts): runs after the procedural pose each frame */
+  driver: { update(dt: number, a: AnimInput): void; setHeadVisible(v: boolean): void } | null = null;
+
   setHeadVisible(v: boolean) {
     this.head.visible = v;
+    if (this.driver) { this.driver.setHeadVisible(v); return; }
     // a skinned head can't be hidden with `visible`: collapse its vertices into the neck instead
     if (this.skinned) this.head.scale.setScalar(v ? 1 : 1e-4);
   }
@@ -558,5 +562,8 @@ export class CharacterRig {
     this.head.rotation.set(headX, headY - spineY * 0.6, 0);
     this.spine.scale.y = 1 + breathe * 0.5;
     if (this.bag) this.bag.rotation.z = -s * 0.12 * moving - run * 0.1;
+    this.driver?.update(dt, a);
   }
+  /** smoothed procedural state, read by an imported body to decide how much of the procedural pose to show */
+  get state() { return this.sm; }
 }

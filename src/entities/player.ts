@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, damp, dampAngle } from '../core/math';
 import { CharacterRig, EXPLORER, type ActionKind } from './characterRig';
 import { useExplorerModel } from './skinnedModel';
+import { useExplorerRig } from './mixamoBody';
 import { buildArrow, buildBow, buildShield, buildTool, buildTorchModel } from './toolModels';
 import { FlameFx } from '../render/flame';
 import type { CollisionWorld } from '../world/collision';
@@ -100,8 +101,9 @@ export class Player {
   readonly rodTip = new THREE.Vector3();
 
   constructor(private collision: CollisionWorld) {
-    // imported explorer model (Meshy), skinned to this rig; keeps the procedural body if it didn't load
-    useExplorerModel(this.rig);
+    // explorer made in Meshy: the rigged one with its clips, else the static one skinned to this rig,
+    // else the procedural body stays
+    if (!useExplorerRig(this.rig)) useExplorerModel(this.rig);
     for (const id of Object.keys(TOOLS) as ToolId[]) {
       const m = buildTool(id);
       if (m) { m.visible = false; this.rig.handR.add(m); }
