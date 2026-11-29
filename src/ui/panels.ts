@@ -156,7 +156,7 @@ export class Panels {
     ].join('');
     this.body.innerHTML = `<div class="cols inv3">
       <div class="char-col"><h3 class="h">Personagem</h3>
-        <div class="char-view"><canvas id="char-canvas"></canvas><div class="char-name">${escapeHtml(this.host.playerName())}</div></div>
+        <div class="char-view"><canvas id="char-canvas"></canvas><div class="turn-hint">${glyph('girar')} arraste para girar</div><div class="char-name">${escapeHtml(this.host.playerName())}</div></div>
         <div class="equip">${equipment}</div></div>
       <div><h3 class="h">Bolsa</h3><div class="grid">${grid}</div>
       <p class="desc" id="item-desc" style="margin-top:16px">Clique num item para usar: comer, acender a tocha, pôr lenha numa fogueira próxima ou montar uma fogueira. Nos alimentos, os botões <b>1</b> e <b>2</b> escolhem as curas da roda de itens (segure <span class="kbd">F</span>).</p></div>
@@ -182,7 +182,9 @@ export class Panels {
       const need = Math.round(xpForLevel(sk.level) * 0.6);
       return `<div class="row"><span class="nm">${SKILL_NAMES[s]}</span><div class="bar"><div style="width:${(sk.xp / need) * 100}%"></div></div><span>Nv ${sk.level}</span></div>`;
     }).join('');
-    this.body.innerHTML = `<div class="cols"><div>
+    this.body.innerHTML = `<div class="cols char3">
+      <div class="char-view tall"><canvas id="char-canvas"></canvas><div class="turn-hint">${glyph('girar')} arraste para girar</div><div class="char-name">${escapeHtml(this.host.playerName())}</div></div>
+      <div>
       <div class="name-row"><span>Nome</span><input id="pc-name-input" class="mk-label" maxlength="18" value="${escapeHtml(this.host.playerName())}" /></div>
       <h3 class="h">Explorador — Nível ${p.level}</h3>
       <div class="skills"><div class="row"><span class="nm">Sobrevivência</span><div class="bar"><div style="width:${(p.xp / xpForLevel(p.level)) * 100}%"></div></div><span>Nv ${p.level}</span></div></div>
@@ -190,6 +192,7 @@ export class Panels {
       <p class="desc">O nível de sobrevivência sobe com tudo o que você faz: explorar, coletar, lutar e fabricar. Ele define se você aguenta estar num lugar.</p></div>
       <div><h3 class="h">Profissões</h3><div class="skills">${rows}</div>
       <p class="desc">Profissões evoluem com a prática. Um dia, ninguém dominará todas — e precisaremos uns dos outros.</p></div></div>`;
+    this.host.attachBody($('char-canvas') as HTMLCanvasElement);
     const inp = $('pc-name-input') as HTMLInputElement;
     inp.addEventListener('change', () => this.host.setPlayerName(inp.value));
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); });

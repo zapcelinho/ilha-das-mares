@@ -52,8 +52,9 @@ npm run preview    # serve o build em http://localhost:4190 (o Iniciar.cmd faz i
   recursos coletáveis, fogueiras, árvore de habilidades.
 - `render/` pipeline de pós-processamento, geometria facetada (`geo.ts`), materiais (vento, translucidez), assets GLB.
 - `ui/` HUD, painéis, mapa e minimapa, diálogos, controles de toque, roda de itens (`itemWheel.ts`, segure F),
-  retrato ao vivo (`portrait.ts`: rosto na ficha e corpo no inventário; desenha só a **camada 1** — o personagem e as
-  luzes que o iluminam ficam nela), **ícones 3D** (`icons.ts`, renderizados com
+  estúdio do personagem (`studio.ts`: cópia do explorador numa cena própria com luz fixa, sempre iluminado e
+  respirando; alimenta o rosto do HUD e o corpo das fichas, que gira 360° arrastando — o dono pediu que **não** use a
+  luz do mundo), **ícones 3D** (`icons.ts`, renderizados com
   Three.js — **não usar emojis** para itens/ferramentas, é pedido explícito do dono).
 - Física: colisão cinemática própria (heightfield + cilindros + caixas), não Rapier. Convenção: `addBox(..., rot)`
   usa o mesmo `rotation.y` do mesh (há teste em `tests/world.test.ts`).
@@ -62,9 +63,11 @@ npm run preview    # serve o build em http://localhost:4190 (o Iniciar.cmd faz i
 
 1. Direção de arte do GDD: low-poly facetado com cor pintada, luz dourada, sombras lilás (nunca pretas), paleta
    areia/pêssego/rosa/lilás/turquesa/verde-musgo, coral como destaque, ciano só para bioluminescência e fragmentos.
-   Isso vale para o **mundo 3D**. A **interface** segue o design system de `src/ui/theme.css` (verde-escuro + dourado +
-   pergaminho, fontes Cinzel/Nunito Sans, ícones SVG de `src/ui/glyphs.ts`): use os tokens `--ui-*` e os componentes
-   `.ui-*` dali, nunca cores soltas nem emojis.
+   Isso vale para o **mundo 3D**. A **interface** segue o design system de `src/ui/theme.css`: as cores do mundo (areia,
+   pedra lilás, roxo do entardecer, turquesa, cristal ciano), luz dourada, sombras lilás, placas arredondadas levemente
+   pintadas, fontes Lilita One (títulos/botões) e Nunito (textos), ícones SVG de `src/ui/glyphs.ts`. Use os materiais
+   `--m-*`, as sombras `--lift`/`--edge` e os componentes `.ui-*` dali, nunca cores soltas nem emojis. O dono **recusou**
+   visual genérico (placas escuras com borda dourada fina), de desenho (contornos grossos) e low-poly facetado na UI.
 2. Toda mudança visível é **verificada no navegador** com capturas (`__zap.view(...)`, `__zap.shot(nome)` grava em
    `screenshots/`). Compilar não basta.
 3. `npm test` e `npm run build` passando antes de entregar. Lógica nova e pura ganha teste em `tests/`.

@@ -73,8 +73,8 @@ Fontes tipográficas da interface, empacotadas no jogo (nada é carregado da int
 
 | Fonte | Uso | Pacote | Licença |
 | --- | --- | --- | --- |
-| [Cinzel](https://github.com/NDISCOVER/Cinzel) (Natanael Gama) | títulos curtos | `@fontsource/cinzel` | SIL Open Font License 1.1 |
-| [Nunito Sans](https://github.com/googlefonts/NunitoSans) (Vernon Adams, Jacques Le Bailly e outros) | textos, números | `@fontsource/nunito-sans` | SIL Open Font License 1.1 |
+| [Lilita One](https://fonts.google.com/specimen/Lilita+One) (Juan Montoreano) | títulos e botões | `@fontsource/lilita-one` | SIL Open Font License 1.1 |
+| [Nunito](https://github.com/googlefonts/nunito) (Vernon Adams e outros) | textos, números | `@fontsource/nunito` | SIL Open Font License 1.1 |
 
 Se elas não carregarem, o jogo usa as fontes do sistema (Palatino Linotype / Georgia e Segoe UI).
 Os ícones da interface (`src/ui/glyphs.ts`) foram desenhados para o projeto em SVG.

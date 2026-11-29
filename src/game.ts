@@ -49,7 +49,7 @@ function fmtHours(h: number) {
 import { AudioEngine } from './audio/audio';
 import { Hud, type CompassMarker } from './ui/hud';
 import { PickHighlight } from './ui/pickHighlight';
-import { Portrait } from './ui/portrait';
+import { CharacterStudio } from './ui/studio';
 import { ItemWheel } from './ui/itemWheel';
 import { DEFAULT_CURES, sanitizeCures, type WheelEntry } from './gameplay/loadout';
 import { Panels, type PanelTab } from './ui/panels';
@@ -275,10 +275,9 @@ export class Game {
     this.seaLife = new SeaLife();
     this.scene.add(this.seaLife.group);
     this.player = new Player(this.collision);
-    // live face in the HUD card: the player and the lights that touch it are also on the portrait layer
-    Portrait.show(this.player.object);
-    for (const l of [this.env.sun, this.env.hemi, this.playerLight]) l.layers.enable(1);
-    this.portrait = new Portrait(this.pipeline.renderer, document.getElementById('pc-face') as HTMLCanvasElement);
+    // HUD face: drawn from the studio (its own copy of the explorer and its own light), never from the dark world
+    this.studio = new CharacterStudio(this.pipeline.renderer);
+    this.studio.attachFace(document.getElementById('pc-face') as HTMLCanvasElement);
     this.scene.add(this.player.object);
     this.npc = new Npc(this.collision);
     this.npc.addTo(this.scene);
@@ -1886,13 +1885,9 @@ export class Game {
    * the player (chasing/attacking/hurt) or was hit a moment ago. The card lingers 2 s after the fight ends.
    */
   private foeShown: Enemy | null = null;
-  private portrait: Portrait | null = null;
-  /** full-body live view in the inventory (Tab) */
-  private body: { view: Portrait; canvas: HTMLCanvasElement } | null = null;
-  private attachBody(canvas: HTMLCanvasElement | null) {
-    this.body?.view.dispose();
-    this.body = canvas ? { canvas, view: new Portrait(this.pipeline.renderer, canvas, { width: 240, height: 300, mode: 'body', every: 2 }) } : null;
-  }
+  /** always-lit copy of the explorer for the HUD face and the character panels' turnable full body */
+  private studio: CharacterStudio | null = null;
+  private attachBody(canvas: HTMLCanvasElement | null) { this.studio?.attachBody(canvas); }
   private lastHp = 0;
   private pick!: PickHighlight;
   private foeLinger = 0;
@@ -2062,13 +2057,9 @@ export class Game {
     this.updateAudio(rawDt);
     this.hud.update(rawDt);
     this.pipeline.render();
-    if (this.portrait && !this.settings.hudHidden && (this.state === 'play' || this.state === 'dialog' || this.state === 'rest')) {
-      const p = this.player;
-      this.portrait.update(this.scene, p.object, p.rig.head, p.yaw, this.time, (v) => { const was = p.rig.head.visible; p.rig.setHeadVisible(v); return () => p.rig.setHeadVisible(was); });
-    }
-    if (this.body) {
-      if (!this.body.canvas.isConnected || this.state !== 'panel') this.attachBody(null);
-      else { const p = this.player; this.body.view.update(this.scene, p.object, p.rig.head, p.yaw, this.time, (v) => { const was = p.rig.head.visible; p.rig.setHeadVisible(v); return () => p.rig.setHeadVisible(was); }); }
+    if (this.studio) {
+      if (this.studio.bodyCanvas && this.state !== 'panel') this.studio.attachBody(null);
+      this.studio.update(rawDt, !this.settings.hudHidden && (this.state === 'play' || this.state === 'dialog' || this.state === 'rest'));
     }
     // took damage this frame: the face card and the screen flash red
     if (this.player) {

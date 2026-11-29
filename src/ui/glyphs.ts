@@ -49,6 +49,7 @@ export const GLYPHS = {
   check: { d: 'M5 12.5l4.5 4.5L19 7.5' },
   fechar: { d: 'M6 6l12 12 M18 6 6 18' },
   voltar: { d: 'M10 6l-6 6 6 6 M4 12h16' },
+  girar: { d: 'M4 13c0 3 3.6 5 8 5s8-2 8-5-3.6-5-8-5 M15 5l-3 3 3 3' },
   seta_cima: { d: 'M12 19V5 M6 11l6-6 6 6' },
   seta_baixo: { d: 'M12 5v14 M6 13l6 6 6-6' },
 } satisfies Record<string, GlyphDef>;

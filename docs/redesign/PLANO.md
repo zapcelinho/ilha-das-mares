@@ -8,7 +8,9 @@ inclusive de outra conta.
 Branch de trabalho: `feature/ui-aventura` (sai de `main`). Marque cada fase aqui ao concluir.
 
 - [x] Fase 0 — análise e plano (este arquivo)
-- [x] Fase 1 — design system (tokens, fontes, componentes, scrollbars) — `src/ui/theme.css` + `src/ui/glyphs.ts`
+- [x] Fase 1 — design system (tokens, fontes, componentes, scrollbars) — `src/ui/theme.css` + `src/ui/glyphs.ts`, refeita no estilo aprovado
+- [ ] Pedidos novos do dono: árvore de habilidades em **constelação** (céu estrelado, personagem no centro, ramos que
+      acendem, zoom/arrastar) e **mapa de pergaminho** (papel velho, mar verde-água com ondinhas, rosa dos ventos, "X")
 - [ ] Fase 2 — HUD de cima (status, bússola, minimapa + ambiente, rastreador de missões, nome da região)
 - [ ] Fase 3 — HUD de baixo (hotbar de 8, barra de XP, avisos contextuais, HUD adaptativo, subida de nível)
 - [ ] Fase 4 — inventário em 3 colunas + raridades
@@ -67,12 +69,16 @@ emoji — trocar por ícones próprios.
 
 ## Decisões já tomadas (seguir)
 
-1. **Paleta do briefing vale para a interface** (verde-escuro + dourado + pergaminho, pouco roxo). A regra antiga
-   do `CLAUDE.md` ("sombras lilás") continua valendo para o **mundo 3D**, não para a UI. Atualizar o `CLAUDE.md`
-   quando a fase 1 entrar.
-2. **Fontes:** Cinzel (títulos) e Nunito Sans (textos), **empacotadas no projeto** (pacotes `@fontsource/cinzel` e
-   `@fontsource/nunito-sans`, licença OFL) — nada de carregar do Google Fonts em tempo de jogo. Registrar em
-   `docs/CREDITOS.md`. Números pequenos e textos de combate sempre em Nunito Sans.
+1. **Visual da interface = as cores e a luz do mundo** (decidido com o dono em 29/11, prévia aprovada em
+   `previa-estilo.html`): areia, pedra lilás, roxo do entardecer, turquesa, cristal ciano dos fragmentos, luz dourada
+   de cima e **sombras lilás**; placas **arredondadas** e levemente pintadas. O dono **recusou** três caminhos: o verde-
+   escuro com borda dourada fina da 1ª versão da fase 1 ("genérico, cara de Claude"), o de desenho com contornos
+   marrons ("desenho") e o low-poly facetado ("geométrico demais").
+2. **Fontes:** Lilita One (títulos e botões, lembra o logo) e Nunito (textos), **empacotadas no projeto** (pacotes
+   `@fontsource/lilita-one` e `@fontsource/nunito`, licença OFL) — nada de Google Fonts em tempo de jogo.
+   Números pequenos e textos de combate sempre em Nunito.
+2b. **Retrato e corpo do personagem** vêm do estúdio (`src/ui/studio.ts`): sempre iluminados, respirando, e o corpo
+   gira 360° arrastando. Nunca usar a luz do mundo para eles (escurecia à noite).
 3. **Sem dados falsos:** raridade entra como campo real em `ItemDef` (`rarity?: 'comum' | 'incomum' | 'raro' |
    'epico' | 'lendario' | 'mitico'`, padrão comum) com valores escolhidos item a item (ex.: fragmento/núcleo/escama =
    lendário/épico). **Durabilidade, peso e valor não existem**: não mostrar até existir o sistema (anotar como
