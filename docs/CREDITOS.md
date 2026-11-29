@@ -44,11 +44,10 @@ com cores por vértice na paleta da ilha, para usar o mesmo material (vento, luz
 
 | Arquivo | Uso no jogo | Origem | Licença |
 | --- | --- | --- | --- |
-| `public/models/personagem/explorador-rig.glb` | o explorador (jogador), com esqueleto e animações de parado, andar, correr e nadar | Gerado pelo dono do projeto no [Meshy](https://www.meshy.ai) (IA), esqueleto e animações automáticos do Meshy (padrão Mixamo) | Conforme o plano do Meshy usado (ver nota) |
-| `public/models/personagem/explorador.glb` | reserva sem esqueleto, se o arquivo acima falhar | Gerado pelo dono do projeto no [Meshy](https://www.meshy.ai) (IA), a partir da arte da capa | Conforme o plano do Meshy usado (ver nota) |
+| `public/models/personagem/explorador-rig.glb` | o explorador de mochila (jogador), com esqueleto e animações de andar e correr | Gerado pelo dono do projeto no [Meshy](https://www.meshy.ai) (IA, "Backpack Explorer"), esqueleto e animações automáticos do Meshy (padrão Mixamo) | Conforme o plano do Meshy usado (ver nota) |
 
-O arquivo original (8 MB, sem esqueleto) foi reduzido para 0,8 MB: texturas de cor e relevo em 1024 px JPEG e sem a
-textura de metal/rugosidade. O esqueleto e as animações são do próprio jogo (`src/entities/skinnedModel.ts`).
+O arquivo original (10 MB) foi reduzido para 0,95 MB: texturas de cor e relevo em 1024 px JPEG, sem a textura de metal/rugosidade
+e sem a animação "Wave for Help" (`tools/personagem-glb.cjs`).
 **Nota de licença:** no plano gratuito do Meshy os modelos saem em CC BY 4.0 (exige dar crédito ao Meshy); nos planos
 pagos o dono do modelo é quem o gerou. Confirmar o plano antes de vender o jogo.
 

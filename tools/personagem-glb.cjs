@@ -1,10 +1,13 @@
-// Uso: node tools/personagem-glb.cjs <glb do Meshy com esqueleto> <pasta com cor.jpg e normal.jpg> <saída .glb>
-// As texturas (1024 px) saem do GLB "texture" do Meshy, redimensionadas (ver docs/TECNICO.md).
-// Rigged Meshy GLB → light game GLB: adds the colour/normal textures (same UVs as the static model),
-// keeps only rotation tracks (plus the hips translation), drops scale tracks; repacks the binary buffer.
-const fs=require('fs');const [,,src,dir,out]=process.argv;
+// Uso: node tools/personagem-glb.cjs <glb do Meshy com esqueleto> <pasta com cor.jpg e normal.jpg> <saída .glb> [animações a tirar, separadas por vírgula]
+// As texturas (1024 px JPEG) são as do próprio modelo, redimensionadas antes (ver docs/TECNICO.md).
+// Rigged Meshy GLB → light game GLB: puts in the colour/normal textures (replacing any embedded ones),
+// keeps only rotation tracks (plus the hips translation), drops scale tracks and tangents; repacks the binary buffer.
+const fs=require('fs');const [,,src,dir,out,dropClips='']=process.argv;
 const b=fs.readFileSync(src);const len=b.readUInt32LE(12);const j=JSON.parse(b.slice(20,20+len).toString());const bin=b.slice(20+len+8);
-const hips=j.nodes.findIndex(n=>n.name==='mixamorig:Hips');
+const hips=j.nodes.findIndex(n=>/Hips$/.test(n.name||''));
+const drop=new Set(dropClips.split(',').filter(Boolean));
+j.animations=(j.animations||[]).filter(a=>!drop.has(a.name));
+for(const m of j.meshes)for(const p of m.primitives)delete p.attributes.TANGENT; // three derives them for the normal map
 for(const a of j.animations){
   const keep=a.channels.filter(c=>c.target.path==='rotation'||(c.target.path==='translation'&&c.target.node===hips));
   const used=[...new Set(keep.map(c=>c.sampler))];const remap=new Map(used.map((s,i)=>[s,i]));

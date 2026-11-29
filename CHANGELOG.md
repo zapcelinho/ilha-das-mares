@@ -10,6 +10,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
   túnica com listras, bolsa de couro, bermuda verde e sandálias), com textura pintada. Ele usa as mesmas animações de
   antes (andar, correr, pular, nadar, golpes, rolar, mirar com o arco, montar), também no rosto da ficha e no inventário.
   Se o arquivo não carregar, o personagem antigo feito por código aparece no lugar.
+- **Novo explorador (de mochila):** o jogador agora é o explorador de cabelo cacheado, camisa polo, bermuda cargo,
+  botas e mochila nas costas, feito no Meshy. Andar e correr usam as animações dele; parado, nadar e as ações usam as
+  do jogo. A mochila fica firme nas costas mesmo com os braços para cima.
 - **Explorador com esqueleto:** andar, correr, ficar parado e nadar agora usam as animações feitas no Meshy (muito
   mais naturais). Golpes, mira, bloqueio, rolamento, pulo, montaria e assobio continuam com as animações do jogo,
   misturadas por cima: dá para correr e golpear ao mesmo tempo. As ferramentas ficam presas nas mãos de verdade.
