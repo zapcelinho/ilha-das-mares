@@ -70,7 +70,7 @@ export class Minimap {
 
     // soft inner shadow
     const g = ctx.createRadialGradient(R, R, R * 0.6, R, R, R);
-    g.addColorStop(0, 'rgba(36,29,54,0)'); g.addColorStop(1, 'rgba(36,29,54,0.45)');
+    g.addColorStop(0, 'rgba(22,38,34,0)'); g.addColorStop(1, 'rgba(22,38,34,0.45)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(R, R, R, 0, TAU); ctx.fill();
 
     // markers (clamped to the rim when far away)
@@ -99,14 +99,14 @@ export class Minimap {
     // player arrow (camera-relative)
     ctx.save(); ctx.translate(R, R); ctx.rotate(o.camYaw - o.playerYaw);
     const a = W * 0.06;
-    ctx.fillStyle = '#fff8ef'; ctx.strokeStyle = '#241d36'; ctx.lineWidth = Math.max(1.5, W * 0.012);
+    ctx.fillStyle = '#fff8ef'; ctx.strokeStyle = '#192b27'; ctx.lineWidth = Math.max(1.5, W * 0.012);
     ctx.beginPath(); ctx.moveTo(0, -a * 1.3); ctx.lineTo(a, a); ctx.lineTo(0, a * 0.45); ctx.lineTo(-a, a); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
 
     // north on the rim
     const nx = R + (0 * cos - -1 * sin) * (R - W * 0.075), ny = R + (0 * sin + -1 * cos) * (R - W * 0.075);
-    ctx.fillStyle = 'rgba(36,29,54,0.85)'; ctx.beginPath(); ctx.arc(nx, ny, W * 0.065, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#f6b08f'; ctx.font = `700 ${Math.round(W * 0.075)}px "Segoe UI", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(22,38,34,0.85)'; ctx.beginPath(); ctx.arc(nx, ny, W * 0.065, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#f6b08f'; ctx.font = `700 ${Math.round(W * 0.075)}px "Nunito Sans", "Segoe UI", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('N', nx, ny + 0.5);
   }
 
@@ -124,7 +124,7 @@ export class Minimap {
     const ring = ctx.createLinearGradient(0, 0, 0, W);
     ring.addColorStop(0, '#d9d2e6'); ring.addColorStop(0.5, '#8d86a3'); ring.addColorStop(1, '#4f4866');
     ctx.fillStyle = ring; ctx.beginPath(); ctx.arc(R, R, R - 1, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#2f2746'; ctx.beginPath(); ctx.arc(R, R, inner + R * 0.05, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#263733'; ctx.beginPath(); ctx.arc(R, R, inner + R * 0.05, 0, TAU); ctx.fill();
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * TAU;
       ctx.fillStyle = i % 2 ? '#c9c2d8' : '#f6b08f';

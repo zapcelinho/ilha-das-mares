@@ -1,4 +1,9 @@
 import { Game } from './game';
+import { glyph, isGlyph } from './ui/glyphs';
+import './ui/theme.css';
+
+// buttons written in index.html that ask for an interface icon: <button data-glyph="mapa">
+for (const el of document.querySelectorAll<HTMLElement>('[data-glyph]')) { const n = el.dataset.glyph ?? ''; if (isGlyph(n)) el.innerHTML = glyph(n); }
 
 const fill = document.getElementById('load-fill')!;
 const msg = document.getElementById('load-msg')!;

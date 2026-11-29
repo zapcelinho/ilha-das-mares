@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { iconImg } from './icons';
+import { glyph } from './glyphs';
 import { ITEMS, TOOLS, type ItemId, type ToolId } from '../gameplay/items';
 import { wrapAngle } from '../core/math';
 
@@ -82,7 +83,12 @@ export class Hud {
     this.qTitle.textContent = title;
     this.qDetail.textContent = detail;
   }
+  private promptKey = '';
+  /** called every frame: touches the DOM only when the text changes (so its fade-in plays once, not every frame) */
   setPrompt(text: string | null, warn = false) {
+    const key = text ? (warn ? '!' : '') + text : '';
+    if (key === this.promptKey) return;
+    this.promptKey = key;
     if (!text) { this.prompt.classList.add('hidden'); return; }
     this.prompt.classList.remove('hidden');
     this.prompt.classList.toggle('warn', warn);
@@ -217,7 +223,7 @@ export class Hud {
       const d = wrapAngle(yaw - a);
       const dist = Math.hypot(m.x - px, m.z - pz);
       const x = width / 2 + Math.max(-1, Math.min(1, d / (fov / 2))) * width / 2;
-      items.push(`<div class="cmark ${m.kind}" title="${m.label}" style="left:${x}px">${m.icon ?? (m.kind === 'poi' ? '◆' : '⌂')}<span style="font-size:9px;margin-left:3px;opacity:.8">${dist > 8 ? Math.round(dist) + 'm' : ''}</span></div>`);
+      items.push(`<div class="cmark ${m.kind}" title="${m.label}" style="left:${x}px">${m.icon ?? glyph(m.kind === 'poi' ? 'missao' : 'casa')}<span style="font-size:9px;margin-left:3px;opacity:.8">${dist > 8 ? Math.round(dist) + 'm' : ''}</span></div>`);
     }
     this.compassStrip.innerHTML = items.join('');
   }

@@ -1,0 +1,488 @@
+/* =====================================================================
+   Interface da Ilha das Marés — design system (docs/redesign/PLANO.md, prévia aprovada em
+   docs/redesign/previa-estilo.html). Loaded after styles.css (imported by main.ts), so it wins.
+
+   The look: the world's own colours and light — sand, lilac stone, dusk purple, turquoise sea, the cyan
+   of the sky fragments, golden light from above and lilac shadows (never black) — on soft, rounded,
+   lightly painted plates. No facets, no outlines, no thin gold borders.
+   Titles: Lilita One (chunky and rounded like the logo). Everything else: Nunito.
+   ===================================================================== */
+@import '@fontsource/lilita-one/latin-400.css';
+@import '@fontsource/nunito/latin-600.css';
+@import '@fontsource/nunito/latin-700.css';
+@import '@fontsource/nunito/latin-800.css';
+@import '@fontsource/nunito/latin-900.css';
+@import '@fontsource/nunito/latin-700-italic.css';
+@import '@fontsource/nunito/latin-800-italic.css';
+
+:root {
+  /* ---- palette ---- */
+  --sand-1: #fcf3e0; --sand-2: #f6e6c6; --sand-3: #eedab0; --sand-4: #e4c896;
+  --stone-1: #ece5f4; --stone-2: #d9cfe8; --stone-3: #c3b6da; --stone-4: #ad9fca;
+  --dusk-1: #6c6596; --dusk-2: #5a5383; --dusk-3: #4a446f; --dusk-4: #3c375c;
+  --turq-1: #a6e3d6; --turq-2: #6fc3b5; --turq-3: #4f9a8f; --turq-4: #3d7f76;
+  --crys-1: #e6fdff; --crys-2: #9ff3f5; --crys-3: #4fd6e0; --crys-4: #2aa9bd;
+  --gold-1: #fff0c2; --gold-2: #ffd98a; --gold-3: #f6b96b; --gold-4: #e8955e;
+  --coral-1: #f7b49f; --coral-2: #ec8f72; --coral-3: #e07a5f; --coral-4: #c45f48;
+  --plum: #3e3354; --plum-2: #6a5d82; --plum-3: #8d81a6; --light: #fff8ec; --light-2: #e8def5;
+  --life-1: #f59a86; --life-2: #e06a55; --mana-1: #a6eef5; --mana-2: #4fc2d6; --en-1: #ffe6a0; --en-2: #f2bd52;
+  --xp-1: #ddd0fb; --xp-2: #a98be0; --foe-1: #ff9a86; --foe-2: #d9473c;
+  --rar-comum: #b7ae9c; --rar-incomum: #6fbf6a; --rar-raro: #5f9ae0; --rar-epico: #a57ae0; --rar-lendario: #f2b13f; --rar-mitico: #e06a6a;
+
+  /* ---- type ---- */
+  --font-title: 'Lilita One', 'Arial Rounded MT Bold', 'Segoe UI', sans-serif;
+  --font-text: 'Nunito', 'Segoe UI', system-ui, sans-serif;
+
+  /* ---- light, shadow, motion ---- */
+  --shadow: rgba(84, 64, 130, .42); --shadow-soft: rgba(84, 64, 130, .25);
+  --lift: 0 4px 0 var(--shadow), 0 10px 22px var(--shadow-soft);
+  --lift-big: 0 6px 0 var(--shadow), 0 24px 60px rgba(60, 46, 100, .45);
+  --edge: inset 0 2px 0 rgba(255, 248, 228, .5), inset 0 -3px 0 rgba(60, 46, 100, .16);
+  --edge-dark: inset 0 2px 0 rgba(255, 248, 228, .16), inset 0 -3px 0 rgba(20, 14, 40, .3);
+  --well: inset 0 3px 7px rgba(84, 64, 130, .28);
+  --t-fast: .14s; --t-med: .28s; --ease: cubic-bezier(.2, .8, .2, 1);
+  /* a faint painted grain over the plates (procedural noise, no image file) */
+  --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.55' numOctaves='3' seed='5'/%3E%3CfeColorMatrix values='0 0 0 0 0.33  0 0 0 0 0.25  0 0 0 0 0.5  0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
+  /* the four plate materials: lit from the top-left like the world's sun */
+  --m-sand: var(--paint), radial-gradient(130% 120% at 25% 10%, var(--sand-1), var(--sand-2) 45%, var(--sand-3) 85%, var(--sand-4));
+  --m-sand-calm: var(--paint), radial-gradient(130% 120% at 25% 10%, #fdf6e6, #f9eed6 50%, #f3e3c3);
+  --m-stone: var(--paint), radial-gradient(130% 120% at 25% 10%, var(--stone-1), var(--stone-2) 45%, var(--stone-3) 85%, var(--stone-4));
+  --m-stone-calm: var(--paint), radial-gradient(130% 120% at 25% 10%, #f3eff8, #e9e2f1 50%, #dcd2e9);
+  --m-dusk: var(--paint), radial-gradient(130% 120% at 25% 10%, rgba(108, 101, 150, .96), rgba(90, 83, 131, .96) 45%, rgba(74, 68, 111, .97) 85%, rgba(60, 55, 92, .97));
+  --m-gold: linear-gradient(180deg, var(--gold-1), var(--gold-2) 45%, var(--gold-3) 90%);
+  --m-turq: linear-gradient(180deg, var(--turq-1), var(--turq-2) 45%, var(--turq-3) 90%);
+  --m-coral: linear-gradient(180deg, var(--coral-1), var(--coral-2) 45%, var(--coral-3) 90%);
+  --m-crystal: radial-gradient(circle at 35% 30%, var(--crys-1), var(--crys-2) 40%, var(--crys-3) 75%, var(--crys-4));
+
+  /* ---- the older names, mapped onto the new palette (styles.css still uses them) ---- */
+  --sand: var(--light); --peach: #f0c49a; --rose: #e3a59b; --lilac: #b7a6d6; --coral: var(--coral-3); --turq: var(--turq-3); --cyan: var(--crys-3);
+  --ink: var(--plum); --ink2: var(--dusk-4);
+  --panel: rgba(74, 68, 111, .92); --line: rgba(255, 248, 228, .18);
+  --gold: var(--gold-2); --gold-dim: rgba(255, 217, 138, .45); --gold-faint: rgba(255, 248, 228, .14);
+  --plate: var(--m-dusk); --plate-shadow: var(--lift), var(--edge-dark);
+  --foe: var(--foe-2); --foe-dim: rgba(217, 71, 60, .5);
+  --serif: var(--font-title); --sans: var(--font-text);
+}
+
+html, body { background: #2d2a45; color: var(--light); font-family: var(--font-text); }
+
+/* ---------- lettering ---------- */
+.unit-name, .quest-title, #region-name, .h, .panel-title, .death-title, .lo-name, .branch-name, .tree-points, .mk-title, .photo-title,
+.set-sec, .tab, .btn, .wheel-title, .load-title, .caption.title, .game-sub, .load-sub, .char-name, .toast.big {
+  font-family: var(--font-title); font-weight: 400; font-style: normal; }
+.lit, .unit-name, .lo-name, #region-sub, .wheel-title, .char-name { text-shadow: 0 2px 0 rgba(60, 46, 100, .55), 0 0 12px rgba(60, 46, 100, .3); }
+/* the golden title (region names, big moments): sunlit letters with a lilac drop */
+#region-name, .death-title, .caption.title, .load-sub, .game-sub {
+  color: var(--gold-1); background: linear-gradient(180deg, #fffaf0 15%, var(--gold-2) 55%, var(--gold-3)); -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; text-shadow: none; filter: drop-shadow(0 3px 0 rgba(60, 46, 100, .6)) drop-shadow(0 0 16px rgba(60, 46, 100, .35)); }
+#region-name { font-size: 54px; letter-spacing: .02em; }
+#region-sub { font: 800 italic 17px var(--font-text); color: var(--light); margin-top: 2px; }
+.caption { font: 800 italic 26px var(--font-text); color: var(--light); text-shadow: 0 2px 0 rgba(60, 46, 100, .55), 0 0 18px rgba(60, 46, 100, .45); }
+.caption.title { font-size: 76px; }
+.caption.title small { font: 800 italic 22px var(--font-text); color: var(--light); -webkit-text-fill-color: var(--light); }
+/* over the busy cover art: plain light letters read better than gold */
+#loading .load-sub, .load-sub, .menu.cover-screen .game-sub, .game-sub { font-size: 28px; letter-spacing: .03em; text-transform: none; opacity: 1;
+  color: var(--light); -webkit-text-fill-color: var(--light); background: none; filter: none;
+  text-shadow: 0 3px 0 rgba(60, 46, 100, .7), 0 0 18px rgba(60, 46, 100, .65), 0 0 4px rgba(60, 46, 100, .5); }
+
+/* ---------- glyphs (src/ui/glyphs.ts) ---------- */
+.glyph { width: 1.15em; height: 1.15em; vertical-align: -.22em; flex: none; }
+.tbtn .glyph { width: 28px; height: 28px; }
+.touch-top .tbtn .glyph { width: 21px; height: 21px; }
+.act-attack .glyph { width: 36px; height: 36px; }
+.ability .ab-icon .glyph { width: 24px; height: 24px; vertical-align: middle; }
+.node .ni .glyph { width: 22px; height: 22px; color: var(--bc); }
+.mk-type .glyph { width: 18px; height: 18px; color: #fff8ef; }
+.cmark .glyph { width: 15px; height: 15px; vertical-align: -3px; }
+.panel-close .glyph { width: 18px; height: 18px; vertical-align: middle; }
+
+/* ---------- scrollbars ---------- */
+* { scrollbar-width: thin; scrollbar-color: var(--stone-4) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--stone-4); border-radius: 99px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--plum-3); }
+
+/* ---------- buttons: soft rounded slabs ---------- */
+.btn { font-size: 17px; letter-spacing: .02em; text-transform: none; color: var(--light); border: none; border-radius: 16px; padding: 11px 24px 12px;
+  background: var(--m-dusk); box-shadow: var(--lift), var(--edge-dark); text-shadow: 0 2px 0 rgba(30, 22, 50, .35); backdrop-filter: none;
+  transition: transform var(--t-fast) var(--ease), filter var(--t-fast); }
+.btn:hover { transform: translateY(-2px); filter: brightness(1.06); border: none; background: var(--m-dusk); }
+.btn:active { transform: translateY(1px); box-shadow: 0 2px 0 var(--shadow), var(--edge-dark); }
+.btn:focus-visible { outline: 3px solid var(--crys-2); outline-offset: 3px; }
+.btn.primary, .btn.primary:hover { color: var(--plum); background: var(--m-gold); border: none; text-shadow: 0 1px 0 rgba(255, 250, 235, .6);
+  box-shadow: var(--lift), inset 0 2px 0 rgba(255, 255, 255, .6), inset 0 -3px 0 rgba(180, 100, 40, .25); }
+.btn.ghost, .btn.ghost:hover { background: rgba(60, 55, 92, .55); box-shadow: 0 3px 0 var(--shadow-soft); }
+.btn:disabled, .btn.disabled { filter: grayscale(.8) opacity(.55); transform: none; cursor: default; }
+.menu-buttons .btn, .pause-list .btn { font-family: var(--font-title); font-size: 18px; letter-spacing: .02em; text-transform: none; }
+
+/* key caps */
+.prompt kbd, .kbd, .ui-key, .dialog-opts .btn kbd, .dialog-hint kbd {
+  font: 400 14px var(--font-title); color: var(--plum); border: none; border-radius: 8px; padding: 1px 8px 2px; min-width: 24px; text-align: center;
+  background: linear-gradient(180deg, var(--gold-1), var(--gold-3)); box-shadow: inset 0 -2px 0 rgba(180, 100, 40, .3), 0 2px 0 var(--shadow); }
+
+/* =====================================================================
+   HUD
+   ===================================================================== */
+/* plates over the world: dusk purple (light text) or sand (dark text) */
+.pill, .status-chips span, .feed-item, .toast, .photo-ui, .mz {
+  background: var(--m-dusk); color: var(--light); border: none; box-shadow: var(--lift), var(--edge-dark); backdrop-filter: none; }
+.quest, .dialog {
+  background: var(--m-sand); color: var(--plum); border: none; box-shadow: var(--lift), var(--edge); backdrop-filter: none; }
+
+/* ---------- player and enemy cards ---------- */
+.unit { background: var(--m-dusk); border: none; border-radius: 0 22px 22px 0; box-shadow: var(--lift), var(--edge-dark); padding: 9px 16px 11px 0; }
+.unit::before { display: none; }
+.unit-portrait { width: 76px; height: 76px; margin: -10px 12px -10px -38px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #fff4e2, #f3dcc6 45%, #cbb8dd); box-shadow: 0 0 0 5px var(--stone-2), 0 0 0 7px rgba(255, 248, 228, .55), var(--lift); }
+#pc-face { border-radius: 50%; }
+.unit-level { bottom: -8px; left: auto; right: -8px; transform: none; min-width: 30px; height: 30px; padding: 0; border-radius: 50%; border: none;
+  font: 400 15px/30px var(--font-title); color: var(--plum); background: var(--m-crystal);
+  box-shadow: 0 0 0 3px rgba(255, 248, 228, .8), 0 0 12px rgba(79, 214, 224, .7), 0 3px 0 var(--shadow); }
+.unit-name { font-size: 20px; color: var(--light); margin-bottom: 4px; }
+.unit-tag { font: 900 9.5px var(--font-text); letter-spacing: .16em; color: #6b4310; background: var(--m-gold); border-radius: 99px; padding: 2px 8px; }
+.unit.foe { border: none; background: var(--paint), radial-gradient(130% 120% at 25% 10%, rgba(126, 86, 128, .96), rgba(98, 66, 106, .96) 50%, rgba(74, 50, 86, .97)); }
+.unit.foe .unit-portrait { width: 58px; height: 58px; margin-left: -29px; background: radial-gradient(circle at 38% 30%, #ffb3a0, var(--coral-3) 60%, #8f4057);
+  box-shadow: 0 0 0 4px var(--coral-1), 0 0 0 6px rgba(255, 248, 228, .5), var(--lift); }
+.unit.foe.boss .unit-portrait { box-shadow: 0 0 0 4px var(--gold-2), 0 0 0 6px rgba(255, 248, 228, .6), 0 0 18px rgba(255, 200, 100, .7), var(--lift); }
+.unit.foe .unit-name { font-size: 17px; }
+
+/* ---------- bars: rounded, softly lit, sitting in a dark well ---------- */
+.bar { height: 13px; border: none; border-radius: 99px; background: rgba(32, 26, 56, .72); box-shadow: inset 0 2px 3px rgba(20, 14, 40, .5); }
+.bar > .fill, .bar > .lag { border-radius: 99px; }
+.bar > .fill { box-shadow: inset 0 2px 0 rgba(255, 255, 255, .32); }
+.bar > .fill::after { display: none; }
+.bar::after { background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(32, 26, 56, .28) calc(10% - 1px) 10%); border-radius: 99px; }
+.bar > .lag { background: rgba(255, 244, 220, .75); }
+.bar span { font: 900 10.5px/1 var(--font-text); color: var(--light); text-shadow: 0 1px 2px rgba(30, 22, 50, .95), 0 0 4px rgba(30, 22, 50, .6); }
+.bar.hp { height: 16px; } .bar.mp { height: 10px; } .bar.st { height: 7px; }
+#hp-fill, .bar.hp.mid #hp-fill { background: linear-gradient(180deg, var(--life-1), var(--life-2)); }
+.bar.hp.low #hp-fill { background: linear-gradient(180deg, #ff8a78, #d9473c); }
+#mp-fill { background: linear-gradient(180deg, var(--mana-1), var(--mana-2)); }
+#st-fill { background: linear-gradient(180deg, var(--en-1), var(--en-2)); }
+.bar.st.exhausted #st-fill { background: linear-gradient(180deg, #ff8a78, #d9473c); }
+#foe-fill { background: linear-gradient(180deg, var(--foe-1), var(--foe-2)); }
+#br-fill { background: linear-gradient(180deg, var(--crys-2), var(--crys-3)); }
+.skills .row .bar > div, .skills .row .bar > .fill { background: linear-gradient(180deg, var(--turq-1), var(--turq-3)); border-radius: 99px; }
+
+/* ---------- clock / day pill under the card ---------- */
+.pill { border-radius: 14px; padding: 6px 13px 7px; font: 700 12.5px var(--font-text); }
+.pill b { font: 400 17px var(--font-title); color: var(--gold-2); }
+.pill .tide { color: var(--crys-2); } .pill .moon { color: var(--xp-1); }
+
+/* ---------- compass ---------- */
+#compass { height: 34px; border-radius: 99px; background: var(--m-dusk); box-shadow: var(--lift), var(--edge-dark);
+  -webkit-mask-image: none; mask-image: none; }
+.cmark { color: var(--light); font: 400 15px var(--font-title); text-shadow: 0 1px 0 rgba(30, 22, 50, .4); }
+.cmark.minor { color: rgba(255, 248, 236, .45); font-family: var(--font-text); font-weight: 900; }
+.cmark.poi { color: var(--crys-2); text-shadow: 0 0 8px rgba(79, 214, 224, .8); }
+.cmark.home { color: var(--gold-2); }
+.compass-center { width: 0; height: 0; background: none; bottom: -1px; border: 6px solid transparent; border-bottom: 8px solid var(--coral-2); transform: translateX(-50%); }
+
+/* ---------- minimap: a round stone ring ---------- */
+#minimap { border: none; background: #6cbcbc; box-shadow: 0 0 0 9px var(--stone-2), 0 0 0 11px rgba(255, 248, 228, .55), inset 0 3px 8px rgba(40, 30, 80, .35), 0 6px 0 11px var(--shadow), 0 16px 30px 8px var(--shadow-soft); }
+#minimap:hover { filter: brightness(1.06); }
+.mm-time { font: 400 17px var(--font-title); color: var(--light); text-shadow: 0 2px 0 rgba(60, 46, 100, .6), 0 0 8px rgba(60, 46, 100, .5); }
+.mm-tide { background: var(--m-dusk); border: none; border-radius: 99px; color: var(--light); font: 800 11px var(--font-text); box-shadow: var(--lift), var(--edge-dark); }
+.mm-tide b { color: var(--coral-1); }
+
+/* ---------- quest tracker ---------- */
+.quest { border-radius: 18px; padding: 13px 17px 15px; border-left: none; }
+.quest-label { display: flex; align-items: center; gap: 7px; font: 900 10.5px var(--font-text); letter-spacing: .16em; color: var(--turq-4); }
+.quest-label::before { content: ''; width: 9px; height: 14px; clip-path: polygon(50% 0, 100% 38%, 64% 100%, 36% 100%, 0 38%); background: var(--m-crystal); filter: drop-shadow(0 0 4px rgba(79, 214, 224, .9)); }
+.quest-title { font-size: 19px; color: var(--plum); margin-top: 3px; }
+.quest-detail { font: 700 13.5px/1.4 var(--font-text); color: var(--plum-2); opacity: 1; }
+
+/* ---------- interaction prompt, feed, toast, chips ---------- */
+/* "E  Descer do Caju": never a plate, never over Lucca. Just a small key and light text with a soft lilac shadow,
+   beside him on the right (the camera keeps him in the middle, a bit low when riding), a little translucent. */
+.prompt { top: 54%; bottom: auto; left: calc(50% + clamp(110px, 10vw, 210px)); transform: none; display: flex; align-items: center; gap: 8px; padding: 0; border: none; border-radius: 0;
+  background: none; box-shadow: none; backdrop-filter: none; color: var(--light); opacity: .9;
+  font: 800 14px var(--font-text); letter-spacing: .01em; pointer-events: none;
+  text-shadow: 0 1px 2px rgba(40, 30, 70, .85), 0 0 10px rgba(40, 30, 70, .55); }
+/* long prompts wrap instead of running off the screen */
+.prompt { align-items: flex-start; white-space: normal; line-height: 1.35; max-width: min(280px, calc(50vw - 150px)); }
+.prompt kbd { flex: none; margin: 0; min-width: 22px; padding: 0 6px 1px; font-size: 12.5px; line-height: 20px; text-shadow: none; }
+.prompt.warn { background: none; color: var(--coral-1); }
+body.touch-ui .prompt { top: 50%; left: calc(50% + clamp(90px, 12vw, 170px)); font-size: 13px; }
+.feed-item { border-radius: 14px; font: 700 13.5px var(--font-text); display: flex; align-items: center; gap: 6px; }
+.toast { border-radius: 16px; font: 700 14px var(--font-text); }
+.toast.big { border: none; font-size: 21px; background: var(--m-sand); color: var(--plum); box-shadow: var(--lift), var(--edge); }
+.status-chips { bottom: 126px; }
+.status-chips span { border-radius: 99px; display: inline-flex; align-items: center; gap: 6px; font: 800 12px var(--font-text); }
+body.touch-ui .status-chips { bottom: calc(96px + env(safe-area-inset-bottom)); }
+.pick-name { font: 900 12px var(--font-text); color: var(--light); text-shadow: 0 1px 3px rgba(30, 22, 50, .95), 0 0 8px rgba(30, 22, 50, .6); }
+.pick-label::after { border-top-color: var(--light); }
+
+/* ---------- XP bar ---------- */
+#xpbar { height: 9px; border: none; border-radius: 99px; background: rgba(32, 26, 56, .7); box-shadow: inset 0 2px 3px rgba(20, 14, 40, .5), 0 3px 0 var(--shadow-soft); }
+#xp-fill { border-radius: 99px; background: linear-gradient(180deg, var(--xp-1), var(--xp-2)); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .35), 0 0 8px rgba(169, 139, 224, .45); }
+#xp-text { font: 900 11.5px var(--font-text); color: var(--light); text-shadow: 0 1px 2px rgba(30, 22, 50, .95), 0 0 6px rgba(30, 22, 50, .8); }
+
+/* ---------- loadout tray (bottom centre) ---------- */
+#hotbar { border: none; border-radius: 24px; background: var(--m-dusk); box-shadow: var(--lift), var(--edge-dark); padding: 8px 14px 8px 9px; }
+.lo-tool { border-right: 2px solid rgba(255, 248, 228, .12); }
+.lo-tool .lo-icon { width: 54px; height: 54px; border: none; border-radius: 16px; background: var(--m-sand);
+  box-shadow: 0 0 0 2px var(--crys-2), 0 0 12px rgba(79, 214, 224, .75), 0 3px 0 var(--shadow); }
+.lo-tool .lo-icon .ico { width: 46px; height: 46px; filter: drop-shadow(0 3px 2px rgba(84, 64, 130, .35)); }
+.lo-name { font-size: 16px; color: var(--light); }
+.lo-cure { width: 46px; height: 46px; border: none; border-radius: 14px; background: var(--m-sand); box-shadow: 0 3px 0 var(--shadow), var(--edge); }
+.lo-cure .ico { width: 38px; height: 38px; }
+.lo-n { font: 900 11px/18px var(--font-text); color: var(--plum); background: var(--m-gold); border-radius: 99px; box-shadow: 0 2px 0 var(--shadow); }
+.lo-hint { font: 800 11.5px var(--font-text); color: var(--light-2); opacity: 1; }
+.slot { border: none; border-radius: 16px; background: var(--m-sand); box-shadow: 0 3px 0 var(--shadow), var(--edge); }
+.slot.active { box-shadow: 0 0 0 2px var(--crys-2), 0 0 12px rgba(79, 214, 224, .75), 0 3px 0 var(--shadow); }
+.slot .key { color: var(--plum-2); font: 400 12px var(--font-title); opacity: 1; }
+
+/* ---------- abilities ---------- */
+.ability { border: none; background: var(--m-crystal); color: var(--light); box-shadow: 0 0 0 3px rgba(255, 248, 228, .7), var(--lift); }
+.ability .ab-icon { color: var(--light); filter: drop-shadow(0 1px 1px rgba(30, 22, 50, .45)); }
+.ability .ab-key { color: var(--plum); font: 400 12px var(--font-title); text-shadow: none; right: auto; left: 50%; bottom: -10px; transform: translateX(-50%);
+  background: linear-gradient(180deg, var(--gold-1), var(--gold-3)); border-radius: 7px; padding: 1px 6px; box-shadow: 0 2px 0 var(--shadow); }
+.ability.on { box-shadow: 0 0 0 3px var(--gold-1), 0 0 16px rgba(255, 217, 138, .8), var(--lift); }
+.ability .ab-cd { background: rgba(32, 26, 56, .6); }
+
+/* ---------- item wheel (hold F) ---------- */
+.wheel-ring { filter: drop-shadow(0 8px 0 var(--shadow)) drop-shadow(0 20px 36px var(--shadow-soft)); }
+.wheel-band { stroke: rgba(74, 68, 111, .92); }
+.wheel-sector { fill: rgba(159, 243, 245, .22); stroke: var(--crys-2); }
+.wheel-div { stroke: rgba(255, 248, 228, .14); }
+.wslot .wicon { border: none; background: var(--m-sand); box-shadow: 0 3px 0 var(--shadow), var(--edge); }
+.wslot.on .wicon { background: var(--m-sand); box-shadow: 0 0 0 3px var(--crys-2), 0 0 16px rgba(79, 214, 224, .8), 0 3px 0 var(--shadow); }
+.wslot.current .wicon::after { background: var(--gold-2); box-shadow: 0 0 6px var(--gold-2); }
+.wslot.cure .wicon { border: none; }
+.wslot .wname { font: 800 11.5px var(--font-text); color: var(--light); text-shadow: 0 1px 3px rgba(30, 22, 50, .95); }
+.wslot .wcount { color: var(--plum); background: var(--m-gold); font: 900 11px/20px var(--font-text); box-shadow: 0 2px 0 var(--shadow); }
+.wheel-title { font-size: 22px; color: var(--light); }
+.wheel-sub { font: 900 11px var(--font-text); color: var(--crys-2); text-shadow: 0 1px 3px rgba(30, 22, 50, .95); }
+
+/* ---------- dialog ---------- */
+.dialog { border-radius: 22px; padding: 20px 26px 16px; }
+.dialog-name { display: inline-block; margin: -34px 0 0 -6px; padding: 5px 16px 6px; border-radius: 99px; font: 400 17px var(--font-title); letter-spacing: .02em;
+  text-transform: none; color: var(--light); background: var(--m-dusk); box-shadow: var(--lift), var(--edge-dark); }
+.dialog-text { font: 700 18px/1.55 var(--font-text); color: var(--plum); margin-top: 8px; }
+.dialog-opts .btn { font-size: 15px; padding: 8px 18px 9px; }
+.dialog-hint { color: var(--plum-2); font: 800 11.5px var(--font-text); }
+
+/* =====================================================================
+   Windows: a lilac stone frame around a sand page
+   ===================================================================== */
+.panel-screen { background: rgba(60, 46, 100, .38); backdrop-filter: blur(3px); }
+.panel { position: relative; padding: 0 12px 4px; border: none; border-radius: 30px; color: var(--plum);
+  background: var(--m-stone); box-shadow: var(--lift-big), var(--edge); }
+.panel::before, .panel::after { display: none; }
+.panel-head { border-bottom: none; background: none; }
+.panel-tabs { padding: 14px 8px 10px; gap: 6px; }
+.tab { padding: 8px 18px 9px; border-radius: 14px; font-size: 16px; letter-spacing: .02em; text-transform: none; color: var(--plum-2); opacity: 1;
+  background: var(--m-stone-calm); box-shadow: 0 3px 0 var(--shadow-soft), var(--edge); transition: transform var(--t-fast); }
+.tab:hover { transform: translateY(-1px); color: var(--plum); }
+.tab.active { color: var(--light); background: var(--m-turq); box-shadow: 0 3px 0 var(--shadow), inset 0 2px 0 rgba(255, 255, 255, .4); text-shadow: 0 1px 0 rgba(30, 22, 50, .3); }
+.panel-title { font-size: 24px; letter-spacing: .02em; text-transform: none; color: var(--plum); padding: 8px 6px 4px; }
+.panel-back { border: none; border-radius: 99px; font: 400 14px var(--font-title); color: var(--plum); background: var(--m-stone-calm); box-shadow: 0 3px 0 var(--shadow-soft), var(--edge); }
+.panel-back:hover { background: var(--m-stone-calm); filter: brightness(1.04); }
+.panel-close { border: none; border-radius: 50%; color: var(--light); background: var(--m-coral); box-shadow: 0 3px 0 var(--shadow), inset 0 2px 0 rgba(255, 255, 255, .4); display: grid; place-items: center; }
+.panel-close:hover { background: var(--m-coral); filter: brightness(1.08); }
+.panel-body { margin: 0 0 4px; border-radius: 20px; background: var(--m-sand-calm); box-shadow: inset 0 3px 8px rgba(84, 64, 130, .18); color: var(--plum); }
+.panel-foot { border-top: none; color: var(--plum-2); opacity: 1; font: 700 12px var(--font-text); padding: 8px 14px 10px; }
+
+/* section titles inside windows */
+.h { color: var(--plum); font-size: 20px; letter-spacing: .01em; border-bottom: none; padding-bottom: 8px;
+  background: linear-gradient(90deg, var(--sand-4), transparent) bottom left / 100% 2px no-repeat; }
+.desc, .branch-desc, .mk-hint, .pause-note, .mk-empty { color: var(--plum-2); opacity: 1; }
+.desc b { color: var(--plum); }
+.set-sec { color: var(--turq-4); font-size: 18px; }
+
+/* bag items and recipes: rounded sand/stone slots */
+.item { border: none; border-radius: 16px; color: var(--plum); background: var(--m-stone-calm); box-shadow: 0 3px 0 var(--shadow-soft), var(--edge); }
+.item:hover { background: var(--m-stone-calm); transform: translateY(-2px); box-shadow: 0 5px 0 var(--shadow-soft), var(--edge); }
+.item .nm { font: 800 11.5px var(--font-text); opacity: 1; color: var(--plum); }
+.item .qt { font: 900 12.5px var(--font-text); color: var(--plum); }
+.item .ic .ico { filter: drop-shadow(0 3px 2px rgba(84, 64, 130, .3)); }
+.item.empty, .item.empty:hover { background: rgba(195, 182, 218, .25); border: none; transform: none; box-shadow: var(--well); }
+.item .cure-set button { color: var(--plum); background: rgba(255, 248, 236, .85); border: none; box-shadow: 0 1px 0 var(--shadow-soft); font-family: var(--font-text); font-weight: 900; }
+.item .cure-set button.on { color: var(--plum); background: var(--m-gold); }
+.recipe { border: none; border-radius: 16px; background: var(--m-stone-calm); box-shadow: 0 3px 0 var(--shadow-soft), var(--edge); }
+.recipe .nm { font: 800 14px var(--font-text); color: var(--plum); }
+.recipe .need { color: var(--plum-2); opacity: 1; font-weight: 700; }
+.recipe .need .miss { color: var(--coral-4); }
+.recipe .btn { font-size: 14px; padding: 7px 16px 8px; }
+
+/* character column (inventory + character page) */
+.char-view { border: none; border-radius: 20px; background: radial-gradient(ellipse at 50% 72%, #fff1dc, #f1d9c2 40%, #cdbfe2 75%, #a99bc8);
+  box-shadow: inset 0 0 0 3px rgba(255, 248, 228, .7), inset 0 -20px 40px rgba(84, 64, 130, .25), 0 3px 0 var(--shadow-soft); }
+.char-view::after { background: radial-gradient(ellipse, rgba(84, 64, 130, .35), transparent 70%); }
+.char-name { color: var(--light); font-size: 18px; }
+.eq-row { border: none; border-radius: 14px; background: var(--m-stone-calm); box-shadow: 0 2px 0 var(--shadow-soft), var(--edge); color: var(--plum); }
+.eq-ic { border-radius: 10px; background: rgba(255, 248, 236, .7); box-shadow: var(--well); }
+.eq-label { font: 900 9.5px var(--font-text); color: var(--turq-4); letter-spacing: .14em; }
+.eq-name { font: 800 12.5px var(--font-text); color: var(--plum); }
+
+/* character page rows, settings, controls */
+.skills .row { color: var(--plum); font-weight: 700; }
+.skills .row .bar { background: rgba(195, 182, 218, .45); box-shadow: var(--well); }
+.name-row { color: var(--plum); font-weight: 800; }
+.mk-label, .set-row select { background: #fffaf0; color: var(--plum); border: none; border-radius: 12px; box-shadow: var(--well); font: 700 14px var(--font-text); }
+.set-row { color: var(--plum); font-weight: 700; border-bottom: 2px solid rgba(195, 182, 218, .35); }
+.set-row input[type=range], .set-row input[type=checkbox], .photo-ui input { accent-color: var(--turq-3); }
+.help-grid div { color: var(--plum); }
+.help-grid div:nth-child(odd) { font-weight: 700; }
+
+/* map window */
+.mk-title { color: var(--plum); font-size: 18px; }
+.mk-type { box-shadow: 0 2px 0 var(--shadow-soft); }
+.mk-type.on { border-color: var(--light); box-shadow: 0 0 0 2px var(--plum-3), 0 2px 0 var(--shadow); }
+.mk-row { color: var(--plum); border-color: rgba(195, 182, 218, .5); }
+.mk-row button { color: var(--plum-2); }
+.mz { color: var(--light); border-radius: 14px; font-family: var(--font-title); }
+.mz:hover { border: none; }
+/* the chart is a torn sheet of old paper (src/ui/mapParchment.ts): no frame, just its shadow on the page */
+.map-wrap { overflow: visible; }
+#map-canvas { border-radius: 0; box-shadow: none; filter: drop-shadow(0 6px 0 rgba(84, 64, 130, .25)) drop-shadow(0 14px 22px rgba(84, 64, 130, .3)); }
+
+/* =====================================================================
+   Skills: the constellation (src/ui/skillTreeView.ts)
+   ===================================================================== */
+.panel.sky-panel { width: min(1240px, 96vw); height: min(780px, 92vh); }
+.panel.sky-panel .panel-body { padding: 0; overflow: hidden; position: relative; background: #231d3e; box-shadow: inset 0 3px 10px rgba(10, 6, 30, .5); }
+.sky { position: absolute; inset: 0; overflow: hidden; user-select: none; touch-action: none; cursor: grab; color: var(--light);
+  background: radial-gradient(ellipse 70% 60% at 50% 46%, #4f437f 0%, #362d61 38%, #251f45 70%, #1a1533 100%); }
+.sky.dragging { cursor: grabbing; }
+/* a faint far layer of stars that doesn't move (depth) */
+.sky::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .55;
+  background-image: radial-gradient(1px 1px at 12% 20%, #fff, transparent), radial-gradient(1px 1px at 33% 72%, #fff, transparent), radial-gradient(1.5px 1.5px at 68% 14%, #e6fdff, transparent),
+    radial-gradient(1px 1px at 82% 63%, #fff, transparent), radial-gradient(1px 1px at 51% 88%, #fff, transparent), radial-gradient(1.5px 1.5px at 7% 81%, #fff4dc, transparent),
+    radial-gradient(1px 1px at 93% 31%, #fff, transparent), radial-gradient(1px 1px at 44% 9%, #fff, transparent); background-size: 420px 380px; }
+.sky-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sky-world { transform-origin: 0 0; }
+.sky.smooth .sky-world, .sky.smooth .sky-hero { transition: transform .35s var(--ease); }
+.sky-bg circle { fill: #f4f0ff; }
+.sky-bg .tw { animation: twinkle 3.4s ease-in-out infinite; }
+@keyframes twinkle { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+.sky-orbit { fill: none; stroke: rgba(220, 210, 255, .13); stroke-width: 1.5; stroke-dasharray: 2 9; }
+.sky-core-ring { fill: none; stroke: rgba(255, 244, 220, .35); stroke-width: 2; }
+.sky-path { fill: none; stroke-linecap: round; }
+.sky-path.dim { stroke: rgba(220, 210, 255, .2); stroke-width: 3; stroke-dasharray: 1 10; }
+.sky-path.next { stroke-width: 3.5; stroke-dasharray: 8 9; opacity: .9; animation: pathFlow 1.6s linear infinite; }
+.sky-path.lit { stroke-width: 5; }
+.sky-path.glow { stroke-width: 12; opacity: .55; }
+@keyframes pathFlow { to { stroke-dashoffset: -34; } }
+.sky-label-name { font: 400 26px var(--font-title); fill: var(--bc); paint-order: stroke; stroke: rgba(30, 22, 60, .7); stroke-width: 5px; }
+.sky-label-sub { font: 800 13px var(--font-text); fill: rgba(240, 232, 255, .75); paint-order: stroke; stroke: rgba(30, 22, 60, .7); stroke-width: 4px; }
+/* stars */
+.star { cursor: pointer; }
+.star-hit { fill: transparent; }
+.star-glow { fill: var(--bc); opacity: 0; filter: url(#sky-glow); }
+.star-body { fill: #2b2450; stroke: rgba(220, 210, 255, .32); stroke-width: 3; }
+.star-inner { fill: none; stroke: rgba(220, 210, 255, .25); stroke-width: 2; }
+.star.ready .star-body { fill: #342b62; stroke: var(--bc); stroke-width: 4; }
+.star.ready .star-glow { opacity: .22; animation: starPulse 1.8s ease-in-out infinite; }
+.star.ready .star-inner { stroke: color-mix(in srgb, var(--bc) 60%, transparent); }
+.star.learned .star-body { fill: var(--bc); stroke: #fff8ec; stroke-width: 3; }
+.star.learned .star-glow { opacity: .5; }
+.star.learned .star-inner { stroke: rgba(255, 248, 236, .6); }
+.star.locked > svg { opacity: .8; }
+.star:hover .star-body { stroke-width: 5; }
+.star-sel { fill: none; stroke: #fff8ec; stroke-width: 2.5; stroke-dasharray: 6 7; transform-box: fill-box; transform-origin: center; animation: selSpin 6s linear infinite; }
+@keyframes selSpin { to { transform: rotate(360deg); } }
+@keyframes starPulse { 0%, 100% { opacity: .12; } 50% { opacity: .38; } }
+.star.burst .star-glow { animation: starBurst .9s var(--ease); }
+@keyframes starBurst { 0% { opacity: 1; transform: scale(.6); } 100% { opacity: .5; transform: scale(1); } }
+.sky-badge circle { fill: #fff8ec; stroke: rgba(30, 22, 60, .35); stroke-width: 2; }
+.sky-badge text { font: 900 13px var(--font-text); fill: var(--plum); text-anchor: middle; }
+.sky-badge.ok circle { fill: var(--gold-2); }
+.star.locked .sky-badge circle { fill: #d9cfe8; }
+/* the explorer in the middle (the studio's turnable body) */
+.sky-hero { position: absolute; left: 0; top: 0; transform-origin: 0 0; cursor: grab; filter: drop-shadow(0 0 18px rgba(255, 236, 200, .35)); }
+/* overlays */
+.sky-points { position: absolute; left: 16px; top: 14px; padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 8px; }
+.sky-pts { display: flex; align-items: center; gap: 10px; }
+.sky-pts b { font: 400 40px/1 var(--font-title); color: var(--gold-2); }
+.sky-pts span { font: 400 17px/1.05 var(--font-title); }
+.sky-pts small { font: 800 11.5px var(--font-text); color: var(--light-2); }
+.sky-reset { font-size: 13px; padding: 6px 12px 7px; }
+.sky-card { position: absolute; right: 16px; top: 14px; width: min(320px, 40%); padding: 14px 18px 16px; }
+.sky-branch { font: 900 11px var(--font-text); letter-spacing: .12em; text-transform: uppercase; color: var(--bc); }
+.sky-name { font: 400 26px/1.1 var(--font-title); margin: 4px 0 6px; }
+.sky-tags { font: 800 12px var(--font-text); color: var(--light-2); }
+.sky-tags .kbd { font-size: 12px; padding: 0 6px; min-width: 0; }
+.sky-desc { font: 700 14px/1.5 var(--font-text); color: var(--light); margin: 10px 0 12px; }
+.sky-status { font: 800 13.5px var(--font-text); display: flex; align-items: center; gap: 6px; }
+.sky-status.ok { color: var(--gold-2); }
+.sky-status.no { color: var(--coral-1); }
+.sky-learn .kbd { margin-left: 8px; font-size: 12px; }
+.sky-zoom { position: absolute; left: 16px; bottom: 14px; display: flex; gap: 6px; }
+.sky-zoom .mz { width: 40px; height: 40px; font-size: 22px; }
+.sky-hint { position: absolute; right: 16px; bottom: 14px; font: 800 12px var(--font-text); color: rgba(240, 232, 255, .8); }
+.sky-hint .kbd { font-size: 12px; padding: 0 6px; margin: 0 2px; }
+body.touch-ui .sky-hint { display: none; }
+body.touch-ui .sky-card { width: min(260px, 46%); padding: 10px 12px; }
+body.touch-ui .sky-name { font-size: 20px; }
+body.touch-ui .sky-desc { font-size: 12.5px; margin: 6px 0 8px; }
+@media (max-width: 760px) { .sky-card { left: 16px; right: 16px; top: auto; bottom: 64px; width: auto; } }
+
+/* pause window */
+.pause-list .btn { width: 100%; }
+
+/* =====================================================================
+   Full screens
+   ===================================================================== */
+#loading .load-inner, .menu.cover-screen::after { background: linear-gradient(0deg, rgba(45, 42, 69, .92) 0%, rgba(45, 42, 69, .5) 30%, transparent 55%); }
+#load-fill { background: linear-gradient(90deg, var(--crys-2), var(--gold-2)); }
+.load-bar { height: 6px; border-radius: 99px; background: rgba(255, 248, 228, .2); }
+.cover-screen, .menu.cover-screen, #loading, #loading.cover-screen { background: radial-gradient(ellipse at 50% 35%, #5a5383 0%, #3c375c 55%, #2a2645 100%); }
+.death { background: radial-gradient(ellipse, rgba(74, 68, 111, .55), rgba(36, 30, 60, .92)); }
+.death-title { font-size: 64px; }
+.death-sub { font: 800 italic 18px var(--font-text); color: var(--light); }
+#btn-revive { min-width: 220px; justify-self: center; font-size: 19px; }
+.photo-ui { border-radius: 20px; }
+.photo-title { color: var(--gold-2); font-size: 20px; }
+.skip { font-size: 14px; }
+.fps { font-family: var(--font-text); }
+
+/* ---------- touch controls ---------- */
+.tbtn { border: none; color: var(--light); background: var(--m-dusk); box-shadow: var(--lift), var(--edge-dark); backdrop-filter: none; }
+.tbtn.on, .tbtn:active { background: var(--m-turq); }
+.act-attack { background: var(--m-coral); }
+.act-use.ready { background: var(--m-gold); color: var(--plum); box-shadow: 0 0 0 3px var(--gold-1), 0 0 16px rgba(255, 217, 138, .8), var(--lift); }
+.stick-base { background: rgba(60, 55, 92, .45); border: none; box-shadow: inset 0 0 0 3px rgba(255, 248, 228, .3); }
+.stick-knob { background: var(--m-sand); box-shadow: var(--lift), var(--edge); border: none; }
+
+/* =====================================================================
+   Character panels: the always-lit turnable explorer (src/ui/studio.ts)
+   ===================================================================== */
+.cols.char3 { grid-template-columns: 250px minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
+.char-view.tall { height: 100%; min-height: 360px; }
+#char-canvas { object-fit: contain; }   /* the whole body at any panel width, never cropped */
+.turn-hint { position: absolute; left: 0; right: 0; top: 10px; z-index: 2; text-align: center; pointer-events: none; font: 800 11.5px var(--font-text); color: var(--plum-2);
+  transition: opacity var(--t-med); }
+.char-view:hover .turn-hint { opacity: .35; }
+@media (max-width: 980px) { .cols.char3 { grid-template-columns: 1fr; } .char-view.tall { height: 260px; min-height: 0; } }
+body.touch-ui .cols.char3 { grid-template-columns: 180px minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+
+/* =====================================================================
+   Reusable pieces for the next phases (inventory 3 columns, crafting, rarities, tooltips)
+   ===================================================================== */
+.ui-plate { background: var(--m-dusk); color: var(--light); border-radius: 20px; box-shadow: var(--lift), var(--edge-dark); }
+.ui-card { background: var(--m-stone-calm); color: var(--plum); border-radius: 18px; padding: 12px 16px; box-shadow: 0 3px 0 var(--shadow-soft), var(--edge); }
+.ui-card.selected { box-shadow: 0 0 0 3px var(--crys-2), 0 0 12px rgba(79, 214, 224, .6), 0 3px 0 var(--shadow-soft); }
+.ui-slot { position: relative; width: 72px; height: 72px; display: grid; place-items: center; border-radius: 16px; cursor: pointer;
+  background: var(--m-stone-calm); box-shadow: 0 3px 0 var(--shadow-soft), var(--edge); transition: transform var(--t-fast) var(--ease); }
+.ui-slot:hover { transform: translateY(-2px); }
+.ui-slot.selected { box-shadow: 0 0 0 3px var(--crys-2), 0 0 12px rgba(79, 214, 224, .75), 0 3px 0 var(--shadow); }
+.ui-slot.empty { background: rgba(195, 182, 218, .25); box-shadow: var(--well); cursor: default; }
+.ui-slot.locked { filter: grayscale(.7) opacity(.5); cursor: not-allowed; }
+.ui-slot .qt { position: absolute; right: 7px; bottom: 3px; font: 900 13px var(--font-text); color: var(--plum); }
+[data-rar] { --rar: var(--rar-comum); }
+[data-rar="incomum"] { --rar: var(--rar-incomum); } [data-rar="raro"] { --rar: var(--rar-raro); } [data-rar="epico"] { --rar: var(--rar-epico); }
+[data-rar="lendario"] { --rar: var(--rar-lendario); } [data-rar="mitico"] { --rar: var(--rar-mitico); }
+.ui-slot[data-rar]::after { content: ''; position: absolute; right: 6px; top: 6px; width: 11px; height: 11px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, var(--rar) 55%); box-shadow: 0 0 0 2px rgba(255, 248, 228, .85); }
+.ui-slot[data-rar="lendario"], .ui-slot[data-rar="mitico"], .ui-slot[data-rar="epico"] { box-shadow: 0 0 0 2px var(--rar), 0 0 12px color-mix(in srgb, var(--rar) 70%, transparent), 0 3px 0 var(--shadow-soft); }
+.rar-name { color: var(--rar); }
+.rar-tag { display: inline-block; padding: 2px 10px 3px; border-radius: 99px; font: 900 10.5px var(--font-text); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--plum); background: linear-gradient(180deg, #fff, var(--rar) 70%); }
+.ui-tooltip { position: fixed; z-index: 60; max-width: 280px; padding: 10px 14px; pointer-events: none; font: 700 12.5px/1.45 var(--font-text); color: var(--plum);
+  background: var(--m-sand); border-radius: 14px; box-shadow: var(--lift), var(--edge); }
+.ui-tooltip .tt-name { font: 400 16px var(--font-title); }
+.shard { display: inline-block; width: 12px; height: 19px; clip-path: polygon(50% 0, 100% 38%, 64% 100%, 36% 100%, 0 38%); background: var(--m-crystal); filter: drop-shadow(0 0 5px rgba(79, 214, 224, .9)); }
+@media (prefers-reduced-motion: reduce) { .btn, .tab, .item, .ui-slot { transition: none; } }

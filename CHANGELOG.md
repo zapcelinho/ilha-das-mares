@@ -6,6 +6,29 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 ## [Não lançado] — Roda de itens, rosto ao vivo, explorador novo e correções
 
 ### Adicionado
+- **Avisos de interação discretos:** "E Descer do Caju", "E Fogueira…" e os outros avisos não têm mais fundo nem
+  ficam em cima do Lucca: aparecem ao lado dele, à direita, só com a tecla e um texto claro com sombra suave, um pouco
+  transparente. Textos longos quebram em duas linhas em vez de sair da tela.
+- **Mapa de explorador (M):** o mapa grande agora é uma carta antiga em pergaminho: papel envelhecido e manchado com
+  bordas rasgadas e queimadas, mar verde-água com ondinhas desenhadas, terra em aquarela com o contorno da costa a
+  tinta, linhas de rumo, rosa dos ventos com o norte em vermelho e uma escala gravada. Nomes de lugares escritos a
+  tinta. O minimapa continua com as cores do jogo, para ler rápido durante a ação.
+- **O personagem principal se chama Lucca:** é o nome padrão no HUD e na ficha (quem nunca trocou o nome e ainda
+  aparecia como "Zap" passa a ver "Lucca"; nomes escolhidos pelo jogador continuam iguais).
+- **Árvore de habilidades em constelação (J):** as habilidades agora são estrelas num céu noturno, com o explorador
+  no centro e os três ramos saindo dele (Mágico para cima, Corpo a corpo à esquerda, À distância à direita). Estrelas
+  aprendidas acendem na cor do ramo e o caminho entre elas brilha; a próxima que dá para aprender pulsa. Um cartão
+  mostra os detalhes (habilidade ativa e tecla, custo, o que falta). Arraste para mover, roda do mouse ou pinça para
+  aproximar, setas (ou WASD) para pular de estrela em estrela e **E** para aprender.
+- **Retrato sempre iluminado e personagem que gira:** o rosto no canto da tela e o corpo nas fichas agora vêm de um
+  "estúdio" com luz própria. Não escurecem mais à noite, em cavernas ou embaixo d'água, e o personagem fica respirando.
+  Na aba **Personagem** (K) e no inventário dá para arrastar o explorador para girá-lo 360°.
+- **Interface nova com a cara do jogo:** menus, HUD e janelas agora usam as mesmas cores e a mesma luz do mundo:
+  placas arredondadas em areia, pedra lilás e roxo do entardecer, detalhes em turquesa e no cristal dos fragmentos,
+  luz dourada vindo de cima e sombras lilás. Títulos e botões na fonte Lilita One (grossa e arredondada como o logo) e
+  textos na Nunito (as duas vêm junto com o jogo). Botões, abas, itens, receitas, diálogo, roda de itens, minimapa,
+  bússola, tela de desmaio, modo foto e controles de toque foram redesenhados. Os emojis que sobravam na interface
+  viraram ícones desenhados para o jogo.
 - **Caverna do Dragão:** a oeste do bosque, no fim de uma trilha nova, há um morro de pedra com uma caverna escura.
   Lá dentro um dragão dorme sobre um monte de ouro. Chegue perto e ele acorda rugindo: morde de perto e **cospe fogo**
   (ele puxa o ar e a garganta brilha antes; saia de lado, role ou bloqueie — com escudo queima bem menos). Depois da

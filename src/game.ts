@@ -26,6 +26,7 @@ import { Player, SWIM, type MoveIntent } from './entities/player';
 import { Crab } from './entities/crab';
 import { Dragon } from './entities/dragon';
 import { DragonLair } from './gameplay/dragonLair';
+import { glyph } from './ui/glyphs';
 import { Npc } from './entities/npc';
 import { Fauna } from './entities/fauna';
 import { SeaLife } from './entities/seaLife';
@@ -48,7 +49,7 @@ function fmtHours(h: number) {
 import { AudioEngine } from './audio/audio';
 import { Hud, type CompassMarker } from './ui/hud';
 import { PickHighlight } from './ui/pickHighlight';
-import { Portrait } from './ui/portrait';
+import { CharacterStudio } from './ui/studio';
 import { ItemWheel } from './ui/itemWheel';
 import { DEFAULT_CURES, sanitizeCures, type WheelEntry } from './gameplay/loadout';
 import { Panels, type PanelTab } from './ui/panels';
@@ -64,7 +65,11 @@ import { AmbientMotes } from './render/motes';
 import { MARK_TYPES, type MapMark, type MapMarker, type MarkType } from './ui/map';
 
 const NAME_KEY = 'ilha-das-mares:nome';
-function loadName() { try { return localStorage.getItem(NAME_KEY) || 'Zap'; } catch { return 'Zap'; } }
+/** the main character is Lucca; "Zap" was the old default name, so a save still holding it becomes Lucca too */
+export const DEFAULT_NAME = 'Lucca';
+function loadName() {
+  try { const n = localStorage.getItem(NAME_KEY); return !n || n === 'Zap' ? DEFAULT_NAME : n; } catch { return DEFAULT_NAME; }
+}
 import { readSave, writeSave, type SaveData } from './save/save';
 import { iconImg, renderIcons } from './ui/icons';
 import { fitHeight, hasProp, loadProps, prop } from './render/assets';
@@ -274,10 +279,9 @@ export class Game {
     this.seaLife = new SeaLife();
     this.scene.add(this.seaLife.group);
     this.player = new Player(this.collision);
-    // live face in the HUD card: the player and the lights that touch it are also on the portrait layer
-    Portrait.show(this.player.object);
-    for (const l of [this.env.sun, this.env.hemi, this.playerLight]) l.layers.enable(1);
-    this.portrait = new Portrait(this.pipeline.renderer, document.getElementById('pc-face') as HTMLCanvasElement);
+    // HUD face: drawn from the studio (its own copy of the explorer and its own light), never from the dark world
+    this.studio = new CharacterStudio(this.pipeline.renderer);
+    this.studio.attachFace(document.getElementById('pc-face') as HTMLCanvasElement);
     this.scene.add(this.player.object);
     this.npc = new Npc(this.collision);
     this.npc.addTo(this.scene);
@@ -577,7 +581,7 @@ export class Game {
     this.resetSky();
     this.startPlay();
     this.hud.toast(this.touch.enabled
-      ? 'Analógico à esquerda para andar · arraste o dedo para girar a câmera · ✋ interage'
+      ? `Analógico à esquerda para andar · arraste o dedo para girar a câmera · ${glyph('mao')} interage`
       : 'Clique na tela para controlar a câmera · <span class="kbd">Tab</span> inventário · <span class="kbd">Esc</span> menu', 6);
     this.save(false);
   }
@@ -711,7 +715,7 @@ export class Game {
   }
   private toggleTorch() {
     const p = this.player;
-    if (p.torchLit) { p.setTorch(false); this.hud.message('🔦 Tocha apagada'); return; }
+    if (p.torchLit) { p.setTorch(false); this.hud.message(`${glyph('tocha')} Tocha apagada`); return; }
     if (p.swimming) { this.hud.toast('Não dá para acender a tocha dentro da água.', 2); return; }
     if (this.torchHours <= 0) {
       if (!this.inv.remove('tocha')) { this.audio.denied(); this.hud.toast('Você não tem tochas. Fabrique uma com madeira, fibra e lenha (Tab).', 2.8); return; }
@@ -719,7 +723,7 @@ export class Game {
     }
     p.setTorch(true);
     this.audio.uiClick();
-    this.hud.message(`🔥 Tocha acesa · ${fmtHours(this.torchHours)}`);
+    this.hud.message(`${glyph('chama')} Tocha acesa · ${fmtHours(this.torchHours)}`);
   }
   private fireMenu(f: Fire) {
     this.state = 'dialog'; // the mouse stays captured: E goes through the dialog
@@ -771,7 +775,7 @@ export class Game {
     this.skills.learn(id);
     this.applySkills();
     this.audio.levelUp();
-    this.hud.toast(`${node.icon} <b>${node.name}</b> aprendida!${node.ability ? `<br><small>Use com a tecla <span class="kbd">${ABILITIES[node.ability].key}</span></small>` : ''}`, 3.2, true);
+    this.hud.toast(`${glyph(node.icon)} <b>${node.name}</b> aprendida!${node.ability ? `<br><small>Use com a tecla <span class="kbd">${ABILITIES[node.ability].key}</span></small>` : ''}`, 3.2, true);
     this.save(false);
   }
   private resetBlocker(): string | null {
@@ -1005,7 +1009,7 @@ export class Game {
       this.torchHours = Math.max(0, this.torchHours - dHours);
       if (p.swimming) { p.setTorch(false); this.torchHours = 0; this.hud.toast('A tocha apagou na água.', 2); }
       else if (this.torchHours <= 0) {
-        if (this.inv.remove('tocha')) { this.torchHours = FIRE.torchHours; this.hud.message('🔥 A tocha queimou até o fim — você acendeu outra.'); }
+        if (this.inv.remove('tocha')) { this.torchHours = FIRE.torchHours; this.hud.message(`${glyph('chama')} A tocha queimou até o fim — você acendeu outra.`); }
         else { p.setTorch(false); this.hud.toast('A tocha queimou até o fim.', 2.4); }
       }
     }
@@ -1048,15 +1052,15 @@ export class Game {
       const d = ABILITIES[a];
       const mana = this.manaCost(a);
       const usable = (!mana || this.mana >= mana) && (!d.stamina || p.stamina >= d.stamina) && (a !== 'arremesso' || this.inv.has('pedra'));
-      return { id: a, icon: d.icon, key: d.key, code: d.code, name: d.name, cdLeft: this.cooldowns[a], cd: d.cd, usable, active: a === 'lume' && this.lumeLeft > 0 };
+      return { id: a, icon: glyph(d.icon), key: d.key, code: d.code, name: d.name, cdLeft: this.cooldowns[a], cd: d.cd, usable, active: a === 'lume' && this.lumeLeft > 0 };
     });
     this.hud.setAbilities(list);
     // status chips: torch + nearby fire
     const chips: string[] = [];
-    if (p.torchLit) chips.push(`<span>🔥 Tocha · ${fmtHours(this.torchHours)}</span>`);
-    if (this.lumeLeft > 0) chips.push(`<span>💡 Lume · ${Math.ceil(this.lumeLeft)} s</span>`);
+    if (p.torchLit) chips.push(`<span>${glyph('tocha')} Tocha · ${fmtHours(this.torchHours)}</span>`);
+    if (this.lumeLeft > 0) chips.push(`<span>${glyph('lampada')} Lume · ${Math.ceil(this.lumeLeft)} s</span>`);
     const nf = this.fires.nearest(p.pos, 8);
-    if (nf) chips.push(`<span>${this.fires.lit(nf) ? '🔥' : '🪵'} ${nf.main ? 'Fogueira' : FIRE[nf.kind].name} · ${this.fires.lit(nf) ? fmtHours(nf.fuel) : 'apagada'}</span>`);
+    if (nf) chips.push(`<span>${glyph(this.fires.lit(nf) ? 'chama' : 'lenha')} ${nf.main ? 'Fogueira' : FIRE[nf.kind].name} · ${this.fires.lit(nf) ? fmtHours(nf.fuel) : 'apagada'}</span>`);
     this.hud.setStatus(chips.join(''));
   }
   /** ground height including the sky island */
@@ -1876,7 +1880,7 @@ export class Game {
     const q = this.quests.current;
     const mk = q.marker?.(this.questCtx());
     const markers: MapMarker[] = mk ? [{ x: mk[0], z: mk[1], label: q.title, color: '#f2665a' }] : [];
-    markers.push(...this.marks.map((m) => ({ x: m.x, z: m.z, label: m.label, color: MARK_TYPES[m.type].color, icon: MARK_TYPES[m.type].icon })));
+    markers.push(...this.marks.map((m) => ({ x: m.x, z: m.z, label: m.label, color: MARK_TYPES[m.type].color, icon: MARK_TYPES[m.type].glyph })));
     markers.unshift(...this.characterMarkers());
     this.map.draw(c, this.env.waterLevel, { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw }, markers, this.discovered, sharp);
   }
@@ -1885,13 +1889,9 @@ export class Game {
    * the player (chasing/attacking/hurt) or was hit a moment ago. The card lingers 2 s after the fight ends.
    */
   private foeShown: Enemy | null = null;
-  private portrait: Portrait | null = null;
-  /** full-body live view in the inventory (Tab) */
-  private body: { view: Portrait; canvas: HTMLCanvasElement } | null = null;
-  private attachBody(canvas: HTMLCanvasElement | null) {
-    this.body?.view.dispose();
-    this.body = canvas ? { canvas, view: new Portrait(this.pipeline.renderer, canvas, { width: 240, height: 300, mode: 'body', every: 2 }) } : null;
-  }
+  /** always-lit copy of the explorer for the HUD face and the character panels' turnable full body */
+  private studio: CharacterStudio | null = null;
+  private attachBody(canvas: HTMLCanvasElement | null) { this.studio?.attachBody(canvas); }
   private lastHp = 0;
   private pick!: PickHighlight;
   private foeLinger = 0;
@@ -1926,7 +1926,7 @@ export class Game {
     this.save(false);
   }
   private setPlayerName(n: string) {
-    this.playerName = n.trim().slice(0, 18) || 'Zap';
+    this.playerName = n.trim().slice(0, 18) || DEFAULT_NAME;
     try { localStorage.setItem(NAME_KEY, this.playerName); } catch { /* ignore */ }
     this.hud.setName(this.playerName);
   }
@@ -2061,13 +2061,9 @@ export class Game {
     this.updateAudio(rawDt);
     this.hud.update(rawDt);
     this.pipeline.render();
-    if (this.portrait && !this.settings.hudHidden && (this.state === 'play' || this.state === 'dialog' || this.state === 'rest')) {
-      const p = this.player;
-      this.portrait.update(this.scene, p.object, p.rig.head, p.yaw, this.time, (v) => { const was = p.rig.head.visible; p.rig.setHeadVisible(v); return () => p.rig.setHeadVisible(was); });
-    }
-    if (this.body) {
-      if (!this.body.canvas.isConnected || this.state !== 'panel') this.attachBody(null);
-      else { const p = this.player; this.body.view.update(this.scene, p.object, p.rig.head, p.yaw, this.time, (v) => { const was = p.rig.head.visible; p.rig.setHeadVisible(v); return () => p.rig.setHeadVisible(was); }); }
+    if (this.studio) {
+      if (this.studio.bodyCanvas && this.state !== 'panel') this.studio.attachBody(null);
+      this.studio.update(rawDt, !this.settings.hudHidden && (this.state === 'play' || this.state === 'dialog' || this.state === 'rest'));
     }
     // took damage this frame: the face card and the screen flash red
     if (this.player) {
@@ -2242,7 +2238,7 @@ export class Game {
             if (!this.inv.has('flecha')) p.cancelAim();
           }
         } else if ((i.mouseClicked(0) || i.padPressed(2)) && ready && p.action !== 'aim') {
-          this.hud.toast(this.touch.enabled ? 'Segure 🛡️ para mirar e toque ⚔️ para atirar.' : 'Segure o <b>botão direito</b> para mirar e clique com o <b>esquerdo</b> para atirar.', 2.6);
+          this.hud.toast(this.touch.enabled ? `Segure ${glyph('escudo')} para mirar e toque ${glyph('espada')} para atirar.` : 'Segure o <b>botão direito</b> para mirar e clique com o <b>esquerdo</b> para atirar.', 2.6);
         }
       } else if ((i.mouseClicked(0) || i.padPressed(2)) && ready && !p.mounted && (p.equipped === 'vara' || this.fishing)) this.fishClick();
       else if ((i.mouseClicked(0) || i.padPressed(2)) && ready && !p.mounted) {
@@ -2370,7 +2366,7 @@ export class Game {
     const flick = 0.85 + Math.sin(this.time * 13) * 0.08 + Math.sin(this.time * 7.3) * 0.07;
     const fireNews = this.fires.update(ambientOnly ? 0 : this.frameHours, this.time, this.env.waterLevel, p.pos, night,
       (at) => this.particles.burst(at, 1, 0xffa040, { speed: 0.3, up: 2.2, size: 0.04, gravity: -0.5, life: 1.6 }));
-    for (const m of fireNews) this.hud.message(`🪵 ${m}`);
+    for (const m of fireNews) this.hud.message(`${glyph('lenha')} ${m}`);
     if (this.sanct.group.visible) this.sanct.update(this.time, this.inSky);
     this.motes.update(dt, this.time, this.camera.position, night, this.inSky);
     s.lantern.light.intensity = night * 5 * flick;
@@ -2407,7 +2403,7 @@ export class Game {
     const mk = q.marker?.(ctx);
     if (mk) markers.push({ x: mk[0], z: mk[1], label: q.title, kind: 'poi' });
     markers.push({ x: POI.campfire[0], z: POI.campfire[1], label: 'Acampamento', kind: 'home' });
-    for (const m of this.marks) markers.push({ x: m.x, z: m.z, label: m.label, kind: 'mark', icon: MARK_TYPES[m.type].icon });
+    for (const m of this.marks) markers.push({ x: m.x, z: m.z, label: m.label, kind: 'mark', icon: glyph(MARK_TYPES[m.type].glyph) });
     this.hud.compass(this.camRig.aimYaw, markers, p.pos.x, p.pos.z);
     this.hud.hotbarUpdate(p.equipped, (t) => this.owns(t));
     this.hud.curesUpdate(this.cures, (id) => this.inv.count(id));
@@ -2417,8 +2413,8 @@ export class Game {
 
   private updateMinimap() {
     const p = this.player, q = this.quests.current;
-    const markers: MapMarker[] = [...this.characterMarkers(), { x: POI.campfire[0], z: POI.campfire[1], label: 'Acampamento', color: '#f6b08f', icon: '🔥' }];
-    for (const m of this.marks) markers.push({ x: m.x, z: m.z, label: m.label, color: MARK_TYPES[m.type].color, icon: MARK_TYPES[m.type].icon });
+    const markers: MapMarker[] = [...this.characterMarkers(), { x: POI.campfire[0], z: POI.campfire[1], label: 'Acampamento', color: '#f6b08f', icon: 'chama' }];
+    for (const m of this.marks) markers.push({ x: m.x, z: m.z, label: m.label, color: MARK_TYPES[m.type].color, icon: MARK_TYPES[m.type].glyph });
     const mk = q.marker?.(this.questCtx());
     if (mk) markers.push({ x: mk[0], z: mk[1], label: q.title, color: '#f2665a' });
     this.minimap.update({

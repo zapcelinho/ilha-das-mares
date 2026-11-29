@@ -1,5 +1,7 @@
 // Class tree (GDD "Classes"): three branches, points from the survival level, deeper nodes cost more.
 // The points never cover the whole tree, so the player picks a path (mixing branches is allowed).
+import type { GlyphName } from '../ui/glyphs';
+
 export type Branch = 'combate' | 'distancia' | 'magia';
 export type AbilityId = 'lume' | 'cura' | 'pulso' | 'giro' | 'arremesso';
 
@@ -13,41 +15,42 @@ export interface SkillNode {
   ability?: AbilityId;
   /** extra price: items consumed when learning (the GDD's sky fragments power the magic) */
   needs?: { fragmento?: number };
-  icon: string;
+  icon: GlyphName;
 }
 
-export const BRANCHES: Record<Branch, { name: string; color: string; desc: string; icon: string }> = {
-  combate: { name: 'Corpo a corpo', color: '#f2665a', desc: 'Golpes, defesa e resistência.', icon: '⚔️' },
-  distancia: { name: 'À distância', color: '#f6c453', desc: 'Precisão, mobilidade e arremessos.', icon: '🎯' },
-  magia: { name: 'Mágico', color: '#7fb8ff', desc: 'A energia dos fragmentos caídos do céu.', icon: '✨' },
+export const BRANCHES: Record<Branch, { name: string; color: string; desc: string; icon: GlyphName }> = {
+  // the constellation's three colours: coral, golden light and the fragments' cyan
+  combate: { name: 'Corpo a corpo', color: '#ff8a6e', desc: 'Golpes, defesa e resistência.', icon: 'espadas' },
+  distancia: { name: 'À distância', color: '#ffd27a', desc: 'Precisão, mobilidade e arremessos.', icon: 'alvo' },
+  magia: { name: 'Mágico', color: '#7fe6f0', desc: 'A energia dos fragmentos caídos do céu.', icon: 'brilho' },
 };
 
 export const SKILL_TREE: SkillNode[] = [
-  { id: 'golpe_firme', branch: 'combate', tier: 1, cost: 1, icon: '💪', name: 'Golpe firme', desc: '+15% de dano corpo a corpo.' },
-  { id: 'casca', branch: 'combate', tier: 2, cost: 1, icon: '🛡️', name: 'Pele de casca', desc: 'Recebe 15% menos dano.' },
-  { id: 'folego', branch: 'combate', tier: 3, cost: 1, icon: '🫁', name: 'Vigor de guerreiro', desc: '+25 de energia máxima.' },
-  { id: 'aparar', branch: 'combate', tier: 4, cost: 2, icon: '🤺', name: 'Mestre do aparar', desc: 'Janela de aparar 60% maior; aparar devolve 20 de energia.' },
-  { id: 'giro', branch: 'combate', tier: 5, cost: 2, icon: '🌪️', ability: 'giro', name: 'Golpe giratório', desc: 'Habilidade (R): gira a arma e acerta tudo ao redor. 25 de energia, recarga 7 s.' },
+  { id: 'golpe_firme', branch: 'combate', tier: 1, cost: 1, icon: 'punho', name: 'Golpe firme', desc: '+15% de dano corpo a corpo.' },
+  { id: 'casca', branch: 'combate', tier: 2, cost: 1, icon: 'escudo', name: 'Pele de casca', desc: 'Recebe 15% menos dano.' },
+  { id: 'folego', branch: 'combate', tier: 3, cost: 1, icon: 'vigor', name: 'Vigor de guerreiro', desc: '+25 de energia máxima.' },
+  { id: 'aparar', branch: 'combate', tier: 4, cost: 2, icon: 'espadas', name: 'Mestre do aparar', desc: 'Janela de aparar 60% maior; aparar devolve 20 de energia.' },
+  { id: 'giro', branch: 'combate', tier: 5, cost: 2, icon: 'redemoinho', ability: 'giro', name: 'Golpe giratório', desc: 'Habilidade (R): gira a arma e acerta tudo ao redor. 25 de energia, recarga 7 s.' },
 
-  { id: 'alcance', branch: 'distancia', tier: 1, cost: 1, icon: '📏', name: 'Olho de águia', desc: '+25% de alcance dos ataques.' },
-  { id: 'passos', branch: 'distancia', tier: 2, cost: 1, icon: '🪶', name: 'Passos leves', desc: 'Correr e nadar gastam 35% menos energia.' },
-  { id: 'arremesso', branch: 'distancia', tier: 3, cost: 1, icon: '🪨', ability: 'arremesso', name: 'Arremesso', desc: 'Habilidade (G): arremessa uma pedra na direção da câmera. Gasta 1 pedra, recarga 2,5 s.' },
-  { id: 'corrida', branch: 'distancia', tier: 4, cost: 2, icon: '🏃', name: 'Corredor da costa', desc: 'Anda e corre 12% mais rápido.' },
-  { id: 'certeiro', branch: 'distancia', tier: 5, cost: 2, icon: '🎯', name: 'Tiro certeiro', desc: 'Arremessos causam 60% mais dano e atordoam.' },
+  { id: 'alcance', branch: 'distancia', tier: 1, cost: 1, icon: 'olho', name: 'Olho de águia', desc: '+25% de alcance dos ataques.' },
+  { id: 'passos', branch: 'distancia', tier: 2, cost: 1, icon: 'pena', name: 'Passos leves', desc: 'Correr e nadar gastam 35% menos energia.' },
+  { id: 'arremesso', branch: 'distancia', tier: 3, cost: 1, icon: 'pedra', ability: 'arremesso', name: 'Arremesso', desc: 'Habilidade (G): arremessa uma pedra na direção da câmera. Gasta 1 pedra, recarga 2,5 s.' },
+  { id: 'corrida', branch: 'distancia', tier: 4, cost: 2, icon: 'correr', name: 'Corredor da costa', desc: 'Anda e corre 12% mais rápido.' },
+  { id: 'certeiro', branch: 'distancia', tier: 5, cost: 2, icon: 'alvo', name: 'Tiro certeiro', desc: 'Arremessos causam 60% mais dano e atordoam.' },
 
-  { id: 'lume', branch: 'magia', tier: 1, cost: 1, icon: '💡', ability: 'lume', name: 'Lume', desc: 'Magia (Z): um orbe de luz te acompanha por 2 minutos. 15 de mana.' },
-  { id: 'mente', branch: 'magia', tier: 2, cost: 1, icon: '🔮', name: 'Mente clara', desc: '+30 de mana máxima e mana volta 50% mais rápido.' },
-  { id: 'cura', branch: 'magia', tier: 3, cost: 1, icon: '💧', ability: 'cura', name: 'Cura das marés', desc: 'Magia (X): recupera 40 de vida em 4 s. 25 de mana, recarga 14 s.' },
-  { id: 'pulso', branch: 'magia', tier: 4, cost: 2, icon: '🌊', ability: 'pulso', name: 'Pulso da maré', desc: 'Magia (C): uma onda empurra, fere e atordoa tudo num raio de 6 m. 30 de mana, recarga 10 s.' },
-  { id: 'mare_viva', branch: 'magia', tier: 5, cost: 2, icon: '🌕', needs: { fragmento: 1 }, name: 'Maré viva', desc: 'Magias custam 30% menos mana e ficam 50% mais fortes nas noites de lua cheia ou nova. Consome 1 Fragmento do céu.' },
+  { id: 'lume', branch: 'magia', tier: 1, cost: 1, icon: 'lampada', ability: 'lume', name: 'Lume', desc: 'Magia (Z): um orbe de luz te acompanha por 2 minutos. 15 de mana.' },
+  { id: 'mente', branch: 'magia', tier: 2, cost: 1, icon: 'cristal', name: 'Mente clara', desc: '+30 de mana máxima e mana volta 50% mais rápido.' },
+  { id: 'cura', branch: 'magia', tier: 3, cost: 1, icon: 'gota', ability: 'cura', name: 'Cura das marés', desc: 'Magia (X): recupera 40 de vida em 4 s. 25 de mana, recarga 14 s.' },
+  { id: 'pulso', branch: 'magia', tier: 4, cost: 2, icon: 'onda', ability: 'pulso', name: 'Pulso da maré', desc: 'Magia (C): uma onda empurra, fere e atordoa tudo num raio de 6 m. 30 de mana, recarga 10 s.' },
+  { id: 'mare_viva', branch: 'magia', tier: 5, cost: 2, icon: 'lua', needs: { fragmento: 1 }, name: 'Maré viva', desc: 'Magias custam 30% menos mana e ficam 50% mais fortes nas noites de lua cheia ou nova. Consome 1 Fragmento do céu.' },
 ];
 
-export const ABILITIES: Record<AbilityId, { name: string; key: string; code: string; icon: string; cd: number; mana?: number; stamina?: number }> = {
-  lume: { name: 'Lume', key: 'Z', code: 'KeyZ', icon: '💡', cd: 2, mana: 15 },
-  cura: { name: 'Cura das marés', key: 'X', code: 'KeyX', icon: '💧', cd: 14, mana: 25 },
-  pulso: { name: 'Pulso da maré', key: 'C', code: 'KeyC', icon: '🌊', cd: 10, mana: 30 },
-  giro: { name: 'Golpe giratório', key: 'R', code: 'KeyR', icon: '🌪️', cd: 7, stamina: 25 },
-  arremesso: { name: 'Arremesso', key: 'G', code: 'KeyG', icon: '🪨', cd: 2.5 },
+export const ABILITIES: Record<AbilityId, { name: string; key: string; code: string; icon: GlyphName; cd: number; mana?: number; stamina?: number }> = {
+  lume: { name: 'Lume', key: 'Z', code: 'KeyZ', icon: 'lampada', cd: 2, mana: 15 },
+  cura: { name: 'Cura das marés', key: 'X', code: 'KeyX', icon: 'gota', cd: 14, mana: 25 },
+  pulso: { name: 'Pulso da maré', key: 'C', code: 'KeyC', icon: 'onda', cd: 10, mana: 30 },
+  giro: { name: 'Golpe giratório', key: 'R', code: 'KeyR', icon: 'redemoinho', cd: 7, stamina: 25 },
+  arremesso: { name: 'Arremesso', key: 'G', code: 'KeyG', icon: 'pedra', cd: 2.5 },
 };
 export const ABILITY_ORDER: AbilityId[] = ['lume', 'cura', 'pulso', 'giro', 'arremesso'];
 
