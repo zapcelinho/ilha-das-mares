@@ -97,6 +97,20 @@ tests/                    testes (ciclos, inventário, fabricação, progressão
 - **Luzes novas:** o número de luzes muda o shader de todos os materiais, então fogueiras montadas usam um *pool* fixo de
   luzes (`FireSystem`), e a tocha e o Lume dividem uma única luz que segue o jogador.
 
+### Caverna do Dragão — `world/dragonCave.ts`, `entities/dragon.ts`, `gameplay/dragonLair.ts`
+
+A oeste do bosque (`DRAGON_CAVE` em `layout.ts`). O terreno só dá o chão plano; o morro é feito de duas cascas
+facetadas na mesma grade (a de fora vista de fora, a de dentro vista de dentro) costuradas em volta da boca, o que
+forma um túnel curto. Colisão: um anel de caixas altas dentro da rocha (paredes para jogador, dragão e câmera) com um
+vão na boca, e um círculo de "teto" que segura a câmera embaixo da cúpula. Dentro, `Environment.indoor` diminui o sol e
+a luz do céu (a tocha passa a valer como à noite) e uma luz laranja sai do tesouro.
+
+O dragão segue a mesma "superfície" de combate dos caranguejos (`pos`, `radius`, `takeHit`, `stun`…), então golpes,
+flechas, pedras e magias funcionam nele sem código novo. Estados: dorme → acorda rugindo → persegue; mordida de perto
+(pode ser bloqueada/aparada) e baforada de fogo a média distância (inspira 1 s, sopra 2,4 s girando devagar: dá para
+sair do cone de lado, rolar através ou bloquear). Nunca sai da caverna; se o jogador sai, ele volta ao tesouro, se cura
+e dorme de novo. Vencido, grava `dragon_dead` e fica caído sobre o tesouro. Testes em `tests/dragon.test.ts`.
+
 ### Explorador com esqueleto (Meshy + Mixamo) — `entities/mixamoBody.ts`
 
 `public/models/personagem/explorador-rig.glb` (o explorador de mochila) tem o esqueleto Mixamo (28 ossos, sem dedos)

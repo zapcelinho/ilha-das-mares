@@ -43,6 +43,12 @@ boa até o limite de 12 km (ver `docs/TECNICO.md`). Próximos passos da v0.4: **
 sem nadar), biomas com mais identidade (fauna, monstros e decoração próprios de cada tipo de ilha) e "neblina de guerra"
 no mapa (hoje o mapa mostra todas as ilhas, só os nomes dependem de descobrir).
 
+## Caverna do Dragão — feito em 29/11
+
+Um morro de pedra oco a oeste do bosque, com um dragão chefe que dorme sobre um tesouro e cospe fogo. Ideias para
+depois: uma missão que leve até lá (hoje só a trilha e o nome no mapa), receita que use as escamas (escudo de escamas,
+resistente a fogo) e um modelo do Meshy para o dragão, se o dono quiser.
+
 ## Personagem novo (modelo 3D do Meshy) — feito em 29/11
 
 Atualização: o Meshy gerou a versão com esqueleto e 5 animações (parado ×2, andar, correr, nadar), já no jogo

@@ -27,7 +27,24 @@ export const POI = {
   sandbarA: [104, -42] as V2,
   sandbarB: [140, -86] as V2,
   playerStart: [-54, 103] as V2,
+  dragonCave: [-94, -40] as V2,
 } as const;
+
+/**
+ * The dragon's cave (west of the woods): a hollow rock hill. Inside, a round chamber with a flat floor;
+ * the mouth faces the island (mouthYaw, same convention as rotation.y: direction (sin, cos)).
+ */
+export const DRAGON_CAVE = {
+  center: POI.dragonCave,
+  /** chamber radius at the floor (m) */
+  radius: 15,
+  /** chamber height at the middle (m) */
+  height: 10,
+  /** rock thickness around the chamber (m) */
+  wall: 5,
+  floor: 6.2,
+  mouthYaw: 1.15,
+};
 
 export interface Region { id: string; name: string; center: V2; radius: number; subtitle: string }
 export const REGIONS: Region[] = [
@@ -36,6 +53,7 @@ export const REGIONS: Region[] = [
   { id: 'lagoa', name: 'Lagoa da Cascata', center: POI.pond, radius: 20, subtitle: 'água doce sob a pedra' },
   { id: 'ruinas', name: 'Ruínas das Marés', center: POI.flats, radius: 60, subtitle: 'o mar guarda o que a lua esconde' },
   { id: 'ilhota', name: 'Ilhota do Coral', center: POI.islet, radius: 32, subtitle: 'só a maré baixa abre o caminho' },
+  { id: 'caverna', name: 'Caverna do Dragão', center: POI.dragonCave, radius: 26, subtitle: 'algo enorme ronca lá dentro' },
   { id: 'floresta', name: 'Bosque das Copas', center: POI.forest, radius: 75, subtitle: 'madeira, fibras e frutas' },
 ];
 
@@ -44,6 +62,7 @@ export const PATHS: V2[][] = [
   [[-58, 92], [-48, 70], [-38, 45], [-28, 18], [-12, -10], [-2, -35], [4, -50]],
   [[-50, 100], [-20, 98], [15, 92], [50, 78], [80, 62]],
   [[-38, 45], [-36, -10], [-28, -34]],
+  [[-36, -10], [-56, -20], [-74, -31]],
 ];
 
 /** Rock pools on the tidal flats: they keep water when the sea retreats. [x, z, radius] */

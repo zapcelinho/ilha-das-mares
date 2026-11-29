@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Noise2D } from '../core/noise';
 import { clamp, distToPolyline, distToSegment, lerp, smoothstep } from '../core/math';
-import { PATHS, POI, TIDE_POOLS, WORLD } from './layout';
+import { DRAGON_CAVE, PATHS, POI, TIDE_POOLS, WORLD } from './layout';
 import { ARCHI, archipelagoHeight, isleOf, oceanFloor, type Biome, type Isle } from './archipelago';
 
 export type Surface = 'sand' | 'grass' | 'rock' | 'path' | 'water' | 'stone' | 'wood';
@@ -69,6 +69,9 @@ export function islandHeight(x: number, z: number): number {
   const di = dist(x, z, POI.islet);
   h = Math.max(h, lerp(h, 4.5 + n.noise(x * 0.08, z * 0.08) * 1.5, smoothstep(34, 8, di)));
 
+  // Dragon cave: a flat floor under the hollow hill and its apron
+  const dd = dist(x, z, DRAGON_CAVE.center);
+  if (dd < DRAGON_CAVE.radius + DRAGON_CAVE.wall + 10) h = lerp(h, DRAGON_CAVE.floor, smoothstep(DRAGON_CAVE.radius + DRAGON_CAVE.wall + 10, DRAGON_CAVE.radius + DRAGON_CAVE.wall + 1, dd));
   // Camp: a flat sandy terrace
   h = lerp(h, 3.0, smoothstep(20, 11, dist(x, z, POI.camp)));
   // Paths flatten slightly
@@ -149,6 +152,7 @@ export function normalAt(x: number, z: number, out = new THREE.Vector3()) {
 
 // ---- Painted palette ----
 const C = (hex: number) => new THREE.Color(hex);
+const CAVE_FLOOR = new THREE.Color(0x8a7a86);
 const PAL = {
   sandLight: C(0xf7e7cf), sand: C(0xefd8b4), sandWet: C(0xdcc6a2), sandDeep: C(0x9fb5a2),
   grass: C(0x86b36a), grassLight: C(0xaecb72), forest: C(0x5a8f58),
@@ -261,6 +265,8 @@ function homeColor(x: number, z: number, h: number, ny: number): THREE.Color {
     const d = distToPolyline(x, z, p);
     if (d < 2.6) tmp.lerp(PAL.path, smoothstep(2.6, 1.2, d + v * 0.6) * 0.85);
   }
+  const dcv = Math.hypot(x - DRAGON_CAVE.center[0], z - DRAGON_CAVE.center[1]);
+  if (dcv < DRAGON_CAVE.radius + 3) tmp.copy(CAVE_FLOOR).lerp(PAL.path, clamp(0.35 + v * 0.5, 0, 1) * 0.2).lerp(PAL.rock, smoothstep(DRAGON_CAVE.radius - 4, DRAGON_CAVE.radius + 3, dcv) * 0.4);
   const dc = Math.hypot(x - POI.camp[0], z - POI.camp[1]);
   if (dc < 13) tmp.lerp(PAL.path, smoothstep(13, 6, dc + v * 3) * 0.5);
   // tiny per-face jitter for the painted facet look
@@ -524,6 +530,7 @@ export function groundSample(x: number, z: number, out: Float32Array) {
   if (!isle) {
     if (d > 0) for (const p of PATHS) { const dp = distToPolyline(x, z, p); if (dp < 3) d *= smoothstep(1.2, 3, dp); }
     d *= smoothstep(9, 14, Math.hypot(x - POI.camp[0], z - POI.camp[1]));
+    d *= smoothstep(DRAGON_CAVE.radius + DRAGON_CAVE.wall, DRAGON_CAVE.radius + DRAGON_CAVE.wall + 3, Math.hypot(x - DRAGON_CAVE.center[0], z - DRAGON_CAVE.center[1]));
   } else if (isle.biome === 'rochosa') d *= 1 - smoothstep(10, 16, h) * 0.85;
   else if (isle.biome === 'dunas') d *= 0.6;
   d *= 0.75 + 0.25 * n2.noise(x * 0.05 + 3, z * 0.05);

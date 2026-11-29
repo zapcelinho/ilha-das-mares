@@ -4,7 +4,7 @@ export type ItemId =
   | 'machado' | 'picareta' | 'porrete' | 'lanca' | 'tonico' | 'bandagem' | 'amuleto'
   | 'lenha' | 'tocha' | 'fogueira_madeira' | 'fogueira_pedra' | 'nucleo'
   | 'escudo' | 'vara' | 'peixe' | 'peixe_assado'
-  | 'arco' | 'flecha' | 'couro' | 'seda' | 'gibao';
+  | 'arco' | 'flecha' | 'couro' | 'seda' | 'gibao' | 'escama';
 
 export interface ItemDef {
   id: ItemId; name: string; desc: string; /** <img> markup filled at load by ui/icons.ts (3D-rendered) */ icon: string; kind: 'recurso' | 'ferramenta' | 'consumivel' | 'especial' | 'construcao';
@@ -40,6 +40,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   flecha: { id: 'flecha', name: 'Flecha', desc: 'Haste de madeira com ponta de pedra. Às vezes dá para recolher do chão depois do tiro.', icon: '', kind: 'recurso' },
   couro: { id: 'couro', name: 'Couro de lobo', desc: 'Pele grossa deixada pelos lobos do bosque.', icon: '', kind: 'recurso' },
   seda: { id: 'seda', name: 'Seda de aranha', desc: 'Fio fino e muito resistente das aranhas do penhasco.', icon: '', kind: 'recurso' },
+  escama: { id: 'escama', name: 'Escama de dragão', desc: 'Dura como pedra e ainda morna. Prova de que você venceu o dragão da caverna.', icon: '', kind: 'especial' },
   gibao: { id: 'gibao', name: 'Gibão de couro', desc: 'Roupa de couro costurada com seda: você recebe 20% menos dano.', icon: '', kind: 'especial' },
 };
 

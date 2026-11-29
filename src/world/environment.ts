@@ -25,6 +25,8 @@ export class Environment {
   mystery = 0;
   fogScale = 1;
   waterLevel = 0;
+  /** 0 outdoors .. 1 deep inside a cave: dims the sun and the sky light (set by the game every frame) */
+  indoor = 0;
   private rainMesh: THREE.LineSegments;
   private rainPos: Float32Array;
   private shadowTarget = new THREE.Vector3();
@@ -91,6 +93,7 @@ export class Environment {
     const moonBright = 0.35 + 0.65 * Math.abs(Math.cos(TAU * (ph - 0.5)) * 0.5 + 0.5) ; // full moon brighter
     this.sun.color.copy(this.atmo.sun);
     this.sun.intensity = useMoon ? this.atmo.sunIntensity * moonBright * smoothstep(-0.05, 0.25, this.moonDir.y) * 1.4 : this.atmo.sunIntensity * smoothstep(-0.02, 0.06, e);
+    this.sun.intensity *= 1 - this.indoor * 0.88;
     this.shadowTarget.set(Math.round(focus.x), focus.y, Math.round(focus.z));
     this.sun.target.position.copy(this.shadowTarget);
     this.sun.position.copy(this.shadowTarget).addScaledVector(L, 150);
@@ -99,7 +102,7 @@ export class Environment {
     sc.updateMatrixWorld();
     this.hemi.color.copy(this.atmo.hemiSky);
     this.hemi.groundColor.copy(this.atmo.hemiGround);
-    this.hemi.intensity = this.atmo.hemiIntensity * (1 - r * 0.2);
+    this.hemi.intensity = this.atmo.hemiIntensity * (1 - r * 0.2) * (1 - this.indoor * 0.62);
     renderer.toneMappingExposure = this.atmo.exposure;
 
     // sky
