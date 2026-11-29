@@ -10,8 +10,9 @@ importados (todos CC0), listados na seção seguinte. Nenhuma textura, HDRI ou a
 | Terreno, praias, penhasco, poças de maré | Gerados proceduralmente (`src/world/terrain.ts`) |
 | Árvores, palmeiras, arbustos, grama, flores, corais, rochas | Geometria facetada e pintada por código (`src/render/geo.ts`, `src/world/decor.ts`) |
 | Ruínas, Porta do Sol, acampamento, píer, barco | Modelados por código (`src/world/structures.ts`) |
+| Caverna do Dragão e o tesouro | Modelados por código (`src/world/dragonCave.ts`) |
 | Símbolos (sol, espiral, círculos concêntricos), placas | Desenhados em canvas em tempo de execução |
-| Dona Nai, Manuella (se o modelo do Meshy não carregar), caranguejo de pedra, gaivotas (e o explorador, se o modelo do Meshy não carregar) | Modelados e animados por código (`src/entities/`) |
+| Dona Nai, Manuella (se o modelo do Meshy não carregar), caranguejo de pedra, dragão da caverna, gaivotas (e o explorador, se o modelo do Meshy não carregar) | Modelados e animados por código (`src/entities/`) |
 | Céu, lua com fases, estrelas, nuvens, ilhas distantes, vulcão | Shaders e geometria procedurais (`src/world/sky.ts`) |
 | Água, espuma, cáusticas, cachoeira | Shaders próprios |
 | Ambiência, passos, efeitos, trilha | Sintetizados com a Web Audio API (`src/audio/audio.ts`) |

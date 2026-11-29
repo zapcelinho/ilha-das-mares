@@ -220,6 +220,24 @@ export class AudioEngine {
     this.burst(0.08, { freq: 4000, gain: 0.3 });
   }
   crabClack() { this.burst(0.04, { freq: 2500, q: 6, gain: 0.25 }); this.burst(0.04, { freq: 2200, q: 6, gain: 0.2, when: (this.ctx?.currentTime ?? 0) + 0.07 }); }
+  /** the dragon wakes or is hurt badly: a deep growl that rises and falls, with a breathy rasp on top */
+  dragonRoar(scale = 1) {
+    const t = this.ctx?.currentTime ?? 0;
+    this.tone(70, 1.6 * scale, { type: 'sawtooth', gain: 0.3, attack: 0.25, slide: 0.55, filter: 420 });
+    this.tone(104, 1.4 * scale, { type: 'sawtooth', gain: 0.18, attack: 0.3, slide: 0.6, filter: 650, detune: 12 });
+    this.burst(1.5 * scale, { freq: 500, q: 0.8, gain: 0.35, kind: 'brown', attack: 0.25, sweep: 0.5 });
+    this.burst(1.1 * scale, { freq: 1800, q: 0.7, gain: 0.08, kind: 'pink', attack: 0.3, sweep: 0.6, when: t + 0.1 });
+  }
+  /** one chunk of the fire breath (called every ~0.3 s while it lasts): roaring flame noise */
+  dragonFire() {
+    this.burst(0.42, { freq: 700, q: 0.5, gain: 0.32, kind: 'brown', attack: 0.04 });
+    this.burst(0.36, { freq: 2600, q: 0.6, gain: 0.1, kind: 'pink', attack: 0.04 });
+  }
+  /** the intake before the fire: air rushing in */
+  dragonInhale() { this.burst(0.9, { freq: 400, q: 0.7, gain: 0.18, kind: 'pink', attack: 0.6, sweep: 4 }); }
+  /** a sleeping dragon's slow snore */
+  dragonSnore() { this.burst(1.3, { freq: 180, q: 1.2, gain: 0.16, kind: 'brown', attack: 0.5, sweep: 0.7 }); }
+  dragonBite() { this.burst(0.08, { freq: 900, q: 2, gain: 0.35 }); this.tone(90, 0.25, { type: 'triangle', gain: 0.3, slide: 0.5 }); }
   crabAlert() { this.tone(300, 0.3, { type: 'sawtooth', slide: 1.6, gain: 0.06, filter: 1500 }); this.crabClack(); }
   crabDie() { this.burst(0.6, { freq: 400, gain: 0.3, kind: 'brown', sweep: 0.4 }); this.tone(200, 0.6, { slide: 0.4, gain: 0.12, type: 'triangle' }); }
   uiHover() { this.tone(1800, 0.04, { gain: 0.025 }); }

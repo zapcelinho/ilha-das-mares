@@ -143,6 +143,15 @@ function buildModel(id: IconId): THREE.Object3D {
       g.rotation.set(0.5, 0.3, 0);
       break;
     }
+    case 'escama': {
+      // a big coral scale: a flattened faceted teardrop, lighter at the rim
+      const sc = facet(new THREE.ConeGeometry(0.42, 0.9, 6, 2).scale(1, 1, 0.3), 7, 0.02);
+      paint(sc, (c, n) => new THREE.Color(0xc94a3c).lerp(new THREE.Color(0xf3b98a), Math.max(0, c.y + 0.1) * 0.6 + Math.max(0, n.z) * 0.15));
+      const a = mesh(sc); a.rotation.set(0.3, 0.2, Math.PI);
+      const b = mesh(sc.clone()); b.rotation.set(0.2, -0.5, Math.PI + 0.5); b.position.set(0.32, 0.12, -0.12); b.scale.setScalar(0.75);
+      g.add(a, b);
+      break;
+    }
     case 'seda': {
       const ball = mesh(paint(facet(new THREE.IcosahedronGeometry(0.34, 1)), (_c, n) => new THREE.Color(0xf6f2ea).lerp(new THREE.Color(0xd8d0e8), Math.max(0, -n.y))), mat({ roughness: 0.35 }));
       g.add(ball);

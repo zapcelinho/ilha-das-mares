@@ -6,6 +6,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 ## [Não lançado] — Roda de itens, rosto ao vivo, explorador novo e correções
 
 ### Adicionado
+- **Caverna do Dragão:** a oeste do bosque, no fim de uma trilha nova, há um morro de pedra com uma caverna escura.
+  Lá dentro um dragão dorme sobre um monte de ouro. Chegue perto e ele acorda rugindo: morde de perto e **cospe fogo**
+  (ele puxa o ar e a garganta brilha antes; saia de lado, role ou bloqueie — com escudo queima bem menos). Depois da
+  baforada ele fica ofegante: é a hora de atacar. Se você sair da caverna ele volta a dormir. Vencê-lo dá muita
+  experiência e 3 **escamas de dragão**. Leve uma tocha: lá dentro é escuro.
 - **Manuella nova:** a irmã mais velha, no curral, agora é o modelo 3D feito no Meshy, um pouco mais alta que o explorador (cabelo cacheado com faixa, colete roxo,
   bermuda cargo e botas). Ela continua acenando quando você chega e virando para conversar.
 - **Explorador novo:** o personagem do jogador agora é o modelo 3D feito no Meshy (igual à capa: cabelo espetado,

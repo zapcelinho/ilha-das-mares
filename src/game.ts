@@ -24,6 +24,8 @@ import { MANUELLA, POI, REGIONS, TIDE_POOLS, type V2 } from './world/layout';
 import { CYCLES, daysUntilHour, daysUntilLowTide, formatClock, hourOf, moonPhase, moonPhaseName, tideAmplitude, tideLevel, tideName } from './world/cycles';
 import { Player, SWIM, type MoveIntent } from './entities/player';
 import { Crab } from './entities/crab';
+import { Dragon } from './entities/dragon';
+import { DragonLair } from './gameplay/dragonLair';
 import { Npc } from './entities/npc';
 import { Fauna } from './entities/fauna';
 import { SeaLife } from './entities/seaLife';
@@ -73,7 +75,7 @@ type State = 'loading' | 'intro' | 'menu' | 'play' | 'panel' | 'dialog' | 'photo
 
 const $ = (id: string) => document.getElementById(id)!;
 const _underCol = new THREE.Color();
-type Enemy = Crab | Creature;
+type Enemy = Crab | Creature | Dragon;
 /** enemy states that mean "fighting the player" (shown in the enemy card) */
 const FOE_FIGHT_STATES = new Set<string>(['chase', 'windup', 'strike', 'recover', 'stunned', 'hurt']);
 const START_DAYS = 3 + 14 / 24; // day 3, 14:00 — the full moon arrives tomorrow night
@@ -96,6 +98,8 @@ export class Game {
   /** every hostile: crabs, the bosses and the wild creatures (same combat surface) */
   crabs: Enemy[] = [];
   guardian!: Crab;
+  /** the cave dragon (west of the woods) and its cave */
+  lair!: DragonLair;
   fauna = new Fauna();
   seaLife: SeaLife | null = null;
   camRig!: CameraRig;
@@ -355,6 +359,49 @@ export class Game {
       (c as Crab).onDeath = (cr) => this.crabDied(cr);
     }
     this.spawnCreatures();
+    this.spawnDragon();
+  }
+
+  private spawnDragon() {
+    const a = this.audio;
+    this.lair = new DragonLair(this.scene, this.collision, {
+      roar: (k) => a.dragonRoar(k), fire: () => a.dragonFire(), inhale: () => a.dragonInhale(), snore: () => a.dragonSnore(), bite: () => a.dragonBite(),
+    });
+    const d = this.lair.dragon;
+    d.onAttack = (c) => this.crabAttack(c);
+    d.onAlert = () => { this.combatTimer = 6; this.hud.message('O dragão acordou!'); };
+    d.onDeath = (c) => this.crabDied(c);
+    d.onFire = () => this.dragonFlames();
+    d.onShake = (v) => { if (this.settings.cameraShake) this.camRig.addShake(v); };
+    this.crabs.push(d);
+  }
+
+  /** the player stands in the dragon's fire (one tick of damage) */
+  private dragonFlames() {
+    const p = this.player, d = this.lair.dragon;
+    if (p.dead) return;
+    const head = p.pos.clone().add(new THREE.Vector3(0, 1.6, 0));
+    if (p.invuln > 0 && p.action === 'roll') { this.hud.damageNumber(head, this.camera, 'Esquiva!', 'weak'); return; }
+    if (p.mounted) this.dismount(true);
+    const dx = d.mouthPos.x - p.pos.x, dz = d.mouthPos.z - p.pos.z;
+    const facing = (dx * p.forward.x + dz * p.forward.z) / (Math.hypot(dx, dz) || 1) > 0.3;
+    const taken = (this.skills.has('casca') ? 0.85 : 1) * (this.inv.has('gibao') ? 0.8 : 1);
+    if (p.blocking && facing) {
+      const shield = this.inv.has('escudo');
+      p.useStamina(shield ? 4 : 7);
+      const dmg = Math.round(7 * (shield ? 0.25 : 0.55) * taken);
+      if (p.damage(dmg)) this.hud.damageNumber(head, this.camera, `-${dmg}`, 'weak');
+      this.audio.block();
+    } else {
+      const dmg = Math.round(7 * taken);
+      if (p.damage(dmg)) {
+        this.audio.hurt();
+        this.hud.damageNumber(head, this.camera, `-${dmg}`);
+        if (this.settings.cameraShake) this.camRig.addShake(0.15);
+      }
+    }
+    this.particles.burst(head, 3, 0xff8a3a, { speed: 1.5, up: 2, size: 0.07, gravity: -1, life: 0.6 });
+    if (p.dead) this.onDeath();
   }
 
   /** wolves in the woods, spiders around the cliff, snakes in the tall grass — none near the camp */
@@ -934,7 +981,7 @@ export class Game {
     // one light follows the player: the Lume orb wins over the torch
     const L = this.playerLight;
     const flick = 0.88 + Math.sin(this.time * 17) * 0.06 + Math.sin(this.time * 6.1) * 0.06;
-    const night = this.env.night;
+    const night = Math.max(this.env.night, this.env.indoor * 0.75);
     if (this.lume.power > 0.02) {
       L.color.setHex(0xffe9b8);
       L.position.copy(this.lume.position);
@@ -1172,8 +1219,8 @@ export class Game {
     if (p.dead) return;
     const dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z;
     const d = Math.hypot(dx, dz);
-    if (c instanceof Crab) this.audio.crabClack(); else this.audio.whoosh();
-    const reach = c instanceof Creature ? c.spec.reach : 1.5;
+    if (c instanceof Crab) this.audio.crabClack(); else if (!(c instanceof Dragon)) this.audio.whoosh();
+    const reach = c instanceof Creature ? c.spec.reach : c instanceof Dragon ? c.reach : 1.5;
     if (d > c.radius + reach || Math.abs(p.pos.y - c.pos.y) > 2) return;
     if (p.mounted) { this.dismount(true); }
     const facingCrab = (-dx * p.forward.x + -dz * p.forward.z) / (d || 1) > 0.3;
@@ -1222,6 +1269,16 @@ export class Game {
       this.hud.toast('A Sentinela de Cristal se apaga… a barreira em volta do núcleo cai.<br><small>Ela deixou um Fragmento do céu.</small>', 4.5, true);
       c.respawnAt = 1e12;
       setTimeout(() => { if (!c.alive) c.object.visible = false; }, 2500);
+      this.save(false);
+      return;
+    }
+    if (c instanceof Dragon) {
+      this.prog.gain('combate', 200);
+      this.flags.add('dragon_dead');
+      for (const [id, n] of [['escama', 3], ['cobre', 5], ['concha', 4]] as [ItemId, number][]) this.inv.add(id, n);
+      this.audio.levelUp();
+      this.hud.toast('O dragão da caverna tomba sobre o seu tesouro…<br><small>Você pegou 3 escamas de dragão e um punhado do tesouro.</small>', 5, true);
+      c.respawnAt = 1e12;
       this.save(false);
       return;
     }
@@ -1735,6 +1792,7 @@ export class Game {
     else this.player.teleport(s.player.x, s.player.z, s.player.yaw);
     this.player.hp = Math.max(30, s.player.hp);
     this.player.equip(this.owns(s.player.equipped as ToolId) ? (s.player.equipped as ToolId) : 'mao');
+    if (this.flags.has('dragon_dead')) { const d = this.lair.dragon; d.hp = 0; d.state = 'dead'; d.respawnAt = 1e12; } // lies on its hoard
     if (this.flags.has('guardian_dead')) { this.guardian.hp = 0; (this.guardian as any).state = 'dead'; this.guardian.object.visible = false; this.guardian.respawnAt = 1e12; }
     this.applyDoorState();
   }
@@ -1825,8 +1883,8 @@ export class Game {
     else if (this.foeShown && (this.foeLinger -= dt) <= 0) this.foeShown = null;
     const f = this.foeShown;
     if (!f) return null;
-    const isBoss = f === this.guardian || f === this.sentinel;
-    const name = f instanceof Creature ? f.name : f === this.sentinel ? 'Sentinela de Cristal' : f === this.guardian ? 'Guardião de Pedra' : 'Caranguejo-rocha';
+    const isBoss = f === this.guardian || f === this.sentinel || f instanceof Dragon;
+    const name = f instanceof Creature || f instanceof Dragon ? f.name : f === this.sentinel ? 'Sentinela de Cristal' : f === this.guardian ? 'Guardião de Pedra' : 'Caranguejo-rocha';
     return { name, hp: f.alive ? f.hp : 0, maxHp: f.maxHp, boss: isBoss };
   }
   /** People and the horse shown on the map and the minimap (drawn under the other pins). */
@@ -1954,6 +2012,7 @@ export class Game {
     // environment + render
     const focus = st === 'intro' || st === 'menu' ? new THREE.Vector3(this.camera.position.x, 0, this.camera.position.z) : this.player.pos;
     this.env.rainTarget = st === 'intro' || st === 'menu' ? 0 : this.weatherTarget();
+    this.env.indoor = this.lair?.indoor ?? 0;
     this.env.update(this.days, rawDt, this.time, focus, this.camera, this.pipeline.renderer);
     this.underwater = damp(this.underwater, this.camera.position.y < this.env.waterLevel - 0.05 ? 1 : 0, 10, rawDt);
     this.pipeline.setUnderwater(this.underwater * 0.6);
@@ -2232,6 +2291,7 @@ export class Game {
     this.npc.object.visible = this.state === 'menu' || this.state === 'intro' || this.npc.pos.distanceTo(p.pos) < 90;
     if (!ambientOnly) {
       for (const c of this.crabs) {
+        if (c === this.lair.dragon) continue; // updated by its lair below
         if (c === this.sentinel) {
           // the sentinel stands on the sky island and only wakes with the pillars
           if (!this.sentinelAwake && c.alive) { c.object.visible = false; continue; }
@@ -2259,8 +2319,12 @@ export class Game {
       }
       const g = this.guardian, sn = this.sentinel;
       const snEngaged = this.sentinelAwake && sn.alive && sn.pos.distanceTo(p.pos) < 30;
-      const engaged = snEngaged || (g.alive && g.state !== 'disguised' && g.state !== 'idle' && g.pos.distanceTo(p.pos) < 25);
-      this.hud.foe(this.foeInFight(p.pos, snEngaged ? sn : engaged ? g : null, dt));
+      const dr = this.lair.dragon;
+      this.lair.update(dt, this.time, p.pos, !p.dead, this.collision, this.state === 'play');
+      dr.nightBoost = night > 0.5 ? 1.25 : 1;
+      const drEngaged = dr.engaged && dr.pos.distanceTo(p.pos) < 30;
+      const engaged = snEngaged || drEngaged || (g.alive && g.state !== 'disguised' && g.state !== 'idle' && g.pos.distanceTo(p.pos) < 25);
+      this.hud.foe(this.foeInFight(p.pos, snEngaged ? sn : drEngaged ? dr : engaged ? g : null, dt));
       if (engaged) this.combatTimer = 4;
       this.combatTimer = Math.max(0, this.combatTimer - dt);
     }
