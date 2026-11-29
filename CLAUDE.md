@@ -9,6 +9,12 @@ automaticamente pelo Claude ao abrir a pasta: mantenha-o atualizado quando o pro
 - Todo texto que o jogador vê é em **português brasileiro**.
 - Não faça commit, push nem publique sem ele pedir. Um push em `main` **publica o jogo** no GitHub Pages.
 
+## Trabalho em andamento
+
+**Redesign de UI/UX e HUD ("Adventure Fantasy UI")** na branch `feature/ui-aventura`: plano e estado de cada fase
+em `docs/redesign/PLANO.md`, pedido original do dono em `docs/redesign/BRIEFING.md`. Leia o plano antes de mexer
+na interface.
+
 ## Onde está tudo
 
 | Coisa | Onde |
