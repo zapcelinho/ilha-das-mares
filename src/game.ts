@@ -66,7 +66,7 @@ function loadName() { try { return localStorage.getItem(NAME_KEY) || 'Zap'; } ca
 import { readSave, writeSave, type SaveData } from './save/save';
 import { iconImg, renderIcons } from './ui/icons';
 import { fitHeight, hasProp, loadProps, prop } from './render/assets';
-import { loadExplorerRig } from './entities/mixamoBody';
+import { loadExplorerRig, loadRigModel } from './entities/mixamoBody';
 import { buildCampProps } from './world/campProps';
 
 type State = 'loading' | 'intro' | 'menu' | 'play' | 'panel' | 'dialog' | 'photo' | 'dead' | 'rest' | 'cutscene';
@@ -204,7 +204,7 @@ export class Game {
   async boot(progress: (p: number, msg: string) => void) {
     const tick = () => new Promise((r) => setTimeout(r, 0));
     progress(0.04, 'Separando as ferramentas…');
-    await Promise.all([loadProps((f) => progress(0.04 + f * 0.04, 'Separando as ferramentas…')), loadExplorerRig()]);
+    await Promise.all([loadProps((f) => progress(0.04 + f * 0.04, 'Separando as ferramentas…')), loadExplorerRig(), loadRigModel('manuella')]);
     progress(0.08, 'Erguendo a ilha do mar…');
     await tick();
     // the world streams in around the player; at boot, around the starting beach
@@ -1090,7 +1090,7 @@ export class Game {
       gives = true;
       lines = [
         { text: 'Oi! Você é quem o mar trouxe? A vó Nai falou de você a manhã inteira!' },
-        { text: `Esse aqui é o ${HORSE.name}. Ele é o meu melhor amigo… mas ele quer correr pela ilha toda, e eu ainda sou pequena pra ir longe.` },
+        { text: `Esse aqui é o ${HORSE.name}. Ele é o meu melhor amigo… mas ele quer correr pela ilha toda, e eu preciso ficar aqui cuidando do curral.` },
         { text: `Você leva ele nas suas aventuras? Ele é rápido, corajoso e sabe voltar pra casa. Prometo que ele cuida de você!` },
         { text: 'É só chegar pertinho e apertar E pra montar. Shift faz ele galopar e Espaço faz ele pular. Se ficar longe, assobia com a tecla B que ele vem correndo!' },
       ];

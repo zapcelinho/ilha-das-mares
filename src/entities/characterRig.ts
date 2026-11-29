@@ -21,7 +21,7 @@ export const ELDER: CharacterLook = {
 
 export const MANUELLA_LOOK: CharacterLook = {
   skin: 0xf0bd96, tunic: 0xf4a6b8, stripe: 0xf2665a, pants: 0xa894c1, cuff: 0xb8a6d0, sandal: 0x8a5634,
-  hair: 0x4a2a1c, hairLight: 0x6e3c22, rope: 0xfbe3c4, bag: 0x9a6238, hairStyle: 'pigtails', scale: 0.72,
+  hair: 0x4a2a1c, hairLight: 0x6e3c22, rope: 0xfbe3c4, bag: 0x9a6238, hairStyle: 'pigtails', scale: 1.03,
 };
 
 export type ActionKind = 'none' | 'attack' | 'gather' | 'roll' | 'hurt' | 'interact' | 'block' | 'drink' | 'wave' | 'fish' | 'aim' | 'whistle';

@@ -50,8 +50,8 @@ Atualização: o Meshy gerou a versão com esqueleto e 5 animações (parado ×2
 mirar com arco — cada uma que chegar substitui a versão do jogo. Antes disso:
 O modelo baixado do Meshy veio só com textura, sem esqueleto. Ele foi ligado ao rig do jogo por código
 (`src/entities/skinnedModel.ts`, explicado em `docs/TECNICO.md`), então todas as animações antigas valem para ele.
-Pendências: confirmar a licença do plano do Meshy; Manuella e Dona Nai ainda são procedurais (dá para fazer o mesmo
-com modelos delas); o piscar de olhos se perdeu (os olhos agora são pintura).
+Pendências: confirmar a licença do plano do Meshy; a Manuella já usa o modelo do Meshy (29/11); Dona Nai ainda é
+procedural (dá para fazer o mesmo com o modelo dela); o piscar de olhos se perdeu (os olhos agora são pintura).
 
 Plano original, para referência:
 

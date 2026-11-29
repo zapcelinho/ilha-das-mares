@@ -29,7 +29,7 @@ export const QUESTS: QuestStep[] = [
   },
   {
     id: 'manuella', title: 'Um amigo de quatro patas',
-    detail: () => 'Siga o caminho para dentro da ilha: a pequena Manuella cuida de um cavalo no curral perto do acampamento.',
+    detail: () => 'Siga o caminho para dentro da ilha: a Manuella cuida de um cavalo no curral perto do acampamento.',
     done: (c) => c.flags.has('has_horse'),
     marker: () => MANUELLA.corral, xp: 25,
   },

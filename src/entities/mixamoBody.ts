@@ -1,4 +1,4 @@
-// The explorer made in Meshy, with its own Mixamo skeleton and keyframed clips (idle, walk, run, swim).
+// The rigged characters made in Meshy (the explorer, Manuella), with its own Mixamo skeleton and keyframed clips (idle, walk, run, swim).
 // Locomotion comes from those clips. Everything else (attacks, roll, aim, block, jump, crouch, riding, whistle…)
 // is still posed by the procedural CharacterRig, which keeps running invisibly: each frame its joint rotations are
 // retargeted onto the Mixamo bones and blended over the clips. Upper-body actions (attack, aim, block, whistle…)
@@ -14,19 +14,32 @@ import { clamp, damp, smoothstep } from '../core/math';
 import { addRim, type AnimInput, type CharacterRig } from './characterRig';
 import { fitRigToPoints } from './skinnedModel';
 
-/** height of the explorer in game units (metres) */
-const HEIGHT = 1.72;
-/** the backpack (model units, metres, model 1.70 tall facing +Z): behind the back, between the belt and the neck */
-const BACKPACK = { halfWidth: 0.22, y0: 0.72, y1: 1.17, zBehind: -0.11 };
 type Loco = 'idle' | 'idle2' | 'walk' | 'run' | 'swim';
 const CLIP_NAMES: Record<Loco, string> = { idle: 'Idle_3', idle2: 'Idle_4', walk: 'Walking', run: 'Running', swim: 'Swim_Forward' };
 
-let loaded: { scene: THREE.Group; clips: THREE.AnimationClip[] } | null = null;
+/** A rigged Meshy character. Height is in rig units: the rig's own look.scale scales it again (Manuella is 1.03). */
+interface ModelSpec {
+  file: string;
+  height: number;
+  /** a backpack box (model units, metres, model 1.70 tall facing +Z) whose vertices ride on the upper spine only */
+  backpack?: { halfWidth: number; y0: number; y1: number; zBehind: number };
+}
+export const MODELS = {
+  explorador: { file: 'explorador-rig.glb', height: 1.72, backpack: { halfWidth: 0.22, y0: 0.72, y1: 1.17, zBehind: -0.11 } },
+  manuella: { file: 'manuella-rig.glb', height: 1.72 },
+} satisfies Record<string, ModelSpec>;
+export type ModelKey = keyof typeof MODELS;
 
-/** Loads the rigged explorer once (boot). False if it failed (the game then falls back to the static model). */
-export async function loadExplorerRig(): Promise<boolean> {
+const loaded: Partial<Record<ModelKey, { scene: THREE.Group; clips: THREE.AnimationClip[] }>> = {};
+
+/** Loads the rigged explorer once (boot). False if it failed (the player then keeps the procedural body). */
+export const loadExplorerRig = () => loadRigModel('explorador');
+/** Puts (a copy of) the rigged explorer on this rig. */
+export const useExplorerRig = (rig: CharacterRig) => useRigModel('explorador', rig);
+
+export async function loadRigModel(key: ModelKey): Promise<boolean> {
   try {
-    const g = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/personagem/explorador-rig.glb`);
+    const g = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/personagem/${MODELS[key].file}`);
     let ok = false;
     g.scene.traverse((o) => {
       const m = o as THREE.SkinnedMesh;
@@ -40,20 +53,21 @@ export async function loadExplorerRig(): Promise<boolean> {
       addRim(mat); // same sun-tinted rim light as the other characters
     });
     if (!ok) return false;
-    loaded = { scene: g.scene, clips: g.animations };
+    loaded[key] = { scene: g.scene, clips: g.animations };
     return true;
   } catch (e) {
-    console.warn('[personagem] explorador com esqueleto não carregou', e);
+    console.warn(`[personagem] ${MODELS[key].file} não carregou`, e);
     return false;
   }
 }
 
-export const hasExplorerRig = () => loaded !== null;
+export const hasExplorerRig = () => !!loaded.explorador;
 
-/** Puts (a copy of) the rigged explorer on this rig. */
-export function useExplorerRig(rig: CharacterRig): MixamoBody | null {
-  if (!loaded) return null;
-  return new MixamoBody(rig, SkeletonUtils.clone(loaded.scene) as THREE.Group, loaded.clips);
+/** Puts (a copy of) a loaded rigged model on this rig; null (the rig stays procedural) if it isn't loaded. */
+export function useRigModel(key: ModelKey, rig: CharacterRig): MixamoBody | null {
+  const m = loaded[key];
+  if (!m) return null;
+  return new MixamoBody(rig, SkeletonUtils.clone(m.scene) as THREE.Group, m.clips, MODELS[key]);
 }
 
 type Group = 'upper' | 'lower' | 'free';
@@ -99,7 +113,7 @@ export class MixamoBody {
   private q = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private clipQ = new THREE.Quaternion();
   private v = new THREE.Vector3(); private v2 = new THREE.Vector3();
 
-  constructor(private rig: CharacterRig, scene: THREE.Group, clips: THREE.AnimationClip[]) {
+  constructor(private rig: CharacterRig, scene: THREE.Group, clips: THREE.AnimationClip[], spec: ModelSpec) {
     for (const m of rig.procedural) m.parent?.remove(m);
     const saved = { p: rig.root.position.clone(), q: rig.root.quaternion.clone(), s: rig.root.scale.clone() };
     rig.root.position.set(0, 0, 0); rig.root.quaternion.identity(); rig.root.scale.setScalar(1);
@@ -110,7 +124,7 @@ export class MixamoBody {
     const sk = skinned! as THREE.SkinnedMesh;
     sk.geometry.computeBoundingBox();
     const bb = sk.geometry.boundingBox!;
-    this.scale = HEIGHT / (bb.max.y - bb.min.y);
+    this.scale = spec.height / (bb.max.y - bb.min.y);
     this.holder.scale.setScalar(this.scale);
     this.holder.position.y = -bb.min.y * this.scale;
     this.holder.add(scene);
@@ -121,7 +135,8 @@ export class MixamoBody {
     // the backpack is auto-weighted partly to the arms and head: arms up (swimming, aiming) squashed it.
     // It rides on the upper spine only (a box behind the back, in the model's own units).
     const pack = sk.skeleton.bones.findIndex((b) => baseName(b) === 'Spine2');
-    if (pack >= 0) {
+    const BACKPACK = spec.backpack;
+    if (BACKPACK && pack >= 0) {
       const pos = sk.geometry.attributes.position, si = sk.geometry.attributes.skinIndex, sw = sk.geometry.attributes.skinWeight;
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);

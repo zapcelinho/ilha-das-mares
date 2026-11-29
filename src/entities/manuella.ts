@@ -1,7 +1,8 @@
-// Manuella: the little girl who looks after Caju in the corral by the camp. She gives the player the first mount.
+// Manuella: the player's older sister, who looks after Caju in the corral by the camp. She gives the player the first mount.
 import * as THREE from 'three';
 import { dampAngle } from '../core/math';
 import { CharacterRig, MANUELLA_LOOK } from './characterRig';
+import { useRigModel } from './mixamoBody';
 import { std } from '../render/materials';
 import { facet } from '../render/geo';
 import type { CollisionWorld } from '../world/collision';
@@ -29,6 +30,7 @@ export class Manuella {
     this.pos.y = heightAt(this.pos.x, this.pos.z);
     this.yaw = gate;
     this.horseHome.set(cx, heightAt(cx, cz), cz - 1);
+    useRigModel('manuella', this.rig); // the Meshy model; without it she stays procedural
     this.buildCorral(collision);
   }
   get object() { return this.rig.root; }

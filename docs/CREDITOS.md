@@ -11,7 +11,7 @@ importados (todos CC0), listados na seção seguinte. Nenhuma textura, HDRI ou a
 | Árvores, palmeiras, arbustos, grama, flores, corais, rochas | Geometria facetada e pintada por código (`src/render/geo.ts`, `src/world/decor.ts`) |
 | Ruínas, Porta do Sol, acampamento, píer, barco | Modelados por código (`src/world/structures.ts`) |
 | Símbolos (sol, espiral, círculos concêntricos), placas | Desenhados em canvas em tempo de execução |
-| Dona Nai, Manuella, caranguejo de pedra, gaivotas (e o explorador, se o modelo do Meshy não carregar) | Modelados e animados por código (`src/entities/`) |
+| Dona Nai, Manuella (se o modelo do Meshy não carregar), caranguejo de pedra, gaivotas (e o explorador, se o modelo do Meshy não carregar) | Modelados e animados por código (`src/entities/`) |
 | Céu, lua com fases, estrelas, nuvens, ilhas distantes, vulcão | Shaders e geometria procedurais (`src/world/sky.ts`) |
 | Água, espuma, cáusticas, cachoeira | Shaders próprios |
 | Ambiência, passos, efeitos, trilha | Sintetizados com a Web Audio API (`src/audio/audio.ts`) |
@@ -45,9 +45,10 @@ com cores por vértice na paleta da ilha, para usar o mesmo material (vento, luz
 | Arquivo | Uso no jogo | Origem | Licença |
 | --- | --- | --- | --- |
 | `public/models/personagem/explorador-rig.glb` | o explorador de mochila (jogador), com esqueleto e animações de andar e correr | Gerado pelo dono do projeto no [Meshy](https://www.meshy.ai) (IA, "Backpack Explorer"), esqueleto e animações automáticos do Meshy (padrão Mixamo) | Conforme o plano do Meshy usado (ver nota) |
+| `public/models/personagem/manuella-rig.glb` | a Manuella (NPC do curral), com esqueleto e animações de andar e correr | Gerado pelo dono do projeto no Meshy (IA), esqueleto e animações automáticos do Meshy (padrão Mixamo) | Conforme o plano do Meshy usado (ver nota) |
 
 O arquivo original (10 MB) foi reduzido para 0,95 MB: texturas de cor e relevo em 1024 px JPEG, sem a textura de metal/rugosidade
-e sem a animação "Wave for Help" (`tools/personagem-glb.cjs`).
+e sem a animação "Wave for Help" (`tools/personagem-glb.cjs`). O da Manuella (8 MB) ficou com 0,79 MB do mesmo jeito.
 **Nota de licença:** no plano gratuito do Meshy os modelos saem em CC BY 4.0 (exige dar crédito ao Meshy); nos planos
 pagos o dono do modelo é quem o gerou. Confirmar o plano antes de vender o jogo.
 
