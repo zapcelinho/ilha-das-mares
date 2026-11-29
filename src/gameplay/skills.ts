@@ -19,9 +19,10 @@ export interface SkillNode {
 }
 
 export const BRANCHES: Record<Branch, { name: string; color: string; desc: string; icon: GlyphName }> = {
-  combate: { name: 'Corpo a corpo', color: '#f2665a', desc: 'Golpes, defesa e resistência.', icon: 'espadas' },
-  distancia: { name: 'À distância', color: '#f6c453', desc: 'Precisão, mobilidade e arremessos.', icon: 'alvo' },
-  magia: { name: 'Mágico', color: '#7fb8ff', desc: 'A energia dos fragmentos caídos do céu.', icon: 'brilho' },
+  // the constellation's three colours: coral, golden light and the fragments' cyan
+  combate: { name: 'Corpo a corpo', color: '#ff8a6e', desc: 'Golpes, defesa e resistência.', icon: 'espadas' },
+  distancia: { name: 'À distância', color: '#ffd27a', desc: 'Precisão, mobilidade e arremessos.', icon: 'alvo' },
+  magia: { name: 'Mágico', color: '#7fe6f0', desc: 'A energia dos fragmentos caídos do céu.', icon: 'brilho' },
 };
 
 export const SKILL_TREE: SkillNode[] = [

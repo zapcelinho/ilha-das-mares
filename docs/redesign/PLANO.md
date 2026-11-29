@@ -9,7 +9,7 @@ Branch de trabalho: `feature/ui-aventura` (sai de `main`). Marque cada fase aqui
 
 - [x] Fase 0 — análise e plano (este arquivo)
 - [x] Fase 1 — design system (tokens, fontes, componentes, scrollbars) — `src/ui/theme.css` + `src/ui/glyphs.ts`, refeita no estilo aprovado
-- [ ] Pedidos novos do dono: árvore de habilidades em **constelação** (céu estrelado, personagem no centro, ramos que
+- [ ] Pedidos novos do dono: ~~árvore de habilidades em **constelação**~~ (feita: `src/ui/skillTreeView.ts`) (céu estrelado, personagem no centro, ramos que
       acendem, zoom/arrastar) e **mapa de pergaminho** (papel velho, mar verde-água com ondinhas, rosa dos ventos, "X")
 - [ ] Fase 2 — HUD de cima (status, bússola, minimapa + ambiente, rastreador de missões, nome da região)
 - [ ] Fase 3 — HUD de baixo (hotbar de 8, barra de XP, avisos contextuais, HUD adaptativo, subida de nível)

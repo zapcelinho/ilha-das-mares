@@ -6,6 +6,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 ## [Não lançado] — Roda de itens, rosto ao vivo, explorador novo e correções
 
 ### Adicionado
+- **Árvore de habilidades em constelação (J):** as habilidades agora são estrelas num céu noturno, com o explorador
+  no centro e os três ramos saindo dele (Mágico para cima, Corpo a corpo à esquerda, À distância à direita). Estrelas
+  aprendidas acendem na cor do ramo e o caminho entre elas brilha; a próxima que dá para aprender pulsa. Um cartão
+  mostra os detalhes (habilidade ativa e tecla, custo, o que falta). Arraste para mover, roda do mouse ou pinça para
+  aproximar, setas (ou WASD) para pular de estrela em estrela e **E** para aprender.
 - **Retrato sempre iluminado e personagem que gira:** o rosto no canto da tela e o corpo nas fichas agora vêm de um
   "estúdio" com luz própria. Não escurecem mais à noite, em cavernas ou embaixo d'água, e o personagem fica respirando.
   Na aba **Personagem** (K) e no inventário dá para arrastar o explorador para girá-lo 360°.

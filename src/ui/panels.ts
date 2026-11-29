@@ -5,7 +5,8 @@ import type { Inventory } from '../gameplay/inventory';
 import { SKILL_NAMES, xpForLevel, type Progression, type Skill } from '../gameplay/progression';
 import { QUALITY, type QualityLevel, type Settings } from '../config/settings';
 import { MARK_TYPES, type MapMark, type MarkType, type WorldMap } from './map';
-import { BRANCHES, SKILL_TREE, type Branch, type SkillTree } from '../gameplay/skills';
+import type { SkillTree } from '../gameplay/skills';
+import { SkillTreeView } from './skillTreeView';
 
 const $ = (id: string) => document.getElementById(id)!;
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -68,7 +69,15 @@ export class Panels {
   /** window to return to (Settings / Controls opened from the pause menu go back to it) */
   private back: PanelTab | null = null;
   private box = this.el.querySelector('.panel') as HTMLElement;
-  constructor(private host: PanelHost) {}
+  /** the constellation skill tree (keeps its zoom, position and selection between visits) */
+  private tree: SkillTreeView;
+  constructor(private host: PanelHost) {
+    this.tree = new SkillTreeView({
+      get skills() { return host.skills; }, level: () => host.prog.level, fragments: () => host.fragments(),
+      learn: (id) => host.learn(id), resetSkills: () => host.resetSkills(), resetBlocker: () => host.resetBlocker(),
+      uiClick: () => host.uiClick(), attachBody: (c) => host.attachBody(c), refresh: () => this.render(),
+    });
+  }
 
   get open() { return this.tab !== null; }
 
@@ -99,6 +108,7 @@ export class Panels {
     const title = TITLES[t];
     this.box.classList.toggle('compact', t === 'pausa');
     this.box.classList.toggle('sub', t === 'config' || t === 'controles');
+    this.box.classList.toggle('sky-panel', t === 'habilidades');
     if (title) {
       this.tabs.innerHTML = `${this.back ? `<button class="panel-back" id="panel-back" title="Voltar (Esc)">${glyph('voltar')} Voltar</button>` : ''}<div class="panel-title">${title}</div>`;
       document.getElementById('panel-back')?.addEventListener('click', () => { this.host.uiClick(); this.goBack(); });
@@ -198,38 +208,7 @@ export class Panels {
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); });
   }
 
-  private selectedNode: string | null = null;
-  private renderSkills() {
-    const t = this.host.skills, lvl = this.host.prog.level, frags = this.host.fragments();
-    const pts = t.available(lvl);
-    const sel = SKILL_TREE.find((s) => s.id === this.selectedNode) ?? null;
-    const cols = (Object.keys(BRANCHES) as Branch[]).map((b) => {
-      const br = BRANCHES[b];
-      const nodes = SKILL_TREE.filter((s) => s.branch === b).sort((a, c) => a.tier - c.tier).map((s, i) => {
-        const learned = t.has(s.id);
-        const block = t.blocker(s, lvl, frags);
-        const cls = learned ? 'learned' : block ? 'locked' : 'ready';
-        return `<div class="node ${cls} ${i === 0 ? 'first' : ''}" data-node="${s.id}" title="${s.desc}">
-          <div class="ni">${glyph(s.icon)}</div><div><div class="nn">${s.name}</div><div class="nd">${s.desc}</div>${!learned && block && !block.startsWith('Requer ' + s.cost) ? `<div class="nb">${block}</div>` : ''}</div>
-          <div class="nc">${learned ? glyph('check') : s.cost + ' pt'}</div></div>`;
-      }).join('');
-      return `<div class="branch" style="--bc:${br.color}"><div class="branch-name">${glyph(br.icon)} ${br.name}</div><div class="branch-desc">${br.desc}</div>${nodes}</div>`;
-    }).join('');
-    const resetWhy = this.host.resetBlocker();
-    const info = sel ? (() => {
-      const learned = t.has(sel.id);
-      const block = t.blocker(sel, lvl, frags);
-      return `<div class="desc" style="flex:1;min-width:200px"><b>${glyph(sel.icon)} ${sel.name}</b> — ${sel.desc}</div>
-        ${learned ? `<span class="desc">Já aprendida ${glyph('check')}</span>` : `<button class="btn ${block ? '' : 'primary'}" id="sk-learn" ${block ? 'disabled' : ''}>${block ?? `Aprender (${sel.cost} pt)`}</button>`}`;
-    })() : '<div class="desc" style="flex:1">Toque ou clique numa habilidade para ver os detalhes e aprender. Você ganha 1 ponto por nível de sobrevivência — não dá para aprender tudo, escolha seu caminho.</div>';
-    this.body.innerHTML = `<div class="tree-head"><div class="tree-points">Pontos: <b>${pts}</b> <small style="opacity:.6;font-size:12px">· nível ${lvl} · ${frags} fragmento${frags === 1 ? '' : 's'} do céu</small></div>
-      <button class="btn" id="sk-reset" ${resetWhy ? 'disabled' : ''} title="${resetWhy ?? ''}" style="padding:7px 14px;font-size:12px">Refazer árvore (${t.resetCost()} conchas)${resetWhy ? ' — ' + resetWhy : ''}</button></div>
-      <div class="tree-head" style="margin-bottom:10px">${info}</div>
-      <div class="tree-cols">${cols}</div>`;
-    this.body.querySelectorAll<HTMLElement>('[data-node]').forEach((el) => el.addEventListener('click', () => { this.selectedNode = el.dataset.node!; this.host.uiClick(); this.render(); }));
-    document.getElementById('sk-learn')?.addEventListener('click', () => { if (sel) { this.host.learn(sel.id); this.render(); } });
-    document.getElementById('sk-reset')?.addEventListener('click', () => { this.host.resetSkills(); this.selectedNode = null; this.render(); });
-  }
+  private renderSkills() { this.tree.mount(this.body); }
 
   private markType: MarkType = 'interesse';
   private renderMap() {

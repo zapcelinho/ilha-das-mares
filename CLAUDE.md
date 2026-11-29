@@ -54,7 +54,8 @@ npm run preview    # serve o build em http://localhost:4190 (o Iniciar.cmd faz i
 - `ui/` HUD, painéis, mapa e minimapa, diálogos, controles de toque, roda de itens (`itemWheel.ts`, segure F),
   estúdio do personagem (`studio.ts`: cópia do explorador numa cena própria com luz fixa, sempre iluminado e
   respirando; alimenta o rosto do HUD e o corpo das fichas, que gira 360° arrastando — o dono pediu que **não** use a
-  luz do mundo), **ícones 3D** (`icons.ts`, renderizados com
+  luz do mundo), árvore de habilidades em constelação (`skillTreeView.ts`: SVG com zoom/arrastar/setas; posições e
+  navegação são funções puras testadas), **ícones 3D** (`icons.ts`, renderizados com
   Three.js — **não usar emojis** para itens/ferramentas, é pedido explícito do dono).
 - Física: colisão cinemática própria (heightfield + cilindros + caixas), não Rapier. Convenção: `addBox(..., rot)`
   usa o mesmo `rotation.y` do mesh (há teste em `tests/world.test.ts`).

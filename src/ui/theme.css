@@ -329,16 +329,86 @@ body.touch-ui .status-chips { bottom: calc(96px + env(safe-area-inset-bottom)); 
 .mz:hover { border: none; }
 .map-wrap { border-radius: 18px; overflow: hidden; box-shadow: inset 0 0 0 3px rgba(255, 248, 228, .6); }
 
-/* skills tab (until the constellation tree replaces it) */
-.tree-points { color: var(--plum); } .tree-points b { color: var(--turq-4); }
-.branch { border: none; border-radius: 18px; background: var(--m-stone-calm); box-shadow: 0 3px 0 var(--shadow-soft), var(--edge); border-top: 4px solid var(--bc); color: var(--plum); }
-.node { border: none; background: rgba(255, 250, 240, .7); box-shadow: 0 2px 0 var(--shadow-soft); color: var(--plum); }
-.node .nd { opacity: 1; color: var(--plum-2); }
-.node .nc { color: var(--plum); }
-.node.learned { background: color-mix(in srgb, var(--bc) 28%, #fffaf0); }
-.node.learned .nc { color: var(--turq-4); }
-.node .nb { color: var(--coral-4); }
-.node::before { background: rgba(84, 64, 130, .25); }
+/* =====================================================================
+   Skills: the constellation (src/ui/skillTreeView.ts)
+   ===================================================================== */
+.panel.sky-panel { width: min(1240px, 96vw); height: min(780px, 92vh); }
+.panel.sky-panel .panel-body { padding: 0; overflow: hidden; position: relative; background: #231d3e; box-shadow: inset 0 3px 10px rgba(10, 6, 30, .5); }
+.sky { position: absolute; inset: 0; overflow: hidden; user-select: none; touch-action: none; cursor: grab; color: var(--light);
+  background: radial-gradient(ellipse 70% 60% at 50% 46%, #4f437f 0%, #362d61 38%, #251f45 70%, #1a1533 100%); }
+.sky.dragging { cursor: grabbing; }
+/* a faint far layer of stars that doesn't move (depth) */
+.sky::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .55;
+  background-image: radial-gradient(1px 1px at 12% 20%, #fff, transparent), radial-gradient(1px 1px at 33% 72%, #fff, transparent), radial-gradient(1.5px 1.5px at 68% 14%, #e6fdff, transparent),
+    radial-gradient(1px 1px at 82% 63%, #fff, transparent), radial-gradient(1px 1px at 51% 88%, #fff, transparent), radial-gradient(1.5px 1.5px at 7% 81%, #fff4dc, transparent),
+    radial-gradient(1px 1px at 93% 31%, #fff, transparent), radial-gradient(1px 1px at 44% 9%, #fff, transparent); background-size: 420px 380px; }
+.sky-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sky-world { transform-origin: 0 0; }
+.sky.smooth .sky-world, .sky.smooth .sky-hero { transition: transform .35s var(--ease); }
+.sky-bg circle { fill: #f4f0ff; }
+.sky-bg .tw { animation: twinkle 3.4s ease-in-out infinite; }
+@keyframes twinkle { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+.sky-orbit { fill: none; stroke: rgba(220, 210, 255, .13); stroke-width: 1.5; stroke-dasharray: 2 9; }
+.sky-core-ring { fill: none; stroke: rgba(255, 244, 220, .35); stroke-width: 2; }
+.sky-path { fill: none; stroke-linecap: round; }
+.sky-path.dim { stroke: rgba(220, 210, 255, .2); stroke-width: 3; stroke-dasharray: 1 10; }
+.sky-path.next { stroke-width: 3.5; stroke-dasharray: 8 9; opacity: .9; animation: pathFlow 1.6s linear infinite; }
+.sky-path.lit { stroke-width: 5; }
+.sky-path.glow { stroke-width: 12; opacity: .55; }
+@keyframes pathFlow { to { stroke-dashoffset: -34; } }
+.sky-label-name { font: 400 26px var(--font-title); fill: var(--bc); paint-order: stroke; stroke: rgba(30, 22, 60, .7); stroke-width: 5px; }
+.sky-label-sub { font: 800 13px var(--font-text); fill: rgba(240, 232, 255, .75); paint-order: stroke; stroke: rgba(30, 22, 60, .7); stroke-width: 4px; }
+/* stars */
+.star { cursor: pointer; }
+.star-hit { fill: transparent; }
+.star-glow { fill: var(--bc); opacity: 0; filter: url(#sky-glow); }
+.star-body { fill: #2b2450; stroke: rgba(220, 210, 255, .32); stroke-width: 3; }
+.star-inner { fill: none; stroke: rgba(220, 210, 255, .25); stroke-width: 2; }
+.star.ready .star-body { fill: #342b62; stroke: var(--bc); stroke-width: 4; }
+.star.ready .star-glow { opacity: .22; animation: starPulse 1.8s ease-in-out infinite; }
+.star.ready .star-inner { stroke: color-mix(in srgb, var(--bc) 60%, transparent); }
+.star.learned .star-body { fill: var(--bc); stroke: #fff8ec; stroke-width: 3; }
+.star.learned .star-glow { opacity: .5; }
+.star.learned .star-inner { stroke: rgba(255, 248, 236, .6); }
+.star.locked > svg { opacity: .8; }
+.star:hover .star-body { stroke-width: 5; }
+.star-sel { fill: none; stroke: #fff8ec; stroke-width: 2.5; stroke-dasharray: 6 7; transform-box: fill-box; transform-origin: center; animation: selSpin 6s linear infinite; }
+@keyframes selSpin { to { transform: rotate(360deg); } }
+@keyframes starPulse { 0%, 100% { opacity: .12; } 50% { opacity: .38; } }
+.star.burst .star-glow { animation: starBurst .9s var(--ease); }
+@keyframes starBurst { 0% { opacity: 1; transform: scale(.6); } 100% { opacity: .5; transform: scale(1); } }
+.sky-badge circle { fill: #fff8ec; stroke: rgba(30, 22, 60, .35); stroke-width: 2; }
+.sky-badge text { font: 900 13px var(--font-text); fill: var(--plum); text-anchor: middle; }
+.sky-badge.ok circle { fill: var(--gold-2); }
+.star.locked .sky-badge circle { fill: #d9cfe8; }
+/* the explorer in the middle (the studio's turnable body) */
+.sky-hero { position: absolute; left: 0; top: 0; transform-origin: 0 0; cursor: grab; filter: drop-shadow(0 0 18px rgba(255, 236, 200, .35)); }
+/* overlays */
+.sky-points { position: absolute; left: 16px; top: 14px; padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 8px; }
+.sky-pts { display: flex; align-items: center; gap: 10px; }
+.sky-pts b { font: 400 40px/1 var(--font-title); color: var(--gold-2); }
+.sky-pts span { font: 400 17px/1.05 var(--font-title); }
+.sky-pts small { font: 800 11.5px var(--font-text); color: var(--light-2); }
+.sky-reset { font-size: 13px; padding: 6px 12px 7px; }
+.sky-card { position: absolute; right: 16px; top: 14px; width: min(320px, 40%); padding: 14px 18px 16px; }
+.sky-branch { font: 900 11px var(--font-text); letter-spacing: .12em; text-transform: uppercase; color: var(--bc); }
+.sky-name { font: 400 26px/1.1 var(--font-title); margin: 4px 0 6px; }
+.sky-tags { font: 800 12px var(--font-text); color: var(--light-2); }
+.sky-tags .kbd { font-size: 12px; padding: 0 6px; min-width: 0; }
+.sky-desc { font: 700 14px/1.5 var(--font-text); color: var(--light); margin: 10px 0 12px; }
+.sky-status { font: 800 13.5px var(--font-text); display: flex; align-items: center; gap: 6px; }
+.sky-status.ok { color: var(--gold-2); }
+.sky-status.no { color: var(--coral-1); }
+.sky-learn .kbd { margin-left: 8px; font-size: 12px; }
+.sky-zoom { position: absolute; left: 16px; bottom: 14px; display: flex; gap: 6px; }
+.sky-zoom .mz { width: 40px; height: 40px; font-size: 22px; }
+.sky-hint { position: absolute; right: 16px; bottom: 14px; font: 800 12px var(--font-text); color: rgba(240, 232, 255, .8); }
+.sky-hint .kbd { font-size: 12px; padding: 0 6px; margin: 0 2px; }
+body.touch-ui .sky-hint { display: none; }
+body.touch-ui .sky-card { width: min(260px, 46%); padding: 10px 12px; }
+body.touch-ui .sky-name { font-size: 20px; }
+body.touch-ui .sky-desc { font-size: 12.5px; margin: 6px 0 8px; }
+@media (max-width: 760px) { .sky-card { left: 16px; right: 16px; top: auto; bottom: 64px; width: auto; } }
 
 /* pause window */
 .pause-list .btn { width: 100%; }
@@ -349,7 +419,7 @@ body.touch-ui .status-chips { bottom: calc(96px + env(safe-area-inset-bottom)); 
 #loading .load-inner, .menu.cover-screen::after { background: linear-gradient(0deg, rgba(45, 42, 69, .92) 0%, rgba(45, 42, 69, .5) 30%, transparent 55%); }
 #load-fill { background: linear-gradient(90deg, var(--crys-2), var(--gold-2)); }
 .load-bar { height: 6px; border-radius: 99px; background: rgba(255, 248, 228, .2); }
-.cover-screen, .menu.cover-screen { background: #2d2a45; }
+.cover-screen, .menu.cover-screen, #loading, #loading.cover-screen { background: radial-gradient(ellipse at 50% 35%, #5a5383 0%, #3c375c 55%, #2a2645 100%); }
 .death { background: radial-gradient(ellipse, rgba(74, 68, 111, .55), rgba(36, 30, 60, .92)); }
 .death-title { font-size: 64px; }
 .death-sub { font: 800 italic 18px var(--font-text); color: var(--light); }
