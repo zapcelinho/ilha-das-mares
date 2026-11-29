@@ -34,6 +34,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
   escolhem as curas da roda. As curas escolhidas ficam salvas.
 
 ### Alterado
+- **Conversas no teclado:** com os personagens (e na fogueira) o mouse continua preso e a seta não aparece. **E**
+  continua a conversa e fecha no fim; quando há respostas, **W/S** (ou os números 1–9) escolhem e **E** confirma.
+- **O jogo nunca pausa:** como num jogo online, o mundo continua com o menu (Esc), o inventário ou o mapa abertos — o
+  relógio, as marés e os monstros também. O menu "Pausa" agora se chama "Menu". Com o jogo minimizado, o tempo da ilha
+  também passa: ao voltar, o relógio avança o tempo que você ficou fora.
 - **Menus reorganizados:** o Tab mostra só Inventário, Personagem e Habilidades. O mapa abre com M ou clicando no
   minimapa. Configurações e Controles saíram das abas e viraram botões no menu do Esc; cada um abre numa janela própria
   (Esc ou "← Voltar" volta ao menu).
@@ -42,6 +47,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
   As teclas 1–7 continuam funcionando como atalho.
 
 ### Corrigido
+- A conversa não recomeça mais sozinha ao fechar com E (o mesmo aperto abria a conversa de novo).
 - **Degraus que não subiam e "brilhos":** entre dois blocos encostados (como a escadinha da Porta do Sol) havia uma
   fresta onde o pé caía para o chão de baixo; na água, o personagem virava "nadando", era empurrado para trás e cada
   tentativa soltava respingos brancos. Agora o pé conta como em cima do bloco até a borda, os passos (e respingos) só

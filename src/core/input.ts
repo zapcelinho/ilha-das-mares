@@ -75,6 +75,13 @@ export class Input {
   }
   exitLock() { if (document.pointerLockElement) document.exitPointerLock(); }
 
+  /** Use up this frame's presses (keys and gamepad buttons) so nothing else acts on them. */
+  consume(codes: string[], padButtons: number[] = []) {
+    for (const c of codes) this.pressed.delete(c);
+    for (const b of padButtons) this.padPrev[b] = true;
+    this.mousePressed = [false, false, false];
+  }
+
   isDown(code: string) { return this.enabled && this.down.has(code); }
   wasPressed(code: string) { return this.enabled && this.pressed.has(code); }
   wasReleased(code: string) { return this.released.has(code); }

@@ -454,9 +454,21 @@ export class Game {
     document.querySelectorAll('.btn').forEach((b) => b.addEventListener('mouseenter', () => this.audio.uiHover()));
     this.canvas.addEventListener('click', () => { if (this.state === 'play' || this.state === 'photo') this.input.requestLock(); });
     document.addEventListener('pointerlockchange', () => {
-      // losing pointer lock while playing = pause (Esc in browsers)
-      if (!document.pointerLockElement && this.state === 'play' && !this.ignoreUnlock) this.openPanel('pausa');
+      // losing pointer lock while playing = the pause menu (Esc in browsers, or leaving the window); the game goes on
+      // a late lock (asked for just before a menu opened) must not hide the cursor over the menu
+      if (document.pointerLockElement && (this.state === 'panel' || this.state === 'menu' || this.state === 'dead')) { this.releaseMouse(); return; }
+      if (!document.pointerLockElement && !this.ignoreUnlock) {
+        if (this.state === 'play') this.openPanel('pausa');
+        else if (this.state === 'dialog') this.escapeDialog();
+      }
       this.ignoreUnlock = false;
+    });
+    // minimized / another tab: the browser stops drawing, but the island's clock keeps running (online-style)
+    let hiddenAt = 0;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { hiddenAt = performance.now(); return; }
+      if (hiddenAt) this.catchUp((performance.now() - hiddenAt) / 1000);
+      hiddenAt = 0;
     });
     $('photo-shot').addEventListener('click', () => this.takePhoto());
     $('photo-exit').addEventListener('click', () => this.exitPhoto());
@@ -473,6 +485,21 @@ export class Game {
     }
   }
   private ignoreUnlock = false;
+  /** the player is in the world (playing, talking or with a menu open): monsters keep hunting, like an online game */
+  private get worldLive() { return this.state === 'play' || this.state === 'panel' || this.state === 'dialog'; }
+  /** show the cursor (menus, death screen) without the unlock being read as "Esc → pause" */
+  /** time spent with the game hidden: the day, the tides, fires and respawns move on by that much */
+  catchUp(seconds: number) {
+    if (seconds < 1 || !(this.state === 'play' || this.state === 'panel' || this.state === 'dialog' || this.state === 'rest')) return;
+    this.time += seconds;
+    this.playTime += seconds;
+    if (this.state !== 'rest') this.days += (seconds / CYCLES.dayLengthSec) * this.settings.timeSpeed;
+  }
+  private releaseMouse() {
+    if (!document.pointerLockElement) return;
+    this.ignoreUnlock = true;
+    this.input.exitLock();
+  }
 
   // ======================= flow =======================
   /** Called after the user's first click (audio unlock). */
@@ -551,7 +578,7 @@ export class Game {
     this.startPlay();
     this.hud.toast(this.touch.enabled
       ? 'Analógico à esquerda para andar · arraste o dedo para girar a câmera · ✋ interage'
-      : 'Clique na tela para controlar a câmera · <span class="kbd">Tab</span> inventário · <span class="kbd">Esc</span> pausa', 6);
+      : 'Clique na tela para controlar a câmera · <span class="kbd">Tab</span> inventário · <span class="kbd">Esc</span> menu', 6);
     this.save(false);
   }
 
@@ -584,8 +611,7 @@ export class Game {
     this.save(false);
     this.closePanel(false);
     this.hud.show(false);
-    this.ignoreUnlock = true;
-    this.input.exitLock();
+    this.releaseMouse();
     this.days = 3 + 17.1 / 24;
     this.showMenu();
     $('btn-continue').classList.remove('hidden');
@@ -593,7 +619,7 @@ export class Game {
   }
 
   openPanel(tab: PanelTab) {
-    if (this.state === 'play') { this.ignoreUnlock = true; this.input.exitLock(); }
+    if (this.state === 'play') this.releaseMouse();
     const from = this.state;
     this.panelReturn = from === 'menu' ? 'menu' : 'play';
     if (from !== 'menu') this.state = 'panel';
@@ -602,6 +628,13 @@ export class Game {
     this.audio.uiOpen();
   }
   private panelReturn: 'menu' | 'play' = 'play';
+  /** Esc during a conversation: it ends and the pause menu opens (with the mouse free) */
+  private escapeDialog() {
+    if (this.state !== 'dialog') return;
+    this.state = 'play';
+    this.openPanel('pausa');
+    this.dialog.close(); // its onEnd sees the panel and doesn't grab the mouse again
+  }
   private panelOpenedAt = -1;
   /** Close whatever panel is open, from the title menu or from play. */
   closeAnyPanel() {
@@ -689,9 +722,7 @@ export class Game {
     this.hud.message(`🔥 Tocha acesa · ${fmtHours(this.torchHours)}`);
   }
   private fireMenu(f: Fire) {
-    this.state = 'dialog';
-    this.ignoreUnlock = true;
-    this.input.exitLock();
+    this.state = 'dialog'; // the mouse stays captured: E goes through the dialog
     const lit = this.fires.lit(f);
     const name = f.main ? 'Fogueira do acampamento' : FIRE[f.kind].name;
     const logs = this.inv.count('lenha');
@@ -1128,9 +1159,7 @@ export class Game {
     const m = this.manuella;
     m.talking = true;
     m.greet();
-    this.state = 'dialog';
-    this.ignoreUnlock = true;
-    this.input.exitLock();
+    this.state = 'dialog'; // the mouse stays captured: E goes through the dialog
     let lines: DialogLine[];
     let gives = false;
     if (!this.flags.has('has_horse')) {
@@ -1303,9 +1332,11 @@ export class Game {
   }
 
   private onDeath() {
+    // a monster can still get you with a menu or a conversation open
+    if (this.panels.open) this.panels.close();
+    if (this.dialog.open) { this.state = 'dead'; this.dialog.close(); }
     this.state = 'dead';
-    this.ignoreUnlock = true;
-    this.input.exitLock();
+    this.releaseMouse();
     setTimeout(() => $('death').classList.remove('hidden'), 1200);
   }
   private revive() {
@@ -1433,9 +1464,7 @@ export class Game {
   private talkNpc() {
     this.npc.talking = true;
     this.npc.greet();
-    this.state = 'dialog';
-    this.ignoreUnlock = true;
-    this.input.exitLock();
+    this.state = 'dialog'; // the mouse stays captured: E goes through the dialog
     const q = this.quests.current.id;
     let lines: DialogLine[];
     if (!this.flags.has('talked_nai')) {
@@ -1459,15 +1488,12 @@ export class Game {
     }
     this.dialog.start(this.npc.name, lines, () => {
       this.npc.talking = false;
-      this.state = 'play';
-      this.input.requestLock();
+      if (this.state === 'dialog') { this.state = 'play'; this.input.requestLock(); }
     });
   }
 
   private restMenu(f: Fire) {
-    this.state = 'dialog';
-    this.ignoreUnlock = true;
-    this.input.exitLock();
+    this.state = 'dialog'; // the mouse stays captured: E goes through the dialog
     this.save(false);
     const go = (deltaDays: number) => { this.restTarget = this.days + deltaDays; this.state = 'rest'; this.player.sitting = true; };
     const opt = (label: string, dd: number) => ({ label: dd * 24 > f.fuel ? `${label} (o fogo apaga antes)` : label, action: () => go(dd) });
@@ -1536,8 +1562,7 @@ export class Game {
     const d = this.structures.door.pos;
     const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
     this.state = 'cutscene';
-    this.ignoreUnlock = true;
-    this.input.exitLock();
+    this.releaseMouse();
     this.hud.show(false);
     $('letterbox').classList.add('on');
     this.cinematic = new Cinematic([
@@ -1703,9 +1728,7 @@ export class Game {
         { text: '“Registro 7: os semeadores desceram. As marés seguem o pulso das torres. A população abaixo chama nossa energia de magia.”' },
         { text: 'Magia… nunca foi magia. É tecnologia — de alguém que ainda está lá em cima, além da luz violeta.' }]
       : [{ text: 'Linhas de luz correm pela pedra escura como água num leito. Parecem esperar algo do núcleo no centro do santuário.' }];
-    this.state = 'dialog';
-    this.ignoreUnlock = true;
-    this.input.exitLock();
+    this.state = 'dialog'; // the mouse stays captured: E goes through the dialog
     this.dialog.start('Monólito', lines, () => { if (this.state === 'dialog') { this.state = 'play'; this.input.requestLock(); } });
   }
 
@@ -1975,7 +1998,8 @@ export class Game {
       this.camera.lookAt(-44 + s * 4, 6, 88);
     }
 
-    if (st === 'play' || st === 'rest') {
+    // online-style: the world never stops — not in conversations, not with a menu open
+    if (st === 'play' || st === 'rest' || st === 'panel' || st === 'dialog') {
       this.playTime += rawDt;
       const speed = st === 'rest' ? 1 / 0.12 * (CYCLES.dayLengthSec / 24 / 40) : this.settings.timeSpeed;
       if (st === 'rest') {
@@ -1989,16 +2013,22 @@ export class Game {
           this.save(false);
         }
       } else this.days += (dt / CYCLES.dayLengthSec) * speed;
-      this.updatePlay(dt);
+      if (st === 'dialog') {
+        this.hud.setPrompt(null); this.pick?.hide();
+        this.dialog.update(rawDt);
+        this.updateWorld(dt);
+        this.cameraFollow(dt, true);
+      } else if (st === 'panel') {
+        // the hero just stands there while you browse the menu; the keys belong to the menu
+        this.input.enabled = false;
+        this.updatePlay(dt);
+        this.input.enabled = true;
+      } else this.updatePlay(dt);
     } else if (st === 'photo') {
       this.updatePhoto(rawDt);
-    } else if (st === 'dialog') {
-      this.dialog.update(rawDt);
+    } else if (st === 'dead') {
       this.updateWorld(dt);
       this.cameraFollow(dt, true);
-    } else if (st === 'dead' || st === 'panel') {
-      this.updateWorld(dt * (st === 'panel' ? 0 : 1));
-      if (st === 'dead') this.cameraFollow(dt, true);
     }
     if (st === 'intro' || st === 'menu' || st === 'loading') this.updateWorld(dt, true);
 
@@ -2052,8 +2082,14 @@ export class Game {
     const st = this.state;
     const k = (c: string) => i.wasPressed(c);
     if (st === 'dialog') {
-      if (k('KeyE') || k('Enter') || k('Space') || i.padPressed(0)) this.dialog.advance();
-      if (k('Escape')) this.dialog.close();
+      if (k('Escape') || i.padPressed(1)) { this.escapeDialog(); return; }
+      for (let n = 1; n <= 9; n++) if (k(`Digit${n}`) || k(`Numpad${n}`)) this.dialog.pick(n - 1);
+      if (k('KeyW') || k('ArrowUp') || k('KeyA') || k('ArrowLeft') || i.padPressed(12) || i.wheel < 0) this.dialog.move(-1);
+      if (k('KeyS') || k('ArrowDown') || k('KeyD') || k('ArrowRight') || i.padPressed(13) || i.wheel > 0) this.dialog.move(1);
+      if (k('KeyE') || k('Enter') || k('Space') || k('NumpadEnter') || i.mouseClicked(0) || i.padPressed(0) || i.padPressed(3)) this.dialog.advance();
+      // the press that closed the dialog must not also talk again, jump or swing this frame
+      i.consume(['KeyE', 'Enter', 'NumpadEnter', 'Space', 'KeyW', 'KeyS', 'KeyA', 'KeyD'], [0, 2, 3]);
+      i.wheel = 0;
       return;
     }
     if (st === 'panel') {
@@ -2158,6 +2194,7 @@ export class Game {
     let lookDX = wheelOpen ? 0 : i.mouseDX * sens + i.padLook.x * 2.4 * dt;
     let lookDY = wheelOpen ? 0 : i.mouseDY * sens * (this.settings.invertY ? -1 : 1) + i.padLook.y * 1.8 * dt * (this.settings.invertY ? -1 : 1);
     if (this.state === 'rest') { lookDX = 0.04 * dt; lookDY = 0; }
+    if (this.state === 'panel') { lookDX = 0; lookDY = 0; }
     // movement relative to camera
     let mx = 0, mz = 0;
     if (this.state === 'play') {
@@ -2230,7 +2267,7 @@ export class Game {
     p.update(dt, intent, this.env.waterLevel);
     this.hud.breath(p.breath, SWIM.maxBreath, p.exhausted, p.drowning);
     this.camRig.allowUnderwater = p.underwater;
-    if (p.dead && this.state === 'play') {
+    if (p.dead && (this.state === 'play' || this.state === 'panel')) {
       this.hud.toast(p.drowning ? 'Você ficou sem ar…' : 'Você caiu…', 2.5);
       this.onDeath();
     }
@@ -2298,7 +2335,7 @@ export class Game {
           const sg = (x: number, z: number) => this.sanct.groundAt(x, z) ?? SANCTUARY.y;
           c.object.visible = c.alive || c.object.visible;
           c.nightBoost = 1;
-          c.update(dt, p.pos, !p.dead, this.collision, sg, c.alive && this.state === 'play' && this.inSky);
+          c.update(dt, p.pos, !p.dead, this.collision, sg, c.alive && this.worldLive && this.inSky);
           // keep it on the island
           const dx = c.pos.x - SANCTUARY.x, dz = c.pos.z - SANCTUARY.z, d = Math.hypot(dx, dz);
           if (d > SANCTUARY.radius - 2) { c.pos.x = SANCTUARY.x + dx / d * (SANCTUARY.radius - 2); c.pos.z = SANCTUARY.z + dz / d * (SANCTUARY.radius - 2); }
@@ -2315,12 +2352,12 @@ export class Game {
         const submerged = this.env.waterLevel - heightAt(c.pos.x, c.pos.z) > (c.guardian ? 1.3 : 0.8) && c.state === 'disguised';
         c.nightBoost = night > 0.5 ? 1.5 : 1;
         if (c instanceof Creature) c.aggroRange = night > 0.5 ? c.spec.aggroNight : c.spec.aggroDay;
-        c.update(dt, p.pos, !p.dead, this.collision, (x, z) => heightAt(x, z), !submerged && this.state === 'play', this.env.waterLevel);
+        c.update(dt, p.pos, !p.dead, this.collision, (x, z) => heightAt(x, z), !submerged && this.worldLive, this.env.waterLevel);
       }
       const g = this.guardian, sn = this.sentinel;
       const snEngaged = this.sentinelAwake && sn.alive && sn.pos.distanceTo(p.pos) < 30;
       const dr = this.lair.dragon;
-      this.lair.update(dt, this.time, p.pos, !p.dead, this.collision, this.state === 'play');
+      this.lair.update(dt, this.time, p.pos, !p.dead, this.collision, this.worldLive);
       dr.nightBoost = night > 0.5 ? 1.25 : 1;
       const drEngaged = dr.engaged && dr.pos.distanceTo(p.pos) < 30;
       const engaged = snEngaged || drEngaged || (g.alive && g.state !== 'disguised' && g.state !== 'idle' && g.pos.distanceTo(p.pos) < 25);
@@ -2449,7 +2486,7 @@ export class Game {
     this.audio.update(dt, {
       listener: { x: cam.x, y: cam.y, z: cam.z, fx: dir.x, fz: dir.z },
       ocean: lerp(0.15, 1, sea / 8), wind: clamp((cam.y - 5) / 30, 0, 1), rain: this.env.rain, night: this.env.night,
-      combat: this.combatTimer > 0 && this.state === 'play',
+      combat: this.combatTimer > 0 && this.worldLive,
       fire: { x: this.structures.campfire.pos.x, y: this.structures.campfire.pos.y + 0.5, z: this.structures.campfire.pos.z },
       waterfall: wf ? { x: wf.base.x, y: wf.base.y + 2, z: wf.base.z } : null,
       underwater: this.underwater > 0.5,

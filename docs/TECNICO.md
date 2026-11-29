@@ -77,11 +77,20 @@ src/
                           resources (nós coletáveis), fires (fogueiras com lenha finita, maré apaga, luzes em pool),
                           skills (árvore de classes, pontos, habilidades e recargas)
   camera/                 cameraRig (3ª/1ª pessoa com colisão), cinematic (planos de câmera com legendas)
-  ui/                     HUD, painéis (inventário, personagem, mapa, configurações, controles, pausa), diálogo, mapa
+  ui/                     HUD, painéis (inventário, personagem, mapa, configurações, controles, menu), diálogo, mapa
   audio/audio.ts          áudio 100% sintetizado (Web Audio): ambiência, passos por superfície, efeitos, trilha generativa
   save/save.ts            salvamento em localStorage
 tests/                    testes (ciclos, inventário, fabricação, progressão, missões, terreno, colisões)
 ```
+
+## O mundo nunca pausa
+
+Como num jogo online, abrir o menu (Esc), o inventário, o mapa ou conversar **não para o mundo**: `Game.frame()`
+continua rodando `updatePlay` com o painel aberto (com `input.enabled = false`, então o herói só fica parado) e os
+monstros seguem ativos (`Game.worldLive`). Com a aba escondida/minimizada o navegador para de desenhar; ao voltar,
+`Game.catchUp()` avança o relógio pelo tempo fora. Conversas não soltam o mouse: o `DialogBox` é jogado no teclado
+(E avança/fecha, W/S/1–9 escolhem) e `Input.consume()` "gasta" a tecla que fechou a conversa, para ela não abrir de
+novo no mesmo quadro. Esc numa conversa encerra e abre o menu.
 
 ## Como expandir
 

@@ -52,10 +52,10 @@ const CONTROLS: [string, string][] = [
   ['Mover', 'W A S D'], ['Câmera', 'Mouse'], ['Correr', 'Shift'], ['Pular / nadar para cima', 'Espaço'],
   ['Agachar / levantar', 'C'], ['Atacar / coletar com ferramenta', 'Botão esquerdo'], ['Bloquear (aparar no tempo certo)', 'Botão direito'],
   ['Arco: mirar · atirar', 'Segurar botão direito · botão esquerdo'],
-  ['Esquivar (rolar)', 'Q'], ['Interagir / coletar', 'E'], ['Roda de itens: ferramentas, armas e curas', 'Segurar F'], ['Usar a cura 1', 'Toque rápido em F'],
+  ['Esquivar (rolar)', 'Q'], ['Interagir / coletar', 'E'], ['Conversa: continuar e fechar', 'E'], ['Conversa: escolher uma resposta', 'W / S ou 1–9'], ['Roda de itens: ferramentas, armas e curas', 'Segurar F'], ['Usar a cura 1', 'Toque rápido em F'],
   ['Inventário e fabricação', 'Tab ou I'], ['Mapa', 'M ou clique no minimapa'], ['Personagem', 'K'], ['Árvore de habilidades', 'J'], ['Chamar o cavalo (assobio)', 'B'], ['Acender / apagar a tocha', 'T'],
   ['Magias: Lume · Cura · Pulso', 'Z · X · C'], ['Golpe giratório · Arremesso', 'R · G'], ['1ª / 3ª pessoa', 'V'], ['Zoom da câmera', 'Roda do mouse'],
-  ['Modo foto', 'P'], ['Ocultar HUD', 'H'], ['Pausa, configurações e controles', 'Esc'], ['Controle (gamepad)', 'Suportado: A pular, X atacar, B esquivar, Y interagir'],
+  ['Modo foto', 'P'], ['Ocultar HUD', 'H'], ['Menu, configurações e controles (o jogo continua rolando)', 'Esc'], ['Controle (gamepad)', 'Suportado: A pular, X atacar, B esquivar, Y interagir'],
 ];
 
 export class Panels {
@@ -94,7 +94,7 @@ export class Panels {
     const t = this.tab;
     if (!t) return;
     // Tab: the three character pages; the map, the pause menu and its windows each stand alone
-    const TITLES: Partial<Record<PanelTab, string>> = { mapa: 'Mapa', pausa: 'Pausa', config: 'Configurações', controles: 'Controles' };
+    const TITLES: Partial<Record<PanelTab, string>> = { mapa: 'Mapa', pausa: 'Menu', config: 'Configurações', controles: 'Controles' };
     const title = TITLES[t];
     this.box.classList.toggle('compact', t === 'pausa');
     this.box.classList.toggle('sub', t === 'config' || t === 'controles');
@@ -395,7 +395,8 @@ export class Panels {
       <button class="btn" id="p-controls">Controles</button>
       <button class="btn" id="p-photo">Modo foto</button>
       <button class="btn" id="p-fs">Tela cheia</button>
-      <button class="btn" id="p-menu">Menu inicial</button></div>`;
+      <button class="btn" id="p-menu">Menu inicial</button>
+      <p class="pause-note">O jogo continua rolando enquanto este menu está aberto.</p></div>`;
     $('p-resume').addEventListener('click', () => this.host.resume());
     $('p-config').addEventListener('click', () => { this.host.uiClick(); this.show('config'); });
     $('p-controls').addEventListener('click', () => { this.host.uiClick(); this.show('controles'); });
