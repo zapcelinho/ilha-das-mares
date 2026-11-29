@@ -62,6 +62,9 @@ npm run preview    # serve o build em http://localhost:4190 (o Iniciar.cmd faz i
 
 1. Direção de arte do GDD: low-poly facetado com cor pintada, luz dourada, sombras lilás (nunca pretas), paleta
    areia/pêssego/rosa/lilás/turquesa/verde-musgo, coral como destaque, ciano só para bioluminescência e fragmentos.
+   Isso vale para o **mundo 3D**. A **interface** segue o design system de `src/ui/theme.css` (verde-escuro + dourado +
+   pergaminho, fontes Cinzel/Nunito Sans, ícones SVG de `src/ui/glyphs.ts`): use os tokens `--ui-*` e os componentes
+   `.ui-*` dali, nunca cores soltas nem emojis.
 2. Toda mudança visível é **verificada no navegador** com capturas (`__zap.view(...)`, `__zap.shot(nome)` grava em
    `screenshots/`). Compilar não basta.
 3. `npm test` e `npm run build` passando antes de entregar. Lógica nova e pura ganha teste em `tests/`.

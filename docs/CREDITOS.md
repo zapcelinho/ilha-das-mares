@@ -69,4 +69,12 @@ assistência de IA (Claude).
 | [vitest](https://github.com/vitest-dev/vitest) | MIT |
 | @types/three, @types/node | MIT |
 
-Fontes tipográficas: usadas as fontes do sistema (Palatino Linotype / Georgia e Segoe UI) — nada é baixado.
+Fontes tipográficas da interface, empacotadas no jogo (nada é carregado da internet durante o jogo):
+
+| Fonte | Uso | Pacote | Licença |
+| --- | --- | --- | --- |
+| [Cinzel](https://github.com/NDISCOVER/Cinzel) (Natanael Gama) | títulos curtos | `@fontsource/cinzel` | SIL Open Font License 1.1 |
+| [Nunito Sans](https://github.com/googlefonts/NunitoSans) (Vernon Adams, Jacques Le Bailly e outros) | textos, números | `@fontsource/nunito-sans` | SIL Open Font License 1.1 |
+
+Se elas não carregarem, o jogo usa as fontes do sistema (Palatino Linotype / Georgia e Segoe UI).
+Os ícones da interface (`src/ui/glyphs.ts`) foram desenhados para o projeto em SVG.

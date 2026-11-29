@@ -4,11 +4,11 @@ Pedido do dono em 29/11/2026. O texto completo está em [`BRIEFING.md`](BRIEFING
 pergunte se há seções 10+ antes de encerrar). Este arquivo é o plano para qualquer Claude continuar o trabalho,
 inclusive de outra conta.
 
-**Estado:** fase 0 (análise + plano) pronta. **Nada do redesign foi implementado ainda.**
+**Estado:** fases 0 e 1 prontas. Próxima: **fase 2** (HUD de cima).
 Branch de trabalho: `feature/ui-aventura` (sai de `main`). Marque cada fase aqui ao concluir.
 
 - [x] Fase 0 — análise e plano (este arquivo)
-- [ ] Fase 1 — design system (tokens, fontes, componentes, scrollbars)
+- [x] Fase 1 — design system (tokens, fontes, componentes, scrollbars) — `src/ui/theme.css` + `src/ui/glyphs.ts`
 - [ ] Fase 2 — HUD de cima (status, bússola, minimapa + ambiente, rastreador de missões, nome da região)
 - [ ] Fase 3 — HUD de baixo (hotbar de 8, barra de XP, avisos contextuais, HUD adaptativo, subida de nível)
 - [ ] Fase 4 — inventário em 3 colunas + raridades

@@ -1,5 +1,6 @@
 import { ITEMS, RECIPES, TOOLS, type ItemId, type ToolId } from '../gameplay/items';
 import { iconImg } from './icons';
+import { glyph } from './glyphs';
 import type { Inventory } from '../gameplay/inventory';
 import { SKILL_NAMES, xpForLevel, type Progression, type Skill } from '../gameplay/progression';
 import { QUALITY, type QualityLevel, type Settings } from '../config/settings';
@@ -99,7 +100,7 @@ export class Panels {
     this.box.classList.toggle('compact', t === 'pausa');
     this.box.classList.toggle('sub', t === 'config' || t === 'controles');
     if (title) {
-      this.tabs.innerHTML = `${this.back ? '<button class="panel-back" id="panel-back" title="Voltar (Esc)">← Voltar</button>' : ''}<div class="panel-title">${title}</div>`;
+      this.tabs.innerHTML = `${this.back ? `<button class="panel-back" id="panel-back" title="Voltar (Esc)">${glyph('voltar')} Voltar</button>` : ''}<div class="panel-title">${title}</div>`;
       document.getElementById('panel-back')?.addEventListener('click', () => { this.host.uiClick(); this.goBack(); });
     } else {
       const tabDefs: [PanelTab, string][] = [['inventario', 'Inventário'], ['personagem', 'Personagem'], ['habilidades', 'Habilidades']];
@@ -206,17 +207,17 @@ export class Panels {
         const block = t.blocker(s, lvl, frags);
         const cls = learned ? 'learned' : block ? 'locked' : 'ready';
         return `<div class="node ${cls} ${i === 0 ? 'first' : ''}" data-node="${s.id}" title="${s.desc}">
-          <div class="ni">${s.icon}</div><div><div class="nn">${s.name}</div><div class="nd">${s.desc}</div>${!learned && block && !block.startsWith('Requer ' + s.cost) ? `<div class="nb">${block}</div>` : ''}</div>
-          <div class="nc">${learned ? '✓' : s.cost + ' pt'}</div></div>`;
+          <div class="ni">${glyph(s.icon)}</div><div><div class="nn">${s.name}</div><div class="nd">${s.desc}</div>${!learned && block && !block.startsWith('Requer ' + s.cost) ? `<div class="nb">${block}</div>` : ''}</div>
+          <div class="nc">${learned ? glyph('check') : s.cost + ' pt'}</div></div>`;
       }).join('');
-      return `<div class="branch" style="--bc:${br.color}"><div class="branch-name">${br.icon} ${br.name}</div><div class="branch-desc">${br.desc}</div>${nodes}</div>`;
+      return `<div class="branch" style="--bc:${br.color}"><div class="branch-name">${glyph(br.icon)} ${br.name}</div><div class="branch-desc">${br.desc}</div>${nodes}</div>`;
     }).join('');
     const resetWhy = this.host.resetBlocker();
     const info = sel ? (() => {
       const learned = t.has(sel.id);
       const block = t.blocker(sel, lvl, frags);
-      return `<div class="desc" style="flex:1;min-width:200px"><b>${sel.icon} ${sel.name}</b> — ${sel.desc}</div>
-        ${learned ? '<span class="desc">Já aprendida ✓</span>' : `<button class="btn ${block ? '' : 'primary'}" id="sk-learn" ${block ? 'disabled' : ''}>${block ?? `Aprender (${sel.cost} pt)`}</button>`}`;
+      return `<div class="desc" style="flex:1;min-width:200px"><b>${glyph(sel.icon)} ${sel.name}</b> — ${sel.desc}</div>
+        ${learned ? `<span class="desc">Já aprendida ${glyph('check')}</span>` : `<button class="btn ${block ? '' : 'primary'}" id="sk-learn" ${block ? 'disabled' : ''}>${block ?? `Aprender (${sel.cost} pt)`}</button>`}`;
     })() : '<div class="desc" style="flex:1">Toque ou clique numa habilidade para ver os detalhes e aprender. Você ganha 1 ponto por nível de sobrevivência — não dá para aprender tudo, escolha seu caminho.</div>';
     this.body.innerHTML = `<div class="tree-head"><div class="tree-points">Pontos: <b>${pts}</b> <small style="opacity:.6;font-size:12px">· nível ${lvl} · ${frags} fragmento${frags === 1 ? '' : 's'} do céu</small></div>
       <button class="btn" id="sk-reset" ${resetWhy ? 'disabled' : ''} title="${resetWhy ?? ''}" style="padding:7px 14px;font-size:12px">Refazer árvore (${t.resetCost()} conchas)${resetWhy ? ' — ' + resetWhy : ''}</button></div>
@@ -230,13 +231,13 @@ export class Panels {
   private markType: MarkType = 'interesse';
   private renderMap() {
     const types = (Object.keys(MARK_TYPES) as MarkType[]).map((t) =>
-      `<button class="mk-type ${t === this.markType ? 'on' : ''}" data-type="${t}" title="${MARK_TYPES[t].name}" style="--c:${MARK_TYPES[t].color}">${MARK_TYPES[t].icon}<span>${MARK_TYPES[t].name}</span></button>`).join('');
+      `<button class="mk-type ${t === this.markType ? 'on' : ''}" data-type="${t}" title="${MARK_TYPES[t].name}" style="--c:${MARK_TYPES[t].color}">${glyph(MARK_TYPES[t].glyph)}<span>${MARK_TYPES[t].name}</span></button>`).join('');
     this.body.innerHTML = `<div class="map-layout">
       <div class="map-tools">
         <div class="mk-title">Marcações</div>
         <div class="mk-types">${types}</div>
         <input id="mk-label" class="mk-label" maxlength="24" placeholder="Nome (opcional)" />
-        <button class="btn" id="mk-here">📍 Marcar onde estou</button>
+        <button class="btn" id="mk-here">${glyph('pino')} Marcar onde estou</button>
         <div class="mk-hint">Clique ou toque no mapa para marcar; toque numa marcação para removê-la. Roda do mouse (ou pinça) aproxima, arrastar move o mapa.</div>
         <div class="mk-list" id="mk-list"></div>
       </div>
@@ -336,7 +337,7 @@ export class Panels {
     const marks = this.host.marks();
     const [px, pz] = this.host.playerPos();
     list.innerHTML = marks.length
-      ? marks.map((m) => `<div class="mk-row"><span>${MARK_TYPES[m.type].icon} ${escapeHtml(m.label)}</span><small>${Math.round(Math.hypot(m.x - px, m.z - pz))} m</small><button data-del="${m.id}" title="Remover">✕</button></div>`).join('')
+      ? marks.map((m) => `<div class="mk-row"><span>${glyph(MARK_TYPES[m.type].glyph)} ${escapeHtml(m.label)}</span><small>${Math.round(Math.hypot(m.x - px, m.z - pz))} m</small><button data-del="${m.id}" title="Remover">${glyph('fechar')}</button></div>`).join('')
       : '<div class="mk-empty">Nenhuma marcação ainda.</div>';
     list.querySelectorAll<HTMLElement>('[data-del]').forEach((b) => b.addEventListener('click', () => { this.host.removeMark(Number(b.dataset.del)); this.host.uiClick(); redraw(); }));
   }

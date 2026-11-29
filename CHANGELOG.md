@@ -6,6 +6,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 ## [Não lançado] — Roda de itens, rosto ao vivo, explorador novo e correções
 
 ### Adicionado
+- **Interface nova, parte 1 (visual de aventura):** menus, HUD e painéis ganharam um visual único de fantasia:
+  placas verde-escuras com bordas douradas finas, textos em tom de pergaminho, títulos na fonte Cinzel e textos na
+  Nunito Sans (as duas vêm junto com o jogo). Os emojis que sobravam na interface (avisos de estado, habilidades,
+  marcações do mapa, botões de toque) viraram ícones desenhados para o jogo. Barras de vida, mana, energia e
+  experiência com cores novas, barras de rolagem douradas e um ornamento em losango no topo de cada painel.
 - **Caverna do Dragão:** a oeste do bosque, no fim de uma trilha nova, há um morro de pedra com uma caverna escura.
   Lá dentro um dragão dorme sobre um monte de ouro. Chegue perto e ele acorda rugindo: morde de perto e **cospe fogo**
   (ele puxa o ar e a garganta brilha antes; saia de lado, role ou bloqueie — com escudo queima bem menos). Depois da

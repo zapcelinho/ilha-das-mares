@@ -1,3 +1,4 @@
+import { drawGlyph, type GlyphName } from './glyphs';
 import { peekHeight } from '../world/terrain';
 import { POI, REGIONS, WORLD, PATHS } from '../world/layout';
 import { isleAt } from '../world/archipelago';
@@ -37,16 +38,16 @@ function discoveredIsles(discovered: Set<string>) {
   }
   return out;
 }
-export interface MapMarker { x: number; z: number; label: string; color: string; icon?: string; glyph?: 'horse' | 'person' }
+export interface MapMarker { x: number; z: number; label: string; color: string; icon?: GlyphName; glyph?: 'horse' | 'person' }
 
 /** Player-placed map marks (saved with the game). */
 export type MarkType = 'interesse' | 'recurso' | 'perigo' | 'base' | 'misterio';
-export const MARK_TYPES: Record<MarkType, { icon: string; name: string; color: string }> = {
-  interesse: { icon: '⭐', name: 'Interesse', color: '#f6c453' },
-  recurso: { icon: '⛏️', name: 'Recursos', color: '#7fc8a9' },
-  perigo: { icon: '⚠️', name: 'Perigo', color: '#f2665a' },
-  base: { icon: '🏕️', name: 'Base', color: '#f6b08f' },
-  misterio: { icon: '❓', name: 'Mistério', color: '#a894c1' },
+export const MARK_TYPES: Record<MarkType, { glyph: GlyphName; name: string; color: string }> = {
+  interesse: { glyph: 'estrela', name: 'Interesse', color: '#f6c453' },
+  recurso: { glyph: 'picareta', name: 'Recursos', color: '#7fc8a9' },
+  perigo: { glyph: 'perigo', name: 'Perigo', color: '#f2665a' },
+  base: { glyph: 'barraca', name: 'Base', color: '#f6b08f' },
+  misterio: { glyph: 'interrogacao', name: 'Mistério', color: '#a894c1' },
 };
 export interface MapMark { id: number; x: number; z: number; type: MarkType; label: string }
 
@@ -70,17 +71,15 @@ export function drawGlyphPin(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.restore();
 }
 
-/** Round pin with an emoji, used on the map panel and the minimap. */
-export function drawPin(ctx: CanvasRenderingContext2D, x: number, y: number, icon: string, color: string, r: number) {
+/** Round pin with one of the interface glyphs, used on the map panel and the minimap. */
+export function drawPin(ctx: CanvasRenderingContext2D, x: number, y: number, icon: GlyphName, color: string, r: number) {
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = r * 0.4; ctx.shadowOffsetY = r * 0.12;
   ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   ctx.shadowColor = 'transparent';
   ctx.lineWidth = Math.max(1.5, r * 0.14); ctx.strokeStyle = '#fff8ef'; ctx.stroke();
-  ctx.font = `${Math.round(r * 1.1)}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(icon, x, y + r * 0.06);
   ctx.restore();
+  drawGlyph(ctx, icon, x, y, r * 1.25, '#fff8ef');
 }
 
 /** Painted world map: terrain rendered once, water level + markers redrawn on open. */
@@ -246,31 +245,31 @@ export class WorldMap {
       const nice = [10, 20, 50, 100, 200, 500, 1000, 2000];
       const meters = nice.find((m) => m * kpm >= 70) ?? 2000;
       const len = meters * kpm, x0 = 22, y0 = this.size - 24;
-      ctx.fillStyle = 'rgba(36,29,54,0.75)'; ctx.fillRect(x0 - 8, y0 - 20, len + 16, 30);
+      ctx.fillStyle = 'rgba(22,38,34,0.75)'; ctx.fillRect(x0 - 8, y0 - 20, len + 16, 30);
       ctx.strokeStyle = '#fbe3c4'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(x0, y0 - 4); ctx.lineTo(x0, y0); ctx.lineTo(x0 + len, y0); ctx.lineTo(x0 + len, y0 - 4); ctx.stroke();
-      ctx.fillStyle = '#fbe3c4'; ctx.font = '600 11px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#fbe3c4'; ctx.font = '600 11px "Nunito Sans", "Segoe UI", sans-serif'; ctx.textAlign = 'center';
       ctx.fillText(meters >= 1000 ? `${meters / 1000} km` : `${meters} m`, x0 + len / 2, y0 - 7);
     }
     // paper vignette
     const grad = ctx.createRadialGradient(this.size / 2, this.size / 2, this.size * 0.3, this.size / 2, this.size / 2, this.size * 0.72);
-    grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(36,29,54,0.55)');
+    grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(22,38,34,0.55)');
     ctx.fillStyle = grad; ctx.fillRect(0, 0, this.size, this.size);
     // regions
     ctx.textAlign = 'center';
     for (const r of REGIONS) {
       const [px, pz] = P(r.center[0], r.center[1]);
       const known = discovered.has(r.id);
-      ctx.font = 'italic 17px "Palatino Linotype", Georgia, serif';
-      ctx.fillStyle = known ? 'rgba(36,29,54,0.9)' : 'rgba(36,29,54,0.35)';
+      ctx.font = '600 16px Cinzel, Georgia, serif';
+      ctx.fillStyle = known ? 'rgba(22,38,34,0.9)' : 'rgba(22,38,34,0.35)';
       ctx.fillText(known ? r.name : '???', px, pz - 14);
     }
     // procedural islands the player has set foot on
     for (const s of discoveredIsles(discovered)) {
       const [px, pz] = P(s.x, s.z);
-      ctx.font = 'italic 15px "Palatino Linotype", Georgia, serif';
+      ctx.font = '600 14px Cinzel, Georgia, serif';
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(251,227,196,0.7)'; ctx.strokeText(s.name, px, pz - s.radius * kpm - 6);
-      ctx.fillStyle = 'rgba(36,29,54,0.9)'; ctx.fillText(s.name, px, pz - s.radius * kpm - 6);
+      ctx.fillStyle = 'rgba(22,38,34,0.9)'; ctx.fillText(s.name, px, pz - s.radius * kpm - 6);
     }
     // camp
     const [cx, cz] = P(POI.campfire[0], POI.campfire[1]);
@@ -282,14 +281,14 @@ export class WorldMap {
     // markers — pins that would sit on top of each other slide sideways, labels that would overlap stack downwards
     const pins: [number, number][] = [];
     const labels: [number, number, number][] = [];
-    ctx.font = '600 12px "Segoe UI", sans-serif';
+    ctx.font = '600 12px "Nunito Sans", "Segoe UI", sans-serif';
     const label = (text: string, x: number, y: number) => {
       if (!text) return;
       const w = ctx.measureText(text).width;
       for (let guard = 0; guard < 8 && labels.some(([lx, ly, lw]) => Math.abs(ly - y) < 13 && Math.abs(lx - x) < (lw + w) / 2 + 4); guard++) y += 13;
       labels.push([x, y, w]);
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(251,227,196,0.85)'; ctx.strokeText(text, x, y);
-      ctx.fillStyle = '#241d36'; ctx.fillText(text, x, y);
+      ctx.fillStyle = '#192b27'; ctx.fillText(text, x, y);
     };
     for (const m of markers) {
       let [px, pz] = P(m.x, m.z);
@@ -297,29 +296,29 @@ export class WorldMap {
       pins.push([px, pz]);
       if (m.glyph) {
         drawGlyphPin(ctx, px, pz, m.glyph, m.color, 12);
-        ctx.font = '600 12px "Segoe UI", sans-serif';
+        ctx.font = '600 12px "Nunito Sans", "Segoe UI", sans-serif';
         label(m.label, px, pz + 26);
         continue;
       }
       if (m.icon) {
         drawPin(ctx, px, pz, m.icon, m.color, 15);
-        ctx.font = '600 12px "Segoe UI", sans-serif';
+        ctx.font = '600 12px "Nunito Sans", "Segoe UI", sans-serif';
         label(m.label, px, pz + 30);
         continue;
       }
       ctx.fillStyle = m.color; ctx.strokeStyle = '#fff8ef'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(px, pz - 10); ctx.lineTo(px + 7, pz); ctx.lineTo(px, pz + 10); ctx.lineTo(px - 7, pz); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.font = '600 12px "Segoe UI", sans-serif';
+      ctx.font = '600 12px "Nunito Sans", "Segoe UI", sans-serif';
       label(m.label, px, pz + 24);
     }
     // player arrow
     const [ppx, ppz] = P(player.x, player.z);
     ctx.save(); ctx.translate(ppx, ppz); ctx.rotate(-player.yaw + Math.PI);
-    ctx.fillStyle = '#fff8ef'; ctx.strokeStyle = '#241d36'; ctx.lineWidth = 2;
+    ctx.fillStyle = '#fff8ef'; ctx.strokeStyle = '#192b27'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(8, 9); ctx.lineTo(0, 4); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
     // compass rose
-    ctx.fillStyle = 'rgba(36,29,54,0.8)'; ctx.font = '600 14px serif'; ctx.fillText('N', this.size - 34, 34);
+    ctx.fillStyle = 'rgba(22,38,34,0.8)'; ctx.font = '700 14px Cinzel, serif'; ctx.fillText('N', this.size - 34, 34);
     ctx.beginPath(); ctx.moveTo(this.size - 34, 40); ctx.lineTo(this.size - 29, 58); ctx.lineTo(this.size - 39, 58); ctx.fill();
   }
 }
