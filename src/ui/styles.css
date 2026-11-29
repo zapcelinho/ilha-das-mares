@@ -194,6 +194,11 @@ body.touch-ui .node { padding: 6px; gap: 6px; } body.touch-ui .node .nd { displa
 .dialog-text { font: 19px/1.5 var(--serif); margin-top: 6px; min-height: 56px; }
 .dialog-opts { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
 .dialog-opts .btn { padding: 8px 18px; font-size: 14px; }
+.dialog-opts .btn kbd, .dialog-hint kbd { display: inline-block; min-width: 18px; padding: 0 5px; margin-right: 6px; border-radius: 5px; background: linear-gradient(180deg, #fff1cf, var(--gold)); border: 1px solid #241d36; color: var(--ink); font: 700 11px var(--sans); text-align: center; }
+.pause-note { margin: 6px 0 0; font: 12px var(--sans); color: rgba(251,227,196,.7); text-align: center; }
+.dialog-hint { margin-top: 10px; text-align: right; font: 600 11px var(--sans); letter-spacing: .08em; color: var(--muted, rgba(251,227,196,.7)); }
+.dialog-hint kbd { margin: 0 3px; }
+body.touch-ui .dialog-hint, body.touch-ui .dialog-opts .btn kbd { display: none; }
 
 /* ---------- panels ---------- */
 .panel-screen { display: grid; place-items: center; background: rgba(20, 14, 32, .45); backdrop-filter: blur(3px); animation: fadeIn .25s ease; }
