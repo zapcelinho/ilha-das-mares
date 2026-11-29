@@ -5,20 +5,24 @@
 import * as THREE from 'three';
 import { CharacterRig, EXPLORER } from '/src/entities/characterRig.ts';
 import { loadExplorerModel, useExplorerModel } from '/src/entities/skinnedModel.ts';
+import { loadExplorerRig, useExplorerRig } from '/src/entities/mixamoBody.ts';
+// ?estatico = modelo sem esqueleto (pesos gerados por código) · ?proc = boneco procedural
+const params = new URLSearchParams(location.search);
+const estatico = params.has('estatico');
 const W = 1400, H = 520;
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.appendChild(r.domElement);
 r.setScissorTest(true); r.shadowMap.enabled = true;
 const sc = new THREE.Scene(); sc.background = new THREE.Color(0xe9dfd0);
 sc.add(new THREE.HemisphereLight(0xfff4e0, 0x8a7aa0, 1.6)); const d = new THREE.DirectionalLight(0xffe2b8, 2.2); d.position.set(2, 4, 3); sc.add(d);
-await loadExplorerModel();
+await (estatico ? loadExplorerModel() : loadExplorerRig());
 const poses = [
-  ['parado', { speed: 0 }], ['andando', { speed: 2.4 }], ['correndo', { speed: 6.5 }], ['ataque', { speed: 0, action: 'attack', actionT: 0.5 }],
+  ['parado', { speed: 0 }], ['andando', { speed: 2.0 }], ['correndo', { speed: 6.5 }], ['ataque', { speed: 0, action: 'attack', actionT: 0.5 }],
   ['mirando', { speed: 0, action: 'aim', actionT: 0.8 }], ['nadando', { speed: 1, swimming: true, grounded: false }], ['montado', { speed: 0, riding: true }],
   ['rolando', { speed: 0, action: 'roll', actionT: 0.3 }], ['assobiando', { speed: 0, action: 'whistle', actionT: 0.5 }],
 ];
-const params = new URLSearchParams(location.search);
 const rigs = poses.map(([, p], i) => {
-  const rig = new CharacterRig(EXPLORER); if (!params.has('proc')) useExplorerModel(rig);
+  const rig = new CharacterRig(EXPLORER);
+  if (!params.has('proc')) { if (estatico) useExplorerModel(rig); else useExplorerRig(rig); }
   sc.add(rig.root);
   rig.root.position.set(i * 3, 0, 0);
   rig.root.rotation.y = Number(params.get('yaw') ?? 0.6);

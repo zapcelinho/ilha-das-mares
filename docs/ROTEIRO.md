@@ -45,6 +45,9 @@ no mapa (hoje o mapa mostra todas as ilhas, só os nomes dependem de descobrir).
 
 ## Personagem novo (modelo 3D do Meshy) — feito em 29/11
 
+Atualização: o Meshy gerou a versão com esqueleto e 5 animações (parado ×2, andar, correr, nadar), já no jogo
+(`entities/mixamoBody.ts`). Para melhorar ainda mais: gerar no Meshy/Mixamo ataque com arma, pulo, rolar, montar e
+mirar com arco — cada uma que chegar substitui a versão do jogo. Antes disso:
 O modelo baixado do Meshy veio só com textura, sem esqueleto. Ele foi ligado ao rig do jogo por código
 (`src/entities/skinnedModel.ts`, explicado em `docs/TECNICO.md`), então todas as animações antigas valem para ele.
 Pendências: confirmar a licença do plano do Meshy; Manuella e Dona Nai ainda são procedurais (dá para fazer o mesmo

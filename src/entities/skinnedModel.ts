@@ -71,18 +71,24 @@ export function useExplorerModel(rig: CharacterRig): boolean {
 
 interface Seg { bone: THREE.Object3D; a: THREE.Vector3; b: THREE.Vector3; r: number; arm?: number }
 
-export function skinToRig(rig: CharacterRig, srcGeo: THREE.BufferGeometry, material: THREE.Material, L: ModelLandmarks) {
-  const s = L.height / (L.top - L.sole);
-  // model units → rig space (soles on y = 0)
-  const P = (p: V3, side = 1) => new THREE.Vector3(p[0] * side * s, (p[1] - L.sole) * s, p[2] * s);
+/** Joint positions in rig space (metres, soles on y = 0, facing +Z); `[left, right]` pairs, left = +X. */
+export interface RigPoints {
+  hip: [THREE.Vector3, THREE.Vector3]; knee: [THREE.Vector3, THREE.Vector3]; ankle: [THREE.Vector3, THREE.Vector3];
+  shoulder: [THREE.Vector3, THREE.Vector3]; elbow: [THREE.Vector3, THREE.Vector3]; palm: [THREE.Vector3, THREE.Vector3];
+  waist: THREE.Vector3; neck: THREE.Vector3;
+}
 
-  // ---------- 1. leg lengths for the ground-contact solver ----------
-  const hipL = P(L.hip), kneeL = P(L.knee), ankleL = P(L.ankle);
-  rig.legs.thigh = hipL.distanceTo(kneeL);
-  rig.legs.shin = kneeL.distanceTo(ankleL);
-  rig.legs.ankleH = ankleL.y;
+/**
+ * Moves the rig's joints onto a model's joints and leaves the rig in that model's bind pose (rest pose with the arms
+ * opened to the model's A-pose angle), with the root at the origin. Call the returned function to go back to the
+ * rig's own rest pose and the root's previous transform.
+ */
+export function fitRigToPoints(rig: CharacterRig, pts: RigPoints): () => void {
+  // leg lengths for the ground-contact solver (left leg)
+  rig.legs.thigh = pts.hip[0].distanceTo(pts.knee[0]);
+  rig.legs.shin = pts.knee[0].distanceTo(pts.ankle[0]);
+  rig.legs.ankleH = pts.ankle[0].y;
 
-  // ---------- 2. bind pose: rest pose of the rig, with the arms opened like the model's A-pose ----------
   const saved = { p: rig.root.position.clone(), q: rig.root.quaternion.clone(), s: rig.root.scale.clone() };
   rig.root.position.set(0, 0, 0); rig.root.quaternion.identity(); rig.root.scale.setScalar(1);
   const joints = [rig.body, rig.hips, rig.spine, rig.head, rig.legL, rig.legR, rig.kneeL, rig.kneeR, rig.footL, rig.footR,
@@ -91,27 +97,47 @@ export function skinToRig(rig: CharacterRig, srcGeo: THREE.BufferGeometry, mater
   rig.spine.scale.set(1, 1, 1);
   rig.head.scale.set(1, 1, 1);
   const LEG_TOP = rig.hips.position.y + rig.legL.position.y; // hip joint height above `body`
-  rig.body.position.y = hipL.y - LEG_TOP;
-  const shoulderL = P(L.shoulder), elbowL = P(L.elbow);
-  const aPose = Math.atan2(elbowL.x - shoulderL.x, shoulderL.y - elbowL.y); // arm angle from hanging straight down
-  rig.shoulderL.rotation.z = aPose; rig.shoulderR.rotation.z = -aPose;
+  rig.body.position.y = pts.hip[0].y - LEG_TOP;
+  // arm angle from hanging straight down (A-pose)
+  const aPose = (i: number) => Math.atan2(Math.abs(pts.elbow[i].x - pts.shoulder[i].x), pts.shoulder[i].y - pts.elbow[i].y);
+  rig.shoulderL.rotation.z = aPose(0); rig.shoulderR.rotation.z = -aPose(1);
 
-  /** move `j` (in its parent's frame) so it sits on the model point `w` (rig space) */
+  /** move `j` (in its parent's frame) so it sits on the point `w` (rig space) */
   const place = (j: THREE.Object3D, w: THREE.Vector3) => {
     rig.root.updateMatrixWorld(true);
     j.position.copy(j.parent!.worldToLocal(w.clone()));
   };
-  place(rig.spine, P(L.waist));
-  for (const side of [1, -1]) {
-    const leg = side > 0 ? rig.legL : rig.legR, knee = side > 0 ? rig.kneeL : rig.kneeR, foot = side > 0 ? rig.footL : rig.footR;
-    const sh = side > 0 ? rig.shoulderL : rig.shoulderR, el = side > 0 ? rig.elbowL : rig.elbowR, hand = side > 0 ? rig.handL : rig.handR;
+  place(rig.spine, pts.waist);
+  for (const i of [0, 1]) {
+    const leg = i === 0 ? rig.legL : rig.legR, knee = i === 0 ? rig.kneeL : rig.kneeR, foot = i === 0 ? rig.footL : rig.footR;
+    const sh = i === 0 ? rig.shoulderL : rig.shoulderR, el = i === 0 ? rig.elbowL : rig.elbowR, hand = i === 0 ? rig.handL : rig.handR;
     // keep the hip height (LEG_TOP is shared with the solver), only spread the hips sideways
-    const h = P(L.hip, side); h.y = rig.body.position.y + LEG_TOP;
-    place(leg, h); place(knee, P(L.knee, side)); place(foot, P(L.ankle, side));
-    place(sh, P(L.shoulder, side)); place(el, P(L.elbow, side)); place(hand, P(L.palm, side));
+    const h = pts.hip[i].clone(); h.y = rig.body.position.y + LEG_TOP;
+    place(leg, h); place(knee, pts.knee[i]); place(foot, pts.ankle[i]);
+    place(sh, pts.shoulder[i]); place(el, pts.elbow[i]); place(hand, pts.palm[i]);
   }
-  place(rig.head, P(L.neck));
+  place(rig.head, pts.neck);
   rig.root.updateMatrixWorld(true);
+
+  return () => {
+    rig.shoulderL.rotation.z = 0.12; rig.shoulderR.rotation.z = -0.12;
+    rig.root.position.copy(saved.p); rig.root.quaternion.copy(saved.q); rig.root.scale.copy(saved.s);
+    rig.root.updateMatrixWorld(true);
+  };
+}
+
+export function skinToRig(rig: CharacterRig, srcGeo: THREE.BufferGeometry, material: THREE.Material, L: ModelLandmarks) {
+  const s = L.height / (L.top - L.sole);
+  // model units → rig space (soles on y = 0)
+  const P = (p: V3, side = 1) => new THREE.Vector3(p[0] * side * s, (p[1] - L.sole) * s, p[2] * s);
+  const pair = (p: V3): [THREE.Vector3, THREE.Vector3] => [P(p, 1), P(p, -1)];
+
+  // ---------- 1–2. joints on the model, rig in the model's bind pose ----------
+  const hipL = P(L.hip);
+  const restore = fitRigToPoints(rig, {
+    hip: pair(L.hip), knee: pair(L.knee), ankle: pair(L.ankle), shoulder: pair(L.shoulder), elbow: pair(L.elbow), palm: pair(L.palm),
+    waist: P(L.waist), neck: P(L.neck),
+  });
 
   // ---------- 3. bone segments (rig space, bind pose) and skin weights ----------
   const wp = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
@@ -186,8 +212,6 @@ export function skinToRig(rig: CharacterRig, srcGeo: THREE.BufferGeometry, mater
   rig.skinned = mesh;
 
   // back to the rig's own rest pose (arms down) and the caller's transform
-  rig.shoulderL.rotation.z = 0.12; rig.shoulderR.rotation.z = -0.12;
-  rig.root.position.copy(saved.p); rig.root.quaternion.copy(saved.q); rig.root.scale.copy(saved.s);
-  rig.root.updateMatrixWorld(true);
+  restore();
   return mesh;
 }

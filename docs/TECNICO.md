@@ -97,7 +97,23 @@ tests/                    testes (ciclos, inventário, fabricação, progressão
 - **Luzes novas:** o número de luzes muda o shader de todos os materiais, então fogueiras montadas usam um *pool* fixo de
   luzes (`FireSystem`), e a tocha e o Lume dividem uma única luz que segue o jogador.
 
-### Personagem importado sem esqueleto (explorador do Meshy)
+### Explorador com esqueleto (Meshy + Mixamo) — `entities/mixamoBody.ts`
+
+`public/models/personagem/explorador-rig.glb` tem o esqueleto Mixamo (42 ossos) e 5 animações: parado (2), andar,
+correr e nadar. Ele foi montado com `tools/personagem-glb.cjs` a partir do GLB animado do Meshy (que vem sem textura):
+põe as texturas do modelo "texture" (mesmos UVs), guarda só as rotações e a altura do quadril, e reempacota (1,65 MB).
+
+- **Andar/correr/parado/nadar** vêm das animações, misturadas pela velocidade. A velocidade natural de cada animação é
+  medida ao carregar (quanto o pé apoiado escorrega por segundo) e o ritmo acompanha a velocidade do jogador.
+- **Todo o resto** (golpes, mira, bloqueio, assobio, rolamento, pulo, agachar, montar, sentar) continua vindo do
+  `CharacterRig`, que segue rodando invisível. A cada quadro as rotações das articulações dele são copiadas para os
+  ossos Mixamo, em relação à pose de ligação de cada um (`ossoMundo = juntaRig · juntaRigRepouso⁻¹ · ossoLigação`),
+  e misturadas por cima das animações. Ações de braço só pegam tronco, cabeça e braços: as pernas continuam correndo.
+- As articulações do rig são posicionadas nos próprios ossos (`fitRigToPoints`), e as mãos do rig passam a ser filhas
+  das mãos do esqueleto, então ferramentas, tocha, escudo e arco seguem as animações.
+- Ordem de reserva: com esqueleto → modelo estático com pesos gerados por código (abaixo) → boneco procedural.
+
+### Personagem importado sem esqueleto (reserva)
 
 O GLB do Meshy é uma "estátua" em pose A, sem ossos nem animações. Em vez de gerar esqueleto e animações fora do jogo,
 `skinnedModel.ts` liga o modelo aos grupos de articulação do `CharacterRig` (quadril, coluna, cabeça, pernas, joelhos,

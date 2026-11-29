@@ -10,6 +10,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
   túnica com listras, bolsa de couro, bermuda verde e sandálias), com textura pintada. Ele usa as mesmas animações de
   antes (andar, correr, pular, nadar, golpes, rolar, mirar com o arco, montar), também no rosto da ficha e no inventário.
   Se o arquivo não carregar, o personagem antigo feito por código aparece no lugar.
+- **Explorador com esqueleto:** andar, correr, ficar parado e nadar agora usam as animações feitas no Meshy (muito
+  mais naturais). Golpes, mira, bloqueio, rolamento, pulo, montaria e assobio continuam com as animações do jogo,
+  misturadas por cima: dá para correr e golpear ao mesmo tempo. As ferramentas ficam presas nas mãos de verdade.
 - **Assobio para chamar o cavalo:** ao apertar B o personagem leva os dedos à boca e assobia ("fiu-fiuuu").
 - **Roda de itens (segure F):** ferramentas e armas em volta de uma roda e duas **curas** embaixo; o mouse (ou o
   analógico direito) aponta, soltar o F escolhe. O mundo fica em câmera lenta enquanto a roda está aberta. Um toque
