@@ -6,6 +6,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 ## [Não lançado] — Roda de itens, rosto ao vivo, explorador novo e correções
 
 ### Adicionado
+- **Manuella nova:** a irmã mais velha, no curral, agora é o modelo 3D feito no Meshy, um pouco mais alta que o explorador (cabelo cacheado com faixa, colete roxo,
+  bermuda cargo e botas). Ela continua acenando quando você chega e virando para conversar.
 - **Explorador novo:** o personagem do jogador agora é o modelo 3D feito no Meshy (igual à capa: cabelo espetado,
   túnica com listras, bolsa de couro, bermuda verde e sandálias), com textura pintada. Ele usa as mesmas animações de
   antes (andar, correr, pular, nadar, golpes, rolar, mirar com o arco, montar), também no rosto da ficha e no inventário.

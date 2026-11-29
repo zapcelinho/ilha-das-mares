@@ -110,6 +110,9 @@ põe as texturas do modelo "texture" (mesmos UVs), guarda só as rotações e a 
   `CharacterRig`, que segue rodando invisível. A cada quadro as rotações das articulações dele são copiadas para os
   ossos Mixamo, em relação à pose de ligação de cada um (`ossoMundo = juntaRig · juntaRigRepouso⁻¹ · ossoLigação`),
   e misturadas por cima das animações. Ações de braço só pegam tronco, cabeça e braços: as pernas continuam correndo.
+- **Outros personagens:** a lista `MODELS` define cada modelo (arquivo, altura, caixa da mochila opcional);
+  `loadRigModel(chave)` carrega no início e `useRigModel(chave, rig)` veste um `CharacterRig`. A Manuella
+  (`manuella-rig.glb`, 44 ossos) usa isso: parada e acenando, a pose vem do rig procedural dela (escala 1,03: irmã mais velha, um pouco mais alta que o jogador).
 - As articulações do rig são posicionadas nos próprios ossos (`fitRigToPoints`), e as mãos do rig passam a ser filhas
   das mãos do esqueleto, então ferramentas, tocha, escudo e arco seguem as animações.
 - A mochila vinha com pesos automáticos nos braços e na cabeça (achatava com os braços para cima): os vértices atrás
