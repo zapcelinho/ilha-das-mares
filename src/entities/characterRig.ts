@@ -31,7 +31,7 @@ export interface AnimInput {
 }
 
 /** Soft rim light tinted by the sun/moon colour: characters read clearly against the scenery. */
-function addRim(m: THREE.MeshStandardMaterial) {
+export function addRim(m: THREE.MeshStandardMaterial) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uSunCol = lightUniforms.uSunCol;
     sh.fragmentShader = sh.fragmentShader
@@ -83,6 +83,12 @@ export class CharacterRig {
   readonly handR = new THREE.Group();
   readonly handL = new THREE.Group();
   private bag: THREE.Group | null = null;
+  /** leg segment lengths used by the ground-contact solver (an imported model sets its own) */
+  readonly legs = { thigh: THIGH, shin: SHIN, ankleH: ANKLE_H };
+  /** the meshes built by the constructor (removed when an imported model replaces them) */
+  readonly procedural: THREE.Object3D[] = [];
+  /** set when an imported skinned model replaces the procedural body (see skinnedModel.ts) */
+  skinned: THREE.SkinnedMesh | null = null;
   private phase = 0;
   private time = 0;
   private sm = { lean: 0, crouch: 0, swim: 0, air: 0, blink: 0, run: 0, move: 0, bodyY: 0.55, land: 0 };
@@ -320,12 +326,17 @@ export class CharacterRig {
     this.headMeshes.push(...hairParts);
     this.root.scale.setScalar(look.scale);
     mergeStaticChildren(this.root);
+    this.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) this.procedural.push(o); });
   }
 
-  setHeadVisible(v: boolean) { this.head.visible = v; }
+  setHeadVisible(v: boolean) {
+    this.head.visible = v;
+    // a skinned head can't be hidden with `visible`: collapse its vertices into the neck instead
+    if (this.skinned) this.head.scale.setScalar(v ? 1 : 1e-4);
+  }
 
   /** Height of the sole below the hip for a leg pose (thigh angle a, knee bend k). */
-  private static legDrop(a: number, k: number) { return THIGH * Math.cos(a) + SHIN * Math.cos(a + k) + ANKLE_H; }
+  private legDrop(a: number, k: number) { const l = this.legs; return l.thigh * Math.cos(a) + l.shin * Math.cos(a + k) + l.ankleH; }
 
   animate(dt: number, a: AnimInput) {
     this.time += dt;
@@ -516,12 +527,12 @@ export class CharacterRig {
     }
 
     // ---------- ground contact: the lower foot touches the ground, so bent knees lower the hips ----------
-    const dropL = CharacterRig.legDrop(legLx, kneeL), dropR = CharacterRig.legDrop(legRx, kneeR);
+    const dropL = this.legDrop(legLx, kneeL), dropR = this.legDrop(legRx, kneeR);
     const support = Math.max(dropL, dropR);
     // running has a short flight phase: lift a little at mid-stride
     const flight = run * moving * Math.max(0, Math.cos(2 * p)) * 0.035;
     let bodyY = support - LEG_TOP + flight;
-    if (sm.air > 0.01) bodyY = bodyY * (1 - sm.air) + (THIGH + SHIN + ANKLE_H - LEG_TOP) * sm.air;
+    if (sm.air > 0.01) bodyY = bodyY * (1 - sm.air) + (this.legs.thigh + this.legs.shin + this.legs.ankleH - LEG_TOP) * sm.air;
     if (bodyYOverride !== null) bodyY = bodyYOverride;
     sm.bodyY = damp(sm.bodyY, bodyY, 22, dt);
 

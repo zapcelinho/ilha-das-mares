@@ -3,9 +3,13 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e numeração [SemVer](https://semver.org/lang/pt-BR/):
 `MAIOR.MENOR.CORREÇÃO`. Enquanto o jogo estiver em protótipo, a versão fica em `0.x`.
 
-## [Não lançado] — Roda de itens, rosto ao vivo e correções
+## [Não lançado] — Roda de itens, rosto ao vivo, explorador novo e correções
 
 ### Adicionado
+- **Explorador novo:** o personagem do jogador agora é o modelo 3D feito no Meshy (igual à capa: cabelo espetado,
+  túnica com listras, bolsa de couro, bermuda verde e sandálias), com textura pintada. Ele usa as mesmas animações de
+  antes (andar, correr, pular, nadar, golpes, rolar, mirar com o arco, montar), também no rosto da ficha e no inventário.
+  Se o arquivo não carregar, o personagem antigo feito por código aparece no lugar.
 - **Roda de itens (segure F):** ferramentas e armas em volta de uma roda e duas **curas** embaixo; o mouse (ou o
   analógico direito) aponta, soltar o F escolhe. O mundo fica em câmera lenta enquanto a roda está aberta. Um toque
   rápido em F usa a cura 1. No celular, tocar no indicador de baixo abre a roda; no controle, segure RB.

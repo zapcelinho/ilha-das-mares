@@ -70,7 +70,8 @@ src/
                           environment (sol, lua, névoa, clima), cycles (dia, lua, marés — puro), collision,
                           scatter (distribuição e instancing), decor, structures (ruínas, acampamento, píer, porta),
                           sanctuary (Santuário Celeste do Capítulo II: ilha flutuante, pilares, barreira, núcleo)
-  entities/               characterRig (personagem procedural + animação + luz de contorno), player (inclui a tocha),
+  entities/               characterRig (personagem procedural + animação + luz de contorno), skinnedModel (modelo do
+                          explorador feito no Meshy, "vestido" no rig procedural), player (inclui a tocha),
                           crab (IA, também usada pela Sentinela de Cristal), npc, fauna, toolModels
   gameplay/               items e receitas (+ ajuste das fogueiras em FIRE), inventory, progression, quests,
                           resources (nós coletáveis), fires (fogueiras com lenha finita, maré apaga, luzes em pool),
@@ -95,6 +96,23 @@ tests/                    testes (ciclos, inventário, fabricação, progressão
   `Game.castAbility()`. A barra de habilidades e o painel J se montam sozinhos.
 - **Luzes novas:** o número de luzes muda o shader de todos os materiais, então fogueiras montadas usam um *pool* fixo de
   luzes (`FireSystem`), e a tocha e o Lume dividem uma única luz que segue o jogador.
+
+### Personagem importado sem esqueleto (explorador do Meshy)
+
+O GLB do Meshy é uma "estátua" em pose A, sem ossos nem animações. Em vez de gerar esqueleto e animações fora do jogo,
+`skinnedModel.ts` liga o modelo aos grupos de articulação do `CharacterRig` (quadril, coluna, cabeça, pernas, joelhos,
+pés, ombros e cotovelos), que viram os "ossos" de um `SkinnedMesh`:
+
+1. As articulações foram **medidas no modelo** (`EXPLORER_LANDMARKS`, em unidades do GLB) e o rig é montado nelas;
+   o comprimento das pernas vai para `rig.legs` (o pé continua tocando o chão nas animações).
+2. Pose de ligação: o rig parado com os braços abertos no mesmo ângulo da pose A do modelo.
+3. Pesos por vértice: distância até cada osso dividida pela grossura do membro, os 4 maiores. Duas regras corrigem os
+   casos difíceis: o que fica para fora do tronco na altura dos braços é só do braço (as mãos encostam no quadril na
+   pose A) e a bolsa é só do quadril.
+4. Esconder a cabeça (câmera colada) encolhe o osso da cabeça, já que um `SkinnedMesh` não esconde partes.
+
+Para trocar o modelo: medir as articulações de novo (fatias do modelo em Y) e conferir em `previa-meshy.html`
+(só no `npm run dev`), que mostra o personagem em 9 poses. Se o GLB não carregar, o corpo procedural continua.
 
 ## Desempenho
 
