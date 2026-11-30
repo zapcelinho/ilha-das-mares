@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp, damp, smoothstep, TAU } from '../core/math';
 import { atmosphereAt, type AtmoState } from './atmosphere';
 import { hourOf, isNight, moonPhase, sunElevation, tideAmplitude, tideLevel } from './cycles';
-import { Sky, buildClouds, buildDistantScenery, cloudUniforms, hazeUniforms } from './sky';
+import { Sky, buildClouds, cloudUniforms, hazeUniforms } from './sky';
 import { terrainUniforms } from './terrain';
 import type { Water } from './water';
 import { lightUniforms, windUniforms } from '../render/materials';
@@ -13,7 +13,6 @@ export class Environment {
   readonly hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1);
   readonly sky = new Sky();
   readonly clouds = buildClouds();
-  readonly distant = buildDistantScenery();
   readonly fog = new THREE.FogExp2(0xffffff, 0.0032);
   readonly atmo: AtmoState = atmosphereAt(0.5);
   readonly sunDir = new THREE.Vector3();
@@ -39,7 +38,7 @@ export class Environment {
     sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 300;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.04;
-    scene.add(this.sun, this.sun.target, this.hemi, this.sky.mesh, this.clouds, this.distant);
+    scene.add(this.sun, this.sun.target, this.hemi, this.sky.mesh, this.clouds);
     scene.fog = this.fog;
     // rain streaks around the camera
     const N = 2200;

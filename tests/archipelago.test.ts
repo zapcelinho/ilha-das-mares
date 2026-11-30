@@ -4,6 +4,7 @@ import { CHUNK_M, heightAt, islandHeight, worldHeight } from '../src/world/terra
 import { isleSpots } from '../src/world/isleLife';
 import { CollisionWorld } from '../src/world/collision';
 import { POI } from '../src/world/layout';
+import { continentHeight } from '../src/world/continents';
 
 describe('arquipélago sem fim', () => {
   it('é determinístico: a mesma célula sempre tem a mesma ilha', () => {
@@ -13,9 +14,19 @@ describe('arquipélago sem fim', () => {
     expect(isleAt(-37, 41)?.name).toBe(isleAt(-37, 41)?.name);
   });
 
-  it('existem ilhas em todas as direções, inclusive muito longe', () => {
-    for (const [x, z] of [[2000, 0], [-2000, 0], [0, 2000], [0, -2000], [9000, -7000]]) {
-      expect(islesNear(x, z, 2).length).toBeGreaterThan(4);
+  it('existem ilhas no mar em todas as direções, inclusive muito longe (o norte agora é o continente)', () => {
+    for (const [x, z] of [[2000, 0], [-2000, 0], [0, 2000], [1500, 900], [-1500, 900]]) {
+      expect(islesNear(x, z, 2).length).toBeGreaterThan(2);
+    }
+    let far = 0;
+    for (const [x, z] of [[9000, -7000], [-8000, 6000], [7000, 8000], [-9000, -5000]]) far += islesNear(x, z, 3).length;
+    expect(far).toBeGreaterThan(3);
+  });
+
+  it('nenhuma ilha nasce em cima de um continente', () => {
+    for (let j = -14; j <= 14; j++) for (let i = -14; i <= 14; i++) {
+      const s = isleAt(i, j);
+      if (s) expect(continentHeight(s.x, s.z)).toBeLessThan(-8);
     }
   });
 

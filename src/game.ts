@@ -9,6 +9,8 @@ import { CollisionWorld } from './world/collision';
 import { heightAt, surfaceAt, terrainUniforms } from './world/terrain';
 import { WorldStream } from './world/worldStream';
 import { IsleLife } from './world/isleLife';
+import { ContinentLife } from './world/continentLife';
+import { contRegionAt } from './world/continents';
 import { isleOf } from './world/archipelago';
 import { GrassField } from './world/grass';
 import { Archery, BOW } from './gameplay/archery';
@@ -170,6 +172,8 @@ export class Game {
   grass!: GrassField;
   readonly world = new WorldStream();
   isleLife!: IsleLife;
+  /** trees, rocks and plants of the continents near the player */
+  contLife!: ContinentLife;
   readonly archery = new Archery();
   manuella!: Manuella;
   horse!: Horse;
@@ -240,6 +244,7 @@ export class Game {
     this.pick = new PickHighlight(this.hud.root);
     this.scene.add(this.pick.group);
     this.isleLife = new IsleLife(this.resources);
+    this.contLife = new ContinentLife(this.resources);
     const decor = buildDecor(this.collision, q.vegetationDensity);
     this.decorGlow = decor.glowMat;
     this.scene.add(decor.group);
@@ -2353,7 +2358,7 @@ export class Game {
     // stream the endless world around the player (in the sky sanctuary, around the spot below it)
     const jumped = this.world.update(p.pos.x, p.pos.z);
     this.isleLife.update(p.pos.x, p.pos.z, this.time, jumped);
-    this.env.distant.position.set(this.camera.position.x, 0, this.camera.position.z);
+    this.contLife.update(p.pos.x, p.pos.z, this.time, jumped);
     this.resources.update(dt, this.time, night, p.pos);
     this.particles.update(dt, (x, z) => this.groundY(x, z));
     this.grass.mesh.visible = !this.inSky;
@@ -2479,7 +2484,7 @@ export class Game {
     const home = REGIONS.find((rg) => Math.hypot(p.x - rg.center[0], p.z - rg.center[1]) < rg.radius);
     // beyond the starting island: the procedural islands of the archipelago
     const isle = home ? null : isleOf(p.x, p.z, 0.95);
-    const r = home ?? (isle ? { id: isle.id, name: isle.name, subtitle: isle.subtitle } : undefined);
+    const r = home ?? (isle ? { id: isle.id, name: isle.name, subtitle: isle.subtitle } : contRegionAt(p.x, p.z) ?? undefined);
     const id = r?.id ?? '';
     if (id && id !== this.currentRegion) {
       if (!this.discovered.has(id)) {
