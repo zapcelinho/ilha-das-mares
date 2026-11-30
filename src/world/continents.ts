@@ -5,6 +5,7 @@
 import { Noise2D } from '../core/noise';
 import { clamp, distToPolyline, lerp, smoothstep } from '../core/math';
 import { WORLD } from './layout';
+import { VOLCANO, carveWater, knownPlaceAt, knownWeights, volcanoHeight } from './knownWorld';
 
 export type ContBiome = 'campo' | 'floresta' | 'deserto' | 'gelo' | 'montanha';
 
@@ -69,15 +70,29 @@ export function climate(x: number, z: number): { temp: number; moist: number } {
 export const mountainness = (x: number, z: number) =>
   smoothstep(0.12, 0.42, nK.fbm(x / 1700 - 2.3, z / 1700 + 8.1, 3) * 1.4) * smoothstep(900, 1500, Math.hypot(x, z + 300));
 
+/** 1 on the hand-drawn home continent (knownWorld.ts), 0 on the procedural rest of the world */
+export function homeK(x: number, z: number): number {
+  const hc = CONT.home;
+  return smoothstep(1.25, 1.0, Math.hypot((x - hc.x) / hc.rx, (z - hc.z) / hc.rz));
+}
+
 export interface BiomeWeights { gelo: number; deserto: number; montanha: number; floresta: number }
 export function biomeWeights(x: number, z: number): BiomeWeights {
+  const k = homeK(x, z);
+  if (k >= 1) return knownWeights(x, z);
   const { temp, moist } = climate(x, z);
-  return {
+  const w = {
     gelo: smoothstep(-0.22, -0.36, temp),
     deserto: smoothstep(0.22, 0.36, temp) * smoothstep(0.1, -0.06, moist),
     montanha: mountainness(x, z),
     floresta: smoothstep(0.1, 0.3, moist),
   };
+  if (k > 0) {
+    const kw = knownWeights(x, z);
+    w.gelo = lerp(w.gelo, kw.gelo, k); w.deserto = lerp(w.deserto, kw.deserto, k);
+    w.montanha = lerp(w.montanha, kw.montanha, k); w.floresta = lerp(w.floresta, kw.floresta, k);
+  }
+  return w;
 }
 
 /** the biome at a point of a continent (the strongest one; "campo" when nothing stands out) */
@@ -94,7 +109,10 @@ export function biomeAt(x: number, z: number): ContBiome {
 export function continentHeight(x: number, z: number): number {
   const c = continentalness(x, z);
   if (c < -0.3) return -Infinity;
-  if (c < 0) return lerp(-14, -1.2, smoothstep(-0.3, 0, c)); // the continental shelf
+  if (c < 0) { // the continental shelf (the river mouth cuts through it too)
+    const shelf = lerp(-14, -1.2, smoothstep(-0.3, 0, c));
+    return homeK(x, z) > 0 ? carveWater(x, z, shelf) : shelf;
+  }
   const beach = smoothstep(0, 0.05, c), inland = smoothstep(0.03, 0.28, c);
   let h = lerp(-1.2, 2.5, beach);
   const w = biomeWeights(x, z);
@@ -104,7 +122,9 @@ export function continentHeight(x: number, z: number): number {
   // mountain ranges: sharp ridged peaks with snow above ~50 m
   if (w.montanha > 0) {
     const ridge = 1 - Math.abs(nR.fbm(x / 700, z / 700, 4) * 1.6);
-    h += inland * w.montanha * (clamp(ridge, 0, 1) ** 2.2 * 85 + 6);
+    // no ridges on the volcano: its own cone takes over
+    const notVolcano = smoothstep(VOLCANO.r * 0.85, VOLCANO.r * 1.3, Math.hypot(x - VOLCANO.x, z - VOLCANO.z));
+    h += inland * w.montanha * (clamp(ridge, 0, 1) ** 2.2 * 85 * notVolcano + 6);
   }
   // deserts: long dunes
   if (w.deserto > 0) {
@@ -113,6 +133,12 @@ export function continentHeight(x: number, z: number): number {
   }
   // ice lands: a raised, gentle plateau
   if (w.gelo > 0) h += inland * w.gelo * 3.5;
+  // the hand-drawn landmarks: the volcano's cone, the lake and the tidal river
+  if (homeK(x, z) > 0) {
+    const vh = volcanoHeight(x, z);
+    if (vh > h) h = vh;
+    h = carveWater(x, z, h);
+  }
   return h;
 }
 
@@ -159,6 +185,7 @@ const NAME_CELL = 900;
 export function contRegionAt(x: number, z: number): { id: string; name: string; subtitle: string } | null {
   if (continentBlend(x, z) < 0.99 || continentalness(x, z) < 0.02) return null;
   if (z > -820 && distToPolyline(x, z, CONT.neck) < CONT.neckWidth * 1.6) return { id: 'cont_istmo', name: 'Istmo do Norte', subtitle: 'a terra que liga a ilha ao continente' };
+  if (homeK(x, z) > 0.6) { const k = knownPlaceAt(x, z); if (k) return { id: k.id, name: k.name, subtitle: k.subtitle }; }
   const b = biomeAt(x, z);
   const ci = Math.floor(x / NAME_CELL), cj = Math.floor(z / NAME_CELL);
   let h = Math.imul(ci, 0x27d4eb2d) ^ Math.imul(cj, 0x165667b1) ^ (b.length * 7919);

@@ -4,28 +4,44 @@ import { range, rng } from '../core/math';
 import type { ResSpot, ResourceSystem, ResType } from '../gameplay/resources';
 import { biomeAt, continentalness, continentBlend, type ContBiome } from './continents';
 import { WORLD } from './layout';
+import { volcanoWeight } from './knownWorld';
 import { worldHeight } from './terrain';
 
 export const TILE = 96;
 
-/** Chance per 5 m grid point of each resource, by biome ('beach' = the sandy shore of any biome). */
-const RULES: Record<ContBiome | 'beach', [ResType, number][]> = {
-  campo: [['capim', 0.07], ['arbusto', 0.03], ['arvore', 0.035], ['pedrinha', 0.012], ['rocha', 0.006]],
-  floresta: [['arvore', 0.16], ['arbusto', 0.04], ['capim', 0.03], ['galho', 0.008], ['pedrinha', 0.008]],
-  deserto: [['rocha', 0.012], ['pedrinha', 0.02], ['arbusto', 0.008], ['galho', 0.004], ['cobre', 0.003]],
-  gelo: [['arvore', 0.006], ['rocha', 0.025], ['pedrinha', 0.025], ['ferro', 0.002]],
-  montanha: [['rocha', 0.05], ['pedrinha', 0.03], ['cobre', 0.012], ['ferro', 0.006], ['arvore', 0.015]],
+/** Chance per 5 m grid point of each resource, by biome ('beach' = the sandy shore, 'beachCold' = pebbles of the cold coasts). */
+const RULES: Record<ContBiome | 'beach' | 'beachCold', [ResType, number][]> = {
+  campo: [['capim', 0.07], ['arbusto', 0.03], ['arvore', 0.03], ['pinheiro', 0.004], ['pedrinha', 0.012], ['rocha', 0.006]],
+  floresta: [['arvore', 0.12], ['pinheiro', 0.04], ['arbusto', 0.04], ['capim', 0.03], ['galho', 0.008], ['pedrinha', 0.008]],
+  deserto: [['cacto', 0.022], ['arbusto_seco', 0.02], ['rocha', 0.012], ['pedrinha', 0.02], ['galho', 0.003], ['cobre', 0.003]],
+  gelo: [['pinheiro', 0.05], ['arbusto_seco', 0.008], ['rocha', 0.025], ['pedrinha', 0.025], ['ferro', 0.002]],
+  montanha: [['rocha', 0.05], ['pinheiro', 0.03], ['pedrinha', 0.03], ['cobre', 0.012], ['ferro', 0.006]],
   beach: [['concha', 0.012], ['galho', 0.012], ['palmeira', 0.008], ['pedrinha', 0.006]],
+  beachCold: [['concha', 0.006], ['galho', 0.014], ['pedrinha', 0.02], ['arbusto_seco', 0.004]],
 };
 /** tree models (see ResourceSystem: round ×3, umbrella ×2, tall) each biome prefers */
 const TREES: Record<ContBiome, number[]> = { campo: [0, 1, 3], floresta: [0, 1, 2, 5], deserto: [4], gelo: [5], montanha: [5, 2] };
 const SCALE: Partial<Record<ResType, [number, number]>> = {
   arvore: [0.85, 1.35], palmeira: [0.85, 1.15], rocha: [0.9, 1.8], pedrinha: [0.8, 1.2], cobre: [0.9, 1.2], ferro: [0.9, 1.2],
   capim: [0.9, 1.3], arbusto: [0.9, 1.3], concha: [0.9, 1.3], galho: [0.9, 1.2],
+  pinheiro: [0.8, 1.3], cacto: [0.8, 1.25], arbusto_seco: [0.8, 1.3],
 };
 const HEIGHT: Partial<Record<ResType, [number, number]>> = {
   concha: [-1.2, 1.6], galho: [0.4, 60], palmeira: [1.3, 6], arvore: [2.8, 46], arbusto: [2.8, 46], capim: [2.8, 46],
+  pinheiro: [2.6, 62], cacto: [2.6, 40], arbusto_seco: [1.2, 60],
 };
+const UPRIGHT = new Set<ResType>(['arvore', 'palmeira', 'arbusto', 'pinheiro', 'cacto']);
+
+/** Which model of a type: snowy pines in the cold and up high, pale-lilac dry bushes in the cold. */
+export function variantFor(type: ResType, biome: ContBiome, h: number, v: number): number {
+  const cold = biome === 'gelo' || h > 34 || (biome === 'montanha' && h > 22);
+  if (type === 'arvore') { const t = TREES[biome]; return t[Math.floor(v * t.length)]; }
+  if (type === 'pinheiro' || type === 'arbusto_seco') return (cold ? 0 : 2) + Math.floor(v * 2);
+  // no moss on the desert and snow rocks (models appended after the island's: rocha 4–9, pedrinha 3–8)
+  if ((type === 'rocha' || type === 'pedrinha') && (biome === 'deserto' || biome === 'gelo')) return (type === 'rocha' ? 4 : 3) + (biome === 'gelo' ? 3 : 0) + Math.floor(v * 3);
+  if (type === 'pedrinha') return Math.floor(v * 3);
+  return Math.floor(v * 4);
+}
 
 const tileHash = (ti: number, tj: number) => {
   let h = Math.imul(ti | 0, 0x27d4eb2d) ^ Math.imul(tj | 0, 0x165667b1) ^ Math.imul(WORLD.seed + 77, 0x9e3779b1);
@@ -57,18 +73,21 @@ export function tileSpots(ti: number, tj: number): ResSpot[] {
     const e = 0.8, hx = worldHeight(x + e, z), hz = worldHeight(x, z + e);
     const ny = e / Math.hypot(h - hx, e, h - hz);
     const biome = biomeAt(x, z);
-    const list = h < 2.6 && biome !== 'deserto' ? RULES.beach : RULES[biome];
+    const volc = volcanoWeight(x, z);
+    const list = h < 2.6 && biome !== 'deserto' ? (biome === 'gelo' ? RULES.beachCold : RULES.beach) : RULES[biome];
     let acc = 0;
     for (const [type, p] of list) {
       acc += p;
       if (pick >= acc) continue;
       const hr = HEIGHT[type];
       if (hr && (h < hr[0] || h > hr[1])) break;
-      if ((type === 'arvore' || type === 'palmeira' || type === 'arbusto') && ny < 0.82) break;
+      // on the volcano only stone and ore (and few of them high up)
+      if (volc > 0.4 && type !== 'rocha' && type !== 'pedrinha' && type !== 'cobre' && type !== 'ferro') break;
+      if (UPRIGHT.has(type) && ny < 0.82) break;
       if (type !== 'rocha' && type !== 'pedrinha' && type !== 'cobre' && type !== 'ferro' && ny < 0.7) break;
       const sc = SCALE[type] ?? [1, 1];
-      const trees = TREES[biome];
-      const variant = type === 'arvore' ? trees[Math.floor(v * trees.length)] : Math.floor(v * 4);
+      // bare lilac stone on the volcano (the cold set of rocks, no moss)
+      const variant = volc > 0.4 && (type === 'rocha' || type === 'pedrinha') ? variantFor(type, 'gelo', h, v) : variantFor(type, biome, h, v);
       out.push({ type, x, y: h, z, rot, scale: range(() => k, sc[0], sc[1]), variant });
       break;
     }

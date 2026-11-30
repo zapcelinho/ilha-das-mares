@@ -4,7 +4,7 @@ export type ItemId =
   | 'machado' | 'picareta' | 'porrete' | 'lanca' | 'tonico' | 'bandagem' | 'amuleto'
   | 'lenha' | 'tocha' | 'fogueira_madeira' | 'fogueira_pedra' | 'nucleo'
   | 'escudo' | 'vara' | 'peixe' | 'peixe_assado'
-  | 'arco' | 'flecha' | 'couro' | 'seda' | 'gibao' | 'escama' | 'bancada';
+  | 'arco' | 'flecha' | 'couro' | 'seda' | 'gibao' | 'escama' | 'bancada' | 'figo_cacto';
 
 export interface ItemDef {
   id: ItemId; name: string; desc: string; /** <img> markup filled at load by ui/icons.ts (3D-rendered) */ icon: string; kind: 'recurso' | 'ferramenta' | 'consumivel' | 'especial' | 'construcao';
@@ -42,6 +42,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   seda: { id: 'seda', name: 'Seda de aranha', desc: 'Fio fino e muito resistente das aranhas do penhasco.', icon: '', kind: 'recurso' },
   escama: { id: 'escama', name: 'Escama de dragão', desc: 'Dura como pedra e ainda morna. Prova de que você venceu o dragão da caverna.', icon: '', kind: 'especial' },
   bancada: { id: 'bancada', name: 'Bancada portátil', desc: 'Clique para montar à sua frente e fabricar em qualquer lugar. Depois, na própria bancada, guarde-a de volta na mochila.', icon: '', kind: 'construcao' },
+  figo_cacto: { id: 'figo_cacto', name: 'Figo de cacto', desc: 'Fruta rosada do deserto, cheia de água. Recupera um pouco de vida.', icon: '', kind: 'consumivel', heal: 18 },
   gibao: { id: 'gibao', name: 'Gibão de couro', desc: 'Roupa de couro costurada com seda: você recebe 20% menos dano.', icon: '', kind: 'especial' },
 };
 

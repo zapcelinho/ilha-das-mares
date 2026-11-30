@@ -26,6 +26,8 @@ export interface SaveData {
   wheel?: ({ t: 'tool' | 'item'; id: string } | null)[];
   /** portable workbenches the player has set down in the world */
   benches?: { x: number; z: number; yaw: number }[];
+  /** explored 100 m cells "i,j" (the big map hides the rest under clouds) */
+  explored?: string[];
 }
 
 const KEY = 'ilha-das-mares:save:v1';

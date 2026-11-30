@@ -4,8 +4,9 @@ import { clamp, distToPolyline, distToSegment, lerp, smoothstep } from '../core/
 import { DRAGON_CAVE, PATHS, POI, TIDE_POOLS, WORLD } from './layout';
 import { ARCHI, archipelagoHeight, isleOf, oceanFloor, type Biome, type Isle } from './archipelago';
 import { biomeWeights, continentalness, continentBlend, continentHeight, neckHeight } from './continents';
+import { VOLCANO, volcanoWeight } from './knownWorld';
 
-export type Surface = 'sand' | 'grass' | 'rock' | 'path' | 'water' | 'stone' | 'wood';
+export type Surface = 'sand' | 'grass' | 'rock' | 'path' | 'water' | 'stone' | 'wood' | 'snow';
 
 const n = new Noise2D(WORLD.seed);
 const n2 = new Noise2D(WORLD.seed + 11);
@@ -184,6 +185,7 @@ const CPAL = {
   desert: C(0xf0cb92), desertLight: C(0xf8dfb0), desertRed: C(0xe6a979),
   snow: C(0xf1f2f8), snowShade: C(0xd8d4ea), pebble: C(0xc8c2cf),
   rock: C(0xb3a7b8), rockHigh: C(0xc9c0cf),
+  basalt: C(0x6e6074), ash: C(0x9a8f9c), ashLight: C(0xb9aeb6), ember: C(0xd8704e),
 };
 const tmpC = new THREE.Color();
 function contColor(x: number, z: number, h: number, ny: number): THREE.Color {
@@ -209,6 +211,16 @@ function contColor(x: number, z: number, h: number, ny: number): THREE.Color {
   if (rockT > 0) {
     tmpRock.copy(CPAL.rock).lerp(v > 0 ? PAL.rockLight : PAL.rockDark, Math.abs(v));
     tmp.lerp(tmpRock, rockT * (1 - w.gelo * 0.5));
+  }
+  // the volcano: dark lilac basalt and grey ash (never black), a warm glow of embers down in the crater
+  const vw = volcanoWeight(x, z);
+  if (vw > 0) {
+    tmpC.copy(CPAL.basalt).lerp(CPAL.ash, clamp(0.5 + v * 0.6, 0, 1) * 0.55);
+    if (h > 60) tmpC.lerp(CPAL.ashLight, smoothstep(60, 95, h) * 0.5);
+    tmp.lerp(tmpC, vw);
+    const dc = Math.hypot(x - VOLCANO.x, z - VOLCANO.z);
+    if (dc < VOLCANO.rim * 0.8) tmp.lerp(CPAL.ember, smoothstep(VOLCANO.rim * 0.8, VOLCANO.rim * 0.35, dc) * 0.75);
+    return tmp;
   }
   const snowCap = smoothstep(44, 56, h + v * 4);
   if (snowCap > 0) tmp.lerp(tmpC.copy(CPAL.snow).lerp(CPAL.snowShade, clamp(0.4 - v, 0, 1) * 0.6), snowCap * (ny > 0.55 ? 1 : 0.6));
@@ -241,7 +253,10 @@ export function surfaceAt(x: number, z: number, waterLevel: number): Surface {
   const isle = isleFor(x, z);
   if (onContinent(x, z, isle)) {
     const w = biomeWeights(x, z);
-    if (w.deserto > 0.5 || w.gelo > 0.5 || h < 2.6) return 'sand';
+    if (volcanoWeight(x, z) > 0.5) return 'rock';
+    if (h < 2.6) return w.gelo > 0.5 ? 'stone' : 'sand'; // cold coasts are pebbles
+    if (w.gelo > 0.5 || h > 50) return 'snow';
+    if (w.deserto > 0.5) return 'sand';
     return w.montanha > 0.5 && h > 20 ? 'rock' : 'grass';
   }
   if (!isle) for (const p of PATHS) if (distToPolyline(x, z, p) < 2.2) return 'path';
@@ -583,7 +598,7 @@ export function groundSample(x: number, z: number, out: Float32Array) {
   let d = smoothstep(sandLine + 0.1, sandLine + 0.9, h) * smoothstep(0.78, 0.9, ny);
   if (onContinent(x, z, isle)) {
     const w = biomeWeights(x, z);
-    d *= (1 - w.deserto) * (1 - w.gelo) * (1 - w.montanha * smoothstep(14, 30, h)) * (1 - smoothstep(40, 48, h));
+    d *= (1 - smoothstep(0.15, 0.55, w.deserto)) * (1 - smoothstep(0.15, 0.55, w.gelo)) * (1 - w.montanha * smoothstep(14, 30, h)) * (1 - smoothstep(40, 48, h));
   } else if (!isle) {
     if (d > 0) for (const p of PATHS) { const dp = distToPolyline(x, z, p); if (dp < 3) d *= smoothstep(1.2, 3, dp); }
     d *= smoothstep(9, 14, Math.hypot(x - POI.camp[0], z - POI.camp[1]));
@@ -593,4 +608,18 @@ export function groundSample(x: number, z: number, out: Float32Array) {
   d *= 0.75 + 0.25 * n2.noise(x * 0.05 + 3, z * 0.05);
   out[3] = clamp(d, 0, 1);
   out[4] = h;
+}
+
+/** What the illustrated map draws at a point: 0 small island / start island, 1 campo, 2 floresta, 3 deserto, 4 gelo,
+ *  5 montanha, 6 vulcão. (Only the land matters; the sea is decided by the height.) */
+export function mapBiomeAt(x: number, z: number): number {
+  const isle = isleFor(x, z);
+  if (!onContinent(x, z, isle)) return 0;
+  if (volcanoWeight(x, z) > 0.5) return 6;
+  const w = biomeWeights(x, z);
+  if (w.montanha > 0.55) return 5;
+  if (w.gelo > 0.5) return 4;
+  if (w.deserto > 0.5) return 3;
+  if (w.floresta > 0.5) return 2;
+  return 1;
 }

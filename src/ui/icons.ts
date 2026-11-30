@@ -163,6 +163,20 @@ function buildModel(id: IconId): THREE.Object3D {
       const thread = mesh(solid(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 4), 0xffffff)); thread.position.set(0.35, -0.3, 0); thread.rotation.z = 0.6; g.add(thread);
       break;
     }
+    case 'figo_cacto': {
+      // two pink prickly pears on a little green pad
+      const pad = mesh(paint(facet(new THREE.SphereGeometry(0.42, 8, 6), 3).scale(1, 1.15, 0.32), (_c, n) => new THREE.Color(0x5f9a5c).lerp(new THREE.Color(0x9cc278), Math.max(0, n.y) * 0.6 + Math.max(0, n.z) * 0.2)));
+      pad.position.set(-0.12, -0.12, -0.15); pad.rotation.z = 0.35;
+      g.add(pad);
+      [[0.12, 0.12, 0.12, 0.3], [-0.2, 0.26, 0.05, -0.25]].forEach(([x, y, z, rz]) => {
+        const f = mesh(paint(facet(new THREE.IcosahedronGeometry(0.22, 1), 9).scale(1, 1.3, 1), (_c, n) => new THREE.Color(0xd8506e).lerp(new THREE.Color(0xf7a2a8), Math.max(0, n.y * 0.5 + n.x * 0.3))), mat({ roughness: 0.45 }));
+        f.position.set(x, y, z); f.rotation.z = rz;
+        g.add(f);
+        const top = mesh(solid(new THREE.CylinderGeometry(0.06, 0.08, 0.05, 6), 0xf2d27a)); top.position.set(x - rz * 0.3, y + 0.28, z); top.rotation.z = rz;
+        g.add(top);
+      });
+      break;
+    }
     case 'gibao': {
       const leather = (c: number) => mat({ color: c, vertexColors: false });
       const body = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.34, 0.4, 0.75, 8, 1, true), 2, 0.01), leather(0x8a5634));

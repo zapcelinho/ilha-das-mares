@@ -62,7 +62,7 @@ export function isleSpots(s: Isle): ResSpot[] {
       if (hr && (h < hr[0] || h > hr[1])) break;
       if ((type === 'arvore' || type === 'palmeira' || type === 'arbusto') && ny < 0.82) break;
       const sc = SCALE[type] ?? [1, 1];
-      const variant = type === 'arvore' ? TREE_VARIANTS[s.biome][Math.floor(v * TREE_VARIANTS[s.biome].length)] : Math.floor(v * 4);
+      const variant = type === 'arvore' ? TREE_VARIANTS[s.biome][Math.floor(v * TREE_VARIANTS[s.biome].length)] : type === 'pedrinha' ? Math.floor(v * 3) : Math.floor(v * 4);
       // palms lean towards the sea (away from the island's center)
       const yaw = type === 'palmeira' ? -Math.atan2(x - s.x, z - s.z) + Math.PI / 2 + (rot - Math.PI) * 0.2 : rot;
       out.push({ type, x, y: h, z, rot: yaw, scale: range(() => k, sc[0], sc[1]), variant });

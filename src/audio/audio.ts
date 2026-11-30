@@ -177,6 +177,14 @@ export class AudioEngine {
       case 'path': this.burst(0.09, { freq: 1300, q: 1.2, gain: g * 0.9, kind: 'pink' }); break;
       case 'rock': case 'stone': this.burst(0.05, { freq: 2400, q: 2.5, gain: g * 0.9 }); this.tone(180 + Math.random() * 40, 0.05, { gain: g * 0.4, type: 'triangle' }); break;
       case 'wood': this.tone(140 + Math.random() * 30, 0.09, { gain: g * 0.9, type: 'triangle', filter: 900 }); this.burst(0.04, { freq: 1800, gain: g * 0.3 }); break;
+      case 'snow': {
+        // crunch: a dull thump and two quick grainy squeaks
+        const t = this.ctx?.currentTime ?? 0;
+        this.burst(0.09, { freq: 450, q: 0.9, gain: g * 0.8, kind: 'brown' });
+        this.burst(0.05, { freq: 3200, q: 1.6, gain: g * 0.45, kind: 'pink', when: t + 0.02 });
+        this.burst(0.06, { freq: 2500, q: 1.4, gain: g * 0.35, kind: 'pink', when: t + 0.07 });
+        break;
+      }
       case 'water': this.burst(0.22, { freq: 1100, q: 0.7, gain: g * 1.2, sweep: 0.5 }); break;
     }
   }
