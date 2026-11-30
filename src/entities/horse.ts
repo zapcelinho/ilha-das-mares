@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { clamp, damp } from '../core/math';
 import { fitHeight, prop, propClips } from '../render/assets';
 import type { CollisionWorld } from '../world/collision';
-import { normalAt } from '../world/terrain';
+import { heightAt, normalAt } from '../world/terrain';
+import { isSafeGround, nearestSafeGround } from '../gameplay/horseSafety';
 
 export interface RideInput { x: number; z: number; sprint: boolean; jump: boolean }
 
@@ -15,8 +16,10 @@ export const HORSE = {
   turnWalk: 3.4, turnGallop: 2.1,
   accel: 3.2, brake: 6,
   jump: 6.4,
-  /** deepest water the horse will wade into */
+  /** deepest water the horse will wade into when ridden or grazing */
   maxDepth: 0.95,
+  /** in deeper water it swims: the body floats this far below the surface, head and neck out */
+  swimDepth: 1.25,
 };
 
 export class Horse {
@@ -37,6 +40,11 @@ export class Horse {
   /** saddle point in world space (where the rider sits) */
   readonly saddle = new THREE.Vector3();
   private saddleAnchor = new THREE.Object3D();
+  /** safe ground it is heading for (out of the sea / off ground the high tide will cover); null = none needed */
+  private rescue: { x: number; z: number } | null = null;
+  private safetyT = 0;
+  /** true while its body is in water too deep to stand in */
+  swimming = false;
 
   constructor(private collision: CollisionWorld) {
     this.model = prop('Horse', { recolor: { Main: 0xb8743e, Main_Dark: 0x7a4626, Main_Light: 0xe8c9a0, Hair: 0x3a2418 } });
@@ -116,7 +124,25 @@ export class Horse {
     this.root.position.copy(this.pos);
     this.root.rotation.y = yaw;
   }
-  call(to: THREE.Vector3) { if (this.mode !== 'ridden') { this.mode = 'follow'; this.target.copy(to); } }
+  call(to: THREE.Vector3) { if (this.mode !== 'ridden') { this.mode = 'follow'; this.target.copy(to); this.rescue = null; } }
+
+  /**
+   * Left alone, Caju never stays where the sea can reach: if it stands in water, or its grazing spot is ground the
+   * high tide will cover (dry sand at low tide), it heads for the nearest ground the tide never reaches.
+   */
+  private keepSafe(dt: number, waterLevel: number) {
+    this.safetyT -= dt;
+    if (this.safetyT > 0 || this.mode !== 'free') return;
+    this.safetyT = 1.5;
+    if (this.rescue) return;
+    const wet = waterLevel - this.pos.y > 0.25;
+    if (!wet && isSafeGround(heightAt, this.home.x, this.home.z)) return;
+    const to = nearestSafeGround(heightAt, this.pos.x, this.pos.z);
+    if (to && Math.hypot(to.x - this.pos.x, to.z - this.pos.z) > 1.2) this.rescue = to;
+    else if (to) this.home.set(to.x, 0, to.z);
+  }
+  /** after a save is loaded or the rider gets off: graze here, unless the tide can reach this spot */
+  settle() { this.home.copy(this.pos); this.rescue = null; this.safetyT = 0; }
 
   update(dt: number, waterLevel: number, ride: RideInput | null, followTarget: THREE.Vector3) {
     this.mixer?.update(dt);
@@ -129,16 +155,26 @@ export class Horse {
       }
       turn = this.speed > 7 ? HORSE.turnGallop : HORSE.turnWalk;
       if (ride.jump && this.grounded) { this.vy = HORSE.jump; this.grounded = false; }
+    } else if (this.rescue && this.mode === 'free') {
+      // walking (or swimming) back to dry ground
+      const dx = this.rescue.x - this.pos.x, dz = this.rescue.z - this.pos.z, d = Math.hypot(dx, dz);
+      if (d < 1.2) { this.home.set(this.rescue.x, 0, this.rescue.z); this.rescue = null; this.idleT = 3; }
+      else { wantYaw = Math.atan2(dx, dz); wantSpeed = this.swimming ? 2.4 : HORSE.walk; }
     } else if (this.mode === 'follow') {
       this.target.copy(followTarget);
       const dx = this.target.x - this.pos.x, dz = this.target.z - this.pos.z, d = Math.hypot(dx, dz);
       if (d < 3.5) this.mode = 'free';
-      else { wantYaw = Math.atan2(dx, dz); wantSpeed = d > 20 ? HORSE.gallop * 0.8 : HORSE.walk; }
+      else { wantYaw = Math.atan2(dx, dz); wantSpeed = this.swimming ? 2.4 : d > 20 ? HORSE.gallop * 0.8 : HORSE.walk; }
       this.home.copy(this.pos);
     } else {
       // grazing: tiny wanders around its spot
       this.idleT -= dt;
-      if (this.idleT < 0) { this.idleT = 4 + Math.random() * 6; this.target.set(this.home.x + (Math.random() - 0.5) * 5, 0, this.home.z + (Math.random() - 0.5) * 5); }
+      if (this.idleT < 0) {
+        this.idleT = 4 + Math.random() * 6;
+        const tx = this.home.x + (Math.random() - 0.5) * 5, tz = this.home.z + (Math.random() - 0.5) * 5;
+        // never wander down to where the tide comes in
+        this.target.set(isSafeGround(heightAt, tx, tz) ? tx : this.home.x, 0, isSafeGround(heightAt, tx, tz) ? tz : this.home.z);
+      }
       const dx = this.target.x - this.pos.x, dz = this.target.z - this.pos.z;
       if (Math.hypot(dx, dz) > 0.8 && this.idleT > 2) { wantYaw = Math.atan2(dx, dz); wantSpeed = 1.2; }
     }
@@ -152,19 +188,23 @@ export class Horse {
     const g = this.collision.groundAt(nx, nz, this.pos.y + 0.6, 0.6, 0.6);
     const n = normalAt(nx, nz);
     const tooSteep = !g.onCollider && n.y < 0.7 && g.y > this.pos.y + 0.05;
-    const tooDeep = waterLevel - g.y > HORSE.maxDepth;
+    const mayswim = this.mode === 'follow' || (this.mode === 'free' && !!this.rescue);
+    const tooDeep = !mayswim && waterLevel - g.y > HORSE.maxDepth && waterLevel - g.y > waterLevel - this.pos.y;
     if (tooSteep || tooDeep || g.y - this.pos.y > 0.8) {
       this.speed *= 0.3;
-      if (this.mode === 'follow' && tooDeep) this.mode = 'free';
     } else { this.pos.x = nx; this.pos.z = nz; }
     this.collision.resolve(this.pos, 0.75, 1.6, 0.55);
     // vertical
-    const ground = this.collision.groundAt(this.pos.x, this.pos.z, this.pos.y + 0.6, 0.6, 0.6).y;
+    const seabed = this.collision.groundAt(this.pos.x, this.pos.z, this.pos.y + 0.6, 0.6, 0.6).y;
+    this.swimming = waterLevel - seabed > HORSE.swimDepth;
+    const ground = this.swimming ? waterLevel - HORSE.swimDepth : seabed;
     this.vy -= 22 * dt;
     this.pos.y += this.vy * dt;
     if (this.pos.y <= ground) { this.pos.y = ground; this.vy = 0; this.grounded = true; }
     else if (this.grounded && this.pos.y - ground < 0.5 && this.vy <= 0) { this.pos.y = ground; this.vy = 0; }
     else this.grounded = false;
+
+    if (this.mode !== 'ridden') this.keepSafe(dt, waterLevel);
 
     // animation
     if (!this.grounded) this.play('Gallop_Jump', 0.12);

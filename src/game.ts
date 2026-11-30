@@ -1167,7 +1167,7 @@ export class Game {
     if (!p.mounted) return;
     p.mounted = false;
     h.mode = 'free';
-    h.home.copy(h.pos);
+    h.settle(); // grazes here, or walks off ground the tide will cover
     // step down on the left side
     const sx = -Math.cos(h.yaw), sz = Math.sin(h.yaw);
     p.teleport(h.pos.x + sx * 1.4, h.pos.z + sz * 1.4, h.yaw);
@@ -1850,7 +1850,7 @@ export class Game {
     }
     this.flags = new Set(s.flags.filter((f) => !f.startsWith('region_')));
     this.discovered = new Set(s.flags.filter((f) => f.startsWith('region_')).map((f) => f.slice(7)));
-    if (s.horse && this.flags.has('has_horse')) { this.horse.place(s.horse.x, s.horse.z, s.horse.yaw); this.horse.home.copy(this.horse.pos); }
+    if (s.horse && this.flags.has('has_horse')) { this.horse.place(s.horse.x, s.horse.z, s.horse.yaw); this.horse.settle(); }
     this.wheelSlots = loadWheel(s.wheel, s.cures, (t) => this.owns(t));
     this.benches.load(s.benches);
     this.resources.load(s.resources, this.time);
