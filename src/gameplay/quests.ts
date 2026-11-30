@@ -41,12 +41,13 @@ export const QUESTS: QuestStep[] = [
   },
   {
     id: 'machado', title: 'A primeira ferramenta',
-    detail: () => 'Abra o inventário (Tab) e fabrique um Machado de pedra.',
-    done: (c) => c.inv.has('machado'), xp: 30,
+    detail: () => 'Vá até a bancada ao lado da fogueira do acampamento, aperte E e fabrique um Machado de pedra.',
+    done: (c) => c.inv.has('machado'),
+    marker: () => POI.workbench, xp: 30,
   },
   {
     id: 'arvore', title: 'Madeira de verdade',
-    detail: () => 'Equipe o machado na roda de itens (segure F) e corte uma árvore.',
+    detail: () => 'Com o machado na mão, corte uma árvore. No inventário (Tab) você escolhe o que fica na roda de itens (segure F).',
     done: (c) => c.flags.has('cut_tree'), xp: 30,
   },
   {

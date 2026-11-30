@@ -12,6 +12,8 @@ export const WORLD = {
 export const POI = {
   camp: [-62, 96] as V2,
   campfire: [-58, 98] as V2,
+  /** the camp's crafting workbench, beside the fire (where the first tools are made) */
+  workbench: [-63.2, 97.2] as V2,
   pier: [-30, 116] as V2,
   pierEnd: [-30, 146] as V2,
   forest: [-25, 15] as V2,

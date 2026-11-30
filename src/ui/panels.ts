@@ -7,11 +7,12 @@ import { QUALITY, type QualityLevel, type Settings } from '../config/settings';
 import { MARK_TYPES, type MapMark, type MarkType, type WorldMap } from './map';
 import type { SkillTree } from '../gameplay/skills';
 import { SkillTreeView } from './skillTreeView';
+import { isCure, sameSlot, sliceAngle, WHEEL_SLICES, type WheelSlot } from '../gameplay/loadout';
 
 const $ = (id: string) => document.getElementById(id)!;
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-export type PanelTab = 'inventario' | 'personagem' | 'habilidades' | 'mapa' | 'config' | 'controles' | 'pausa';
+export type PanelTab = 'inventario' | 'fabricacao' | 'personagem' | 'habilidades' | 'mapa' | 'config' | 'controles' | 'pausa';
 
 export interface PanelHost {
   inv: Inventory;
@@ -36,9 +37,15 @@ export interface PanelHost {
   removeMark(id: number): void;
   playerPos(): [number, number];
   playerName(): string;
-  /** tool in the hand and the item wheel's two healing slots */
-  loadout(): { equipped: ToolId; cures: [ItemId, ItemId] };
-  setCure(slot: 0 | 1, id: ItemId): void;
+  /** tool in the hand and the item wheel's 8 spaces */
+  loadout(): { equipped: ToolId; wheel: WheelSlot[] };
+  /** put something in a wheel space (null = leave it empty) */
+  setWheelSlot(i: number, slot: WheelSlot): void;
+  owns(t: ToolId): boolean;
+  /** the workbench within reach right now (crafting needs one), or null */
+  bench(): { portable: boolean } | null;
+  /** put the portable workbench you are standing at back in the bag */
+  pickUpBench(): void;
   /** the inventory shows the character live on this canvas (null when the tab closes) */
   attachBody(canvas: HTMLCanvasElement | null): void;
   setPlayerName(name: string): void;
@@ -55,7 +62,7 @@ const CONTROLS: [string, string][] = [
   ['Agachar / levantar', 'C'], ['Atacar / coletar com ferramenta', 'Botão esquerdo'], ['Bloquear (aparar no tempo certo)', 'Botão direito'],
   ['Arco: mirar · atirar', 'Segurar botão direito · botão esquerdo'],
   ['Esquivar (rolar)', 'Q'], ['Interagir / coletar', 'E'], ['Conversa: continuar e fechar', 'E'], ['Conversa: escolher uma resposta', 'W / S ou 1–9'], ['Roda de itens: ferramentas, armas e curas', 'Segurar F'], ['Usar a cura 1', 'Toque rápido em F'],
-  ['Inventário e fabricação', 'Tab ou I'], ['Mapa', 'M ou clique no minimapa'], ['Personagem', 'K'], ['Árvore de habilidades', 'J'], ['Chamar o cavalo (assobio)', 'B'], ['Acender / apagar a tocha', 'T'],
+  ['Inventário e roda de itens', 'Tab ou I'], ['Fabricar (perto de uma bancada)', 'E na bancada'], ['Mapa', 'M ou clique no minimapa'], ['Personagem', 'K'], ['Árvore de habilidades', 'J'], ['Chamar o cavalo (assobio)', 'B'], ['Acender / apagar a tocha', 'T'],
   ['Magias: Lume · Cura · Pulso', 'Z · X · C'], ['Golpe giratório · Arremesso', 'R · G'], ['1ª / 3ª pessoa', 'V'], ['Zoom da câmera', 'Roda do mouse'],
   ['Modo foto', 'P'], ['Ocultar HUD', 'H'], ['Menu, configurações e controles (o jogo continua rolando)', 'Esc'], ['Controle (gamepad)', 'Suportado: A pular, X atacar, B esquivar, Y interagir'],
 ];
@@ -113,13 +120,14 @@ export class Panels {
       this.tabs.innerHTML = `${this.back ? `<button class="panel-back" id="panel-back" title="Voltar (Esc)">${glyph('voltar')} Voltar</button>` : ''}<div class="panel-title">${title}</div>`;
       document.getElementById('panel-back')?.addEventListener('click', () => { this.host.uiClick(); this.goBack(); });
     } else {
-      const tabDefs: [PanelTab, string][] = [['inventario', 'Inventário'], ['personagem', 'Personagem'], ['habilidades', 'Habilidades']];
+      const tabDefs: [PanelTab, string][] = [['inventario', 'Inventário'], ['fabricacao', 'Fabricação'], ['personagem', 'Personagem'], ['habilidades', 'Habilidades']];
       this.tabs.innerHTML = tabDefs.map(([id, name]) => `<div class="tab ${id === t ? 'active' : ''}" data-tab="${id}">${name}</div>`).join('');
       this.tabs.querySelectorAll<HTMLElement>('.tab').forEach((el) => el.addEventListener('click', () => { this.host.uiClick(); this.show(el.dataset.tab as PanelTab); }));
     }
     this.foot.innerHTML = `<span>${this.back ? 'Esc para voltar' : 'Esc para fechar'}</span><span>${this.host.stats()}</span>`;
     switch (t) {
       case 'inventario': this.renderInventory(); break;
+      case 'fabricacao': this.renderCrafting(); break;
       case 'personagem': this.renderCharacter(); break;
       case 'habilidades': this.renderSkills(); break;
       case 'mapa': this.renderMap(); break;
@@ -129,27 +137,18 @@ export class Panels {
     }
   }
 
+  /** wheel space being set up in the inventory */
+  private wheelSel = 1;
+
   private renderInventory() {
     const inv = this.host.inv;
     const items = inv.entries();
     const lo = this.host.loadout();
-    // consumables get two small buttons to put them in the item wheel's healing slots
-    const cureBtns = (id: ItemId) => ITEMS[id].kind !== 'consumivel' ? '' : `<div class="cure-set">${[0, 1].map((s) =>
-      `<button data-cure="${s}" data-cid="${id}" class="${lo.cures[s] === id ? 'on' : ''}" title="Pôr na cura ${s + 1} da roda (F)">${s + 1}</button>`).join('')}</div>`;
-    const grid = items.map(([id, n]) => `<div class="item" data-id="${id}" title="${ITEMS[id].desc}"><div class="ic">${ITEMS[id].icon}</div><div class="nm">${ITEMS[id].name}</div><div class="qt">${n}</div>${cureBtns(id)}</div>`).join('')
+    const onWheel = (id: ItemId) => lo.wheel.some((w) => w?.kind === 'item' && w.id === id);
+    const grid = items.map(([id, n]) => `<div class="item" data-id="${id}" title="${escapeHtml(ITEMS[id].desc)}"><div class="ic">${ITEMS[id].icon}</div><div class="nm">${ITEMS[id].name}</div><div class="qt">${n}</div>${onWheel(id) ? `<div class="on-wheel" title="Está na roda de itens">${glyph('girar')}</div>` : ''}</div>`).join('')
       // empty slots complete the bag grid (visual only)
-      + '<div class="item empty"></div>'.repeat(Math.max(0, 12 - items.length) + ((4 - (Math.max(12, items.length) % 4)) % 4))
+      + '<div class="item empty"></div>'.repeat(Math.max(0, 12 - items.length) + ((3 - (Math.max(12, items.length) % 3)) % 3))
       + (items.length ? '' : '<div class="desc bag-empty">Sua bolsa está vazia. Recolha madeira de praia, pedras soltas e capim.</div>');
-    const recipes = RECIPES.map((r, i) => {
-      const can = inv.canCraft(r);
-      const owned = r.unique && inv.has(r.out);
-      const need = Object.entries(r.needs).map(([id, n]) => {
-        const ok = inv.has(id as ItemId, n as number);
-        return `<span class="${ok ? '' : 'miss'}">${ITEMS[id as ItemId].icon} ${inv.count(id as ItemId)}/${n}</span>`;
-      }).join(' · ');
-      return `<div class="recipe"><div class="ic">${ITEMS[r.out].icon}</div><div class="info"><div class="nm">${ITEMS[r.out].name}</div><div class="need">${owned ? 'Já fabricado' : need}</div></div>
-        <button class="btn ${can ? 'primary' : ''}" data-craft="${i}" ${can ? '' : 'disabled'}>Fabricar</button></div>`;
-    }).join('');
     // equipment column: what the character has on right now
     const has = (id: ItemId) => inv.has(id);
     const eq = (label: string, icon: string, name: string, on: boolean, extra = '') =>
@@ -162,27 +161,85 @@ export class Panels {
       eq('Amuleto', ITEMS.amuleto.icon, ITEMS.amuleto.name, has('amuleto'), ' <small>+25 vida</small>'),
       eq('Tocha', ITEMS.tocha.icon, `${ITEMS.tocha.name} ×${inv.count('tocha')}`, has('tocha')),
       eq('Flechas', ITEMS.flecha.icon, `${inv.count('flecha')} na aljava`, has('flecha')),
-      ...lo.cures.map((id, s) => eq(`Cura ${s + 1} (roda F)`, ITEMS[id].icon, `${ITEMS[id].name} ×${inv.count(id)}`, true)),
     ].join('');
     this.body.innerHTML = `<div class="cols inv3">
       <div class="char-col"><h3 class="h">Personagem</h3>
         <div class="char-view"><canvas id="char-canvas"></canvas><div class="turn-hint">${glyph('girar')} arraste para girar</div><div class="char-name">${escapeHtml(this.host.playerName())}</div></div>
         <div class="equip">${equipment}</div></div>
       <div><h3 class="h">Bolsa</h3><div class="grid">${grid}</div>
-      <p class="desc" id="item-desc" style="margin-top:16px">Clique num item para usar: comer, acender a tocha, pôr lenha numa fogueira próxima ou montar uma fogueira. Nos alimentos, os botões <b>1</b> e <b>2</b> escolhem as curas da roda de itens (segure <span class="kbd">F</span>).</p></div>
-      <div><h3 class="h">Fabricação</h3>${recipes}</div></div>`;
+      <p class="desc" id="item-desc" style="margin-top:16px">Clique num item para usar: comer, acender a tocha, pôr lenha numa fogueira próxima, montar uma fogueira ou a bancada.</p></div>
+      <div><h3 class="h">Roda de itens <small class="h-hint">segure <span class="kbd">F</span></small></h3>${this.wheelSetupHtml(lo)}</div></div>`;
     this.host.attachBody($('char-canvas') as HTMLCanvasElement);
-    this.body.querySelectorAll<HTMLElement>('[data-craft]').forEach((b) => b.addEventListener('click', () => { this.host.craft(Number(b.dataset.craft)); this.render(); }));
-    this.body.querySelectorAll<HTMLElement>('[data-cure]').forEach((b) => b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.host.setCure(Number(b.dataset.cure) as 0 | 1, b.dataset.cid as ItemId);
-      this.host.uiClick();
-      this.render();
-    }));
     this.body.querySelectorAll<HTMLElement>('.item[data-id]').forEach((el) => {
       el.addEventListener('mouseenter', () => { const d = ITEMS[el.dataset.id as ItemId]; $('item-desc').innerHTML = `<b>${d.name}</b> — ${d.desc}`; });
       el.addEventListener('click', () => { this.host.use(el.dataset.id as ItemId); this.render(); });
     });
+    this.body.querySelectorAll<HTMLElement>('[data-wslot]').forEach((el) => el.addEventListener('click', () => { this.wheelSel = Number(el.dataset.wslot); this.host.uiClick(); this.render(); }));
+    this.body.querySelectorAll<HTMLElement>('[data-put]').forEach((el) => el.addEventListener('click', () => {
+      const v = el.dataset.put!;
+      const slot: WheelSlot = v === '' ? null : v.startsWith('tool:') ? { kind: 'tool', tool: v.slice(5) as ToolId } : { kind: 'item', id: v.slice(5) as ItemId };
+      this.host.setWheelSlot(this.wheelSel, slot);
+      this.host.uiClick();
+      // go on to the next empty space, so filling the wheel is quick
+      const w = this.host.loadout().wheel;
+      if (slot) for (let k = 1; k <= WHEEL_SLICES; k++) { const j = (this.wheelSel + k) % WHEEL_SLICES; if (!w[j]) { this.wheelSel = j; break; } }
+      this.render();
+    }));
+  }
+
+  /** the wheel set-up: 8 spaces in a ring (pick one) and what can go in it */
+  private wheelSetupHtml(lo: { equipped: ToolId; wheel: WheelSlot[] }) {
+    const inv = this.host.inv, sel = this.wheelSel, cur = lo.wheel[sel];
+    const icon = (w: WheelSlot) => !w ? '' : w.kind === 'tool' ? (w.tool === 'mao' ? iconImg('mao') : ITEMS[w.tool as ItemId].icon) : ITEMS[w.id].icon;
+    const name = (w: WheelSlot) => !w ? 'Vazio' : w.kind === 'tool' ? TOOLS[w.tool].name : ITEMS[w.id].name;
+    const R = 84;
+    const spaces = lo.wheel.map((w, i) => {
+      const a = sliceAngle(i), x = Math.cos(a) * R, y = Math.sin(a) * R;
+      return `<button class="wcfg-slot${w ? '' : ' free'}${i === sel ? ' sel' : ''}" data-wslot="${i}" style="transform:translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)" title="${escapeHtml(name(w))}">${icon(w)}</button>`;
+    }).join('');
+    // what can go in a space: the tools you own and the healing items in the bag (or already on the wheel)
+    const choices: { slot: NonNullable<WheelSlot>; label: string; ic: string; n?: number }[] = [];
+    for (const t of Object.keys(TOOLS) as ToolId[]) if (this.host.owns(t)) choices.push({ slot: { kind: 'tool', tool: t }, label: TOOLS[t].name, ic: icon({ kind: 'tool', tool: t }) });
+    for (const id of Object.keys(ITEMS) as ItemId[]) {
+      if (!isCure(id)) continue;
+      const n = inv.count(id), placed = lo.wheel.some((w) => w?.kind === 'item' && w.id === id);
+      if (n || placed) choices.push({ slot: { kind: 'item', id }, label: ITEMS[id].name, ic: ITEMS[id].icon, n });
+    }
+    const chips = choices.map((c) => {
+      const here = sameSlot(cur, c.slot), elsewhere = !here && lo.wheel.some((w) => sameSlot(w, c.slot));
+      const key = c.slot.kind === 'tool' ? `tool:${c.slot.tool}` : `item:${c.slot.id}`;
+      return `<button class="wcfg-chip${here ? ' here' : ''}" data-put="${key}" title="${elsewhere ? 'Já está em outro espaço: vai mudar para este' : ''}">${c.ic}<span>${escapeHtml(c.label)}${c.n !== undefined ? ` <small>×${c.n}</small>` : ''}</span>${elsewhere ? `<i class="wcfg-moved" title="Já está na roda">${glyph('girar')}</i>` : ''}</button>`;
+    }).join('');
+    return `<div class="wcfg">
+      <div class="wcfg-ring">${spaces}<div class="wcfg-center"><b>${escapeHtml(name(cur))}</b><small>espaço ${sel + 1} de ${WHEEL_SLICES}</small></div></div>
+      <div class="wcfg-pick-title">Colocar neste espaço</div>
+      <div class="wcfg-chips">${chips}<button class="wcfg-chip clear${cur ? '' : ' here'}" data-put="">Deixar vazio</button></div>
+      <p class="desc">Ferramentas e armas que você tem, e o que cura (comida, bandagens, tônicos). Na roda, soltar o <span class="kbd">F</span> no meio cancela.</p>
+    </div>`;
+  }
+
+  /** crafting: only at a workbench (the camp's, or the portable one you set down) */
+  private renderCrafting() {
+    const inv = this.host.inv, bench = this.host.bench();
+    const cards = RECIPES.map((r, i) => {
+      const owned = r.unique && inv.has(r.out);
+      const can = !!bench && inv.canCraft(r);
+      const need = Object.entries(r.needs).map(([id, n]) => {
+        const ok = inv.has(id as ItemId, n as number);
+        return `<span class="${ok ? '' : 'miss'}">${ITEMS[id as ItemId].icon} ${inv.count(id as ItemId)}/${n}</span>`;
+      }).join(' ');
+      const label = owned ? 'Já tem' : !bench ? 'Na bancada' : 'Fabricar';
+      return `<div class="recipe${can ? ' ready' : ''}"><div class="ic">${ITEMS[r.out].icon}</div><div class="info"><div class="nm">${ITEMS[r.out].name}${r.qty > 1 ? ` <small>×${r.qty}</small>` : ''}</div><div class="need">${need}</div></div>
+        <button class="btn ${can ? 'primary' : ''}" data-craft="${i}" ${can ? '' : 'disabled'} title="${!bench ? 'Vá até uma bancada para fabricar' : ''}">${label}</button></div>`;
+    }).join('');
+    const head = !bench
+      ? `<div class="bench-note">${glyph('martelo')}<div><b>Para fabricar, vá até uma bancada.</b><br>Há uma no acampamento, ao lado da fogueira. Depois você pode fabricar a sua bancada portátil e montá-la onde quiser. Aqui dá para ver as receitas e o que falta.</div></div>`
+      : bench.portable
+        ? `<div class="bench-note here">${glyph('martelo')}<div><b>Sua bancada portátil</b><br>Quando terminar, guarde-a de volta na mochila para levar com você.</div><button class="btn" id="bench-pick">Guardar na mochila</button></div>`
+        : `<div class="bench-note here">${glyph('martelo')}<div><b>Bancada do acampamento</b><br>Fabrique suas primeiras ferramentas aqui. Com a bancada portátil você fabrica em qualquer lugar.</div></div>`;
+    this.body.innerHTML = `${head}<div class="recipes">${cards}</div>`;
+    this.body.querySelectorAll<HTMLElement>('[data-craft]').forEach((b) => b.addEventListener('click', () => { this.host.craft(Number(b.dataset.craft)); this.render(); }));
+    document.getElementById('bench-pick')?.addEventListener('click', () => { this.host.uiClick(); this.host.pickUpBench(); });
   }
 
   private renderCharacter() {

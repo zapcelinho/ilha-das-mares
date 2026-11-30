@@ -6,6 +6,7 @@ import { buildArrow, buildBow, buildShield, buildTool, buildTorchModel } from '.
 import { prop } from '../render/assets';
 import { ITEMS, type ItemId, type ToolId } from '../gameplay/items';
 import { rng, range } from '../core/math';
+import { workbenchGeo } from '../world/workbench';
 
 export type IconId = ItemId | 'mao';
 export const ICON_URLS: Partial<Record<IconId, string>> = {};
@@ -231,6 +232,12 @@ function buildModel(id: IconId): THREE.Object3D {
       const fl = mesh(paint(facet(new THREE.ConeGeometry(0.11, 0.32, 6)), (c) => new THREE.Color(0xffd36a).lerp(new THREE.Color(0xff6a2a), c.y + 0.3)), mat({ emissive: 0xff8a2a, emissiveIntensity: 1.6 }));
       fl.position.y = 0.48; g.add(fl);
       g.rotation.z = -0.5;
+      break;
+    }
+    case 'bancada': {
+      const b = mesh(workbenchGeo());
+      b.position.y = -0.5; b.rotation.y = 0.5;
+      g.add(b);
       break;
     }
     case 'fogueira_madeira': case 'fogueira_pedra': {

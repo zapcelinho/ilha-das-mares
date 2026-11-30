@@ -110,16 +110,18 @@ export class Hud {
       (this.hotbar.querySelector('.lo-name') as HTMLElement).textContent = TOOLS[equipped].name;
     });
   }
-  curesUpdate(cures: [ItemId, ItemId], count: (id: ItemId) => number) {
+  /** the tray's two healing spaces: the first two healing items on the wheel (null = none there) */
+  curesUpdate(cures: (ItemId | null)[], count: (id: ItemId) => number) {
     if (!this.hotbar.childElementCount) this.hotbarUpdate('mao');
     cures.forEach((id, i) => {
-      const n = count(id);
+      const n = id ? count(id) : 0;
       this.put(`loCure${i}`, `${id}|${n}`, () => {
         const el = this.hotbar.querySelector(`.lo-cure[data-slot="${i}"]`) as HTMLElement;
-        el.title = `Cura ${i + 1}: ${ITEMS[id].name}${i === 0 ? ' (toque rápido em F)' : ''}`;
-        (el.querySelector('.lo-icon') as HTMLElement).innerHTML = ITEMS[id].icon;
-        (el.querySelector('.lo-n') as HTMLElement).textContent = String(n);
-        el.classList.toggle('empty', n === 0);
+        el.title = id ? `${ITEMS[id].name}${i === 0 ? ' (toque rápido em F)' : ''}` : 'Sem cura na roda: escolha uma no inventário (Tab)';
+        (el.querySelector('.lo-icon') as HTMLElement).innerHTML = id ? ITEMS[id].icon : '';
+        (el.querySelector('.lo-n') as HTMLElement).textContent = id ? String(n) : '';
+        el.classList.toggle('empty', !id || n === 0);
+        el.classList.toggle('none', !id);
       });
     });
   }

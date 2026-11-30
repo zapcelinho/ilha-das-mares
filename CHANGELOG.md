@@ -6,6 +6,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 ## [Não lançado] — Roda de itens, rosto ao vivo, explorador novo e correções
 
 ### Adicionado
+- **Bancadas de fabricação:** fabricar agora é numa bancada. Há uma no acampamento, ao lado da fogueira (aperte E
+  nela), onde saem as primeiras ferramentas. Lá você também fabrica a **bancada portátil** (8 madeiras, 2 pedras,
+  4 fibras): clique nela na bolsa para montá-la à sua frente, fabrique ali mesmo e depois toque em "Guardar na
+  mochila" para levar com você e montar de novo onde quiser (até 3 montadas ao mesmo tempo). A fabricação ganhou
+  uma aba própria; longe de uma bancada ela mostra as receitas e o que falta, mas não fabrica.
+- **Roda de itens do seu jeito:** a roda (segure F) tem 8 espaços que você escolhe no inventário (Tab → Roda de
+  itens): ferramentas, armas e o que cura. Espaços sem nada ficam vazios. Soltar o F com o mouse no meio da roda
+  cancela. O toque rápido em F usa a primeira cura da roda. Saves antigos mantêm as ferramentas que já tinham e as
+  duas curas.
 - **Avisos de interação discretos:** "E Descer do Caju", "E Fogueira…" e os outros avisos não têm mais fundo nem
   ficam em cima do Lucca: aparecem ao lado dele, à direita, só com a tecla e um texto claro com sombra suave, um pouco
   transparente. Textos longos quebram em duas linhas em vez de sair da tela.
