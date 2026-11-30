@@ -36,6 +36,8 @@ export interface Settings {
   weather: 'auto' | 'limpo' | 'chuva';
   cameraShake: boolean;
   autoQuality: boolean; // lowers the preset by itself when the machine cannot keep up
+  godMode: boolean; // testing: can't be hurt, endless energy and mana, the map teleports
+  godFast: boolean; // testing: runs three times faster
 }
 
 const KEY = 'ilha-das-mares:settings:v1';
@@ -65,7 +67,7 @@ export function defaultSettings(q: QualityLevel): Settings {
   return {
     quality: q, resolutionScale: 1, dynamicResolution: true, showFps: false, fov: 60, sensitivity: 1, invertY: false,
     volMaster: 0.8, volMusic: 0.55, volSfx: 0.8, volAmbience: 0.8, muted: false, hudHidden: false, timeSpeed: 1,
-    weather: 'auto', cameraShake: true, autoQuality: true,
+    weather: 'auto', cameraShake: true, autoQuality: true, godMode: false, godFast: false,
   };
 }
 

@@ -8,11 +8,12 @@ import { MARK_TYPES, type MapMark, type MarkType, type WorldMap } from './map';
 import type { SkillTree } from '../gameplay/skills';
 import { SkillTreeView } from './skillTreeView';
 import { isCure, sameSlot, sliceAngle, WHEEL_SLICES, type WheelSlot } from '../gameplay/loadout';
+import { GOD_HOURS, GOD_PLACES } from '../gameplay/godMode';
 
 const $ = (id: string) => document.getElementById(id)!;
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-export type PanelTab = 'inventario' | 'fabricacao' | 'personagem' | 'habilidades' | 'mapa' | 'config' | 'controles' | 'pausa';
+export type PanelTab = 'inventario' | 'fabricacao' | 'personagem' | 'habilidades' | 'mapa' | 'config' | 'controles' | 'pausa' | 'deus';
 
 export interface PanelHost {
   inv: Inventory;
@@ -55,6 +56,11 @@ export interface PanelHost {
   resetSkills(): void;
   /** null when the reset is allowed, else why not */
   resetBlocker(): string | null;
+  /** god mode (testing): the panel's buttons */
+  god: {
+    giveAll(): void; revealMap(): void; levelUp(): void; heal(): void;
+    teleport(x: number, z: number): void; setHour(h: number): void;
+  };
 }
 
 const CONTROLS: [string, string][] = [
@@ -89,7 +95,7 @@ export class Panels {
   get open() { return this.tab !== null; }
 
   show(tab: PanelTab) {
-    const sub = tab === 'config' || tab === 'controles';
+    const sub = tab === 'config' || tab === 'controles' || tab === 'deus';
     this.back = sub ? (this.tab === 'pausa' ? 'pausa' : this.back) : null;
     this.tab = tab;
     this.el.classList.remove('hidden');
@@ -111,10 +117,10 @@ export class Panels {
     const t = this.tab;
     if (!t) return;
     // Tab: the three character pages; the map, the pause menu and its windows each stand alone
-    const TITLES: Partial<Record<PanelTab, string>> = { mapa: 'Mapa', pausa: 'Menu', config: 'Configurações', controles: 'Controles' };
+    const TITLES: Partial<Record<PanelTab, string>> = { mapa: 'Mapa', pausa: 'Menu', config: 'Configurações', controles: 'Controles', deus: 'Modo Deus (teste)' };
     const title = TITLES[t];
     this.box.classList.toggle('compact', t === 'pausa');
-    this.box.classList.toggle('sub', t === 'config' || t === 'controles');
+    this.box.classList.toggle('sub', t === 'config' || t === 'controles' || t === 'deus');
     this.box.classList.toggle('sky-panel', t === 'habilidades');
     if (title) {
       this.tabs.innerHTML = `${this.back ? `<button class="panel-back" id="panel-back" title="Voltar (Esc)">${glyph('voltar')} Voltar</button>` : ''}<div class="panel-title">${title}</div>`;
@@ -134,6 +140,7 @@ export class Panels {
       case 'config': this.renderSettings(); break;
       case 'controles': this.renderControls(); break;
       case 'pausa': this.renderPause(); break;
+      case 'deus': this.renderGod(); break;
     }
   }
 
@@ -268,6 +275,8 @@ export class Panels {
   private renderSkills() { this.tree.mount(this.body); }
 
   private markType: MarkType = 'interesse';
+  /** god mode: a click on the map teleports (true) or marks (false) */
+  private clickTeleports = true;
   private renderMap() {
     const types = (Object.keys(MARK_TYPES) as MarkType[]).map((t) =>
       `<button class="mk-type ${t === this.markType ? 'on' : ''}" data-type="${t}" title="${MARK_TYPES[t].name}" style="--c:${MARK_TYPES[t].color}">${glyph(MARK_TYPES[t].glyph)}<span>${MARK_TYPES[t].name}</span></button>`).join('');
@@ -277,6 +286,7 @@ export class Panels {
         <div class="mk-types">${types}</div>
         <input id="mk-label" class="mk-label" maxlength="24" placeholder="Nome (opcional)" />
         <button class="btn" id="mk-here">${glyph('pino')} Marcar onde estou</button>
+        ${this.host.settings.godMode ? `<div class="mk-title">Modo Deus: clique no mapa para</div><div class="god-switch"><button class="btn ${this.clickTeleports ? 'primary' : ''}" id="mk-tp">Teleportar</button><button class="btn ${this.clickTeleports ? '' : 'primary'}" id="mk-mark">Marcar</button></div>` : ''}
         <div class="mk-hint">Clique ou toque no mapa para marcar; toque numa marcação para removê-la. Roda do mouse (ou pinça) aproxima, arrastar move o mapa.</div>
         <div class="mk-list" id="mk-list"></div>
       </div>
@@ -359,10 +369,13 @@ export class Panels {
       ($('mk-label') as HTMLInputElement).value = '';
       redraw();
     });
+    document.getElementById('mk-tp')?.addEventListener('click', () => { this.clickTeleports = true; this.host.uiClick(); this.renderMap(); });
+    document.getElementById('mk-mark')?.addEventListener('click', () => { this.clickTeleports = false; this.host.uiClick(); this.renderMap(); });
     canvas.addEventListener('click', (e) => {
       if (moved > 5) return; // that was a drag, not a click
       const r = canvas.getBoundingClientRect();
       const [x, z] = map.toWorld(...frac(e.clientX, e.clientY));
+      if (this.host.settings.godMode && this.clickTeleports) { this.host.god.teleport(x, z); return; }
       const hitM = (22 / r.width) * map.metersPerPx * canvas.width; // ~22 screen px
       const hit = this.host.marks().find((m) => Math.hypot(m.x - x, m.z - z) < hitM);
       if (hit) this.host.removeMark(hit.id);
@@ -427,12 +440,51 @@ export class Panels {
       <p class="desc" style="margin-top:18px">Dicas: a maré sobe e desce duas vezes por dia. Na lua cheia e na lua nova o mar baixa muito mais (maré viva). À noite os caranguejos ficam mais fortes, mas a flor-lume aparece. Descanse na fogueira para salvar e passar o tempo.</p>`;
   }
 
+  private renderGod() {
+    const s = this.host.settings;
+    const check = (key: 'godMode' | 'godFast', label: string, note: string) =>
+      `<div class="set-row"><span>${label}<small class="god-note">${note}</small></span><input type="checkbox" data-god="${key}" ${s[key] ? 'checked' : ''}></div>`;
+    const places = (g: 'Ilha' | 'Continente') => GOD_PLACES.map((p, i) => p.group === g ? `<button class="btn god-place" data-place="${i}">${p.name}</button>` : '').join('');
+    this.body.innerHTML = `<div class="settings-grid god-grid">
+      <p class="desc">Para testar o jogo e o mapa. Fica ligado até você desligar aqui (aparece "Modo Deus" no canto da tela).</p>
+      ${check('godMode', 'Modo Deus', 'não perde vida, energia e mana sem fim, não se afoga, sem espera nas magias; o mapa teleporta')}
+      ${check('godFast', 'Correr muito rápido', 'anda e corre três vezes mais rápido')}
+      <div class="set-sec">Atalhos</div>
+      <div class="god-actions">
+        <button class="btn" id="g-items">${glyph('mochila')} Receber todos os itens</button>
+        <button class="btn" id="g-map">${glyph('mapa')} Revelar o mapa inteiro</button>
+        <button class="btn" id="g-open">${glyph('pino')} Abrir o mapa</button>
+        <button class="btn" id="g-level">${glyph('estrela')} Subir 5 níveis</button>
+        <button class="btn" id="g-heal">${glyph('gota')} Curar tudo</button>
+      </div>
+      <div class="set-sec">Hora do dia</div>
+      <div class="god-actions">${GOD_HOURS.map(([n, h]) => `<button class="btn" data-hour="${h}">${glyph(h >= 20 || h < 5 ? 'lua' : 'sol')} ${n}</button>`).join('')}</div>
+      <div class="set-sec">Teleportar · Ilha</div>
+      <div class="god-actions">${places('Ilha')}</div>
+      <div class="set-sec">Teleportar · Continente</div>
+      <div class="god-actions">${places('Continente')}</div>
+    </div>`;
+    this.body.querySelectorAll<HTMLInputElement>('[data-god]').forEach((el) => el.addEventListener('input', () => {
+      s[el.dataset.god as 'godMode' | 'godFast'] = el.checked;
+      this.host.applySettings();
+    }));
+    const g = this.host.god;
+    $('g-items').addEventListener('click', () => g.giveAll());
+    $('g-map').addEventListener('click', () => g.revealMap());
+    $('g-open').addEventListener('click', () => { this.host.uiClick(); this.back = null; this.show('mapa'); });
+    $('g-level').addEventListener('click', () => g.levelUp());
+    $('g-heal').addEventListener('click', () => g.heal());
+    this.body.querySelectorAll<HTMLElement>('[data-hour]').forEach((b) => b.addEventListener('click', () => { this.host.uiClick(); g.setHour(Number(b.dataset.hour)); }));
+    this.body.querySelectorAll<HTMLElement>('[data-place]').forEach((b) => b.addEventListener('click', () => { const p = GOD_PLACES[Number(b.dataset.place)]; g.teleport(p.x, p.z); }));
+  }
+
   private renderPause() {
     this.body.innerHTML = `<div class="pause-list">
       <button class="btn primary" id="p-resume">Voltar ao jogo</button>
       <button class="btn" id="p-save">Salvar agora</button>
       <button class="btn" id="p-config">Configurações</button>
       <button class="btn" id="p-controls">Controles</button>
+      <button class="btn" id="p-god">Modo Deus (teste)</button>
       <button class="btn" id="p-photo">Modo foto</button>
       <button class="btn" id="p-fs">Tela cheia</button>
       <button class="btn" id="p-menu">Menu inicial</button>
@@ -440,6 +492,7 @@ export class Panels {
     $('p-resume').addEventListener('click', () => this.host.resume());
     $('p-config').addEventListener('click', () => { this.host.uiClick(); this.show('config'); });
     $('p-controls').addEventListener('click', () => { this.host.uiClick(); this.show('controles'); });
+    $('p-god').addEventListener('click', () => { this.host.uiClick(); this.show('deus'); });
     $('p-save').addEventListener('click', () => { this.host.save(); this.render(); });
     $('p-photo').addEventListener('click', () => this.host.photo());
     $('p-fs').addEventListener('click', () => this.host.fullscreen());

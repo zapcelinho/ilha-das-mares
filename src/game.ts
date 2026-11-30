@@ -66,6 +66,8 @@ import { LumeOrb, SpellFx } from './render/spellFx';
 import { AmbientMotes } from './render/motes';
 import { BiomeWeather } from './world/biomeWeather';
 import { Explored } from './gameplay/explored';
+import { GOD_PLACES, godKit } from './gameplay/godMode';
+import { KNOWN_REGIONS, LAKE, RIVER, VOLCANO } from './world/knownWorld';
 import { MARK_TYPES, type MapMark, type MapMarker, type MarkType } from './ui/map';
 
 const NAME_KEY = 'ilha-das-mares:nome';
@@ -218,6 +220,14 @@ export class Game {
       learn: (id) => this.learnSkill(id),
       resetSkills: () => this.resetSkills(),
       resetBlocker: () => this.resetBlocker(),
+      god: {
+        giveAll: () => this.godGiveAll(),
+        revealMap: () => this.godRevealMap(),
+        levelUp: () => { for (let i = 0; i < 5; i++) { this.prog.xp = 0; this.prog.level++; } this.prog.onLevelUp(this.prog.level); this.save(false); },
+        heal: () => { this.godHeal(); this.audio.uiClick(); this.hud.toast('Vida, energia e mana cheias.', 2); },
+        teleport: (x, z) => this.godTeleport(x, z),
+        setHour: (h) => { this.days = Math.floor(this.days) + h / 24; },
+      },
     });
     this.hud.onAbility = (code) => { this.input.virtualKey(code, true); setTimeout(() => this.input.virtualKey(code, false), 60); };
     this.hud.setName(this.playerName);
@@ -812,7 +822,7 @@ export class Game {
   // ======================= class tree & abilities =======================
   private applySkills() {
     const k = this.skills, p = this.player;
-    p.speedMul = k.has('corrida') ? 1.12 : 1;
+    p.speedMul = (k.has('corrida') ? 1.12 : 1) * (this.settings.godFast ? 3 : 1);
     p.rollCostMul = k.has('passos') ? 0.65 : 1;
     p.parryWindow = k.has('aparar') ? 0.45 : 0.28;
     p.maxHp = this.prog.maxHp + this.amuletBonus();
@@ -1911,6 +1921,8 @@ export class Game {
     if (this.state === 'play' || this.state === 'panel') { this.camera.fov = s.fov; this.camera.updateProjectionMatrix(); }
     this.hud.showFps(s.showFps);
     this.hud.hidden = s.hudHidden;
+    document.getElementById('god-badge')?.classList.toggle('hidden', !s.godMode);
+    if (this.player) { this.player.invincible = s.godMode; this.applySkills(); }
     this.applyAudio();
   }
   private applyAudio() {
@@ -2334,6 +2346,7 @@ export class Game {
     this.updateFishing(dt, Math.hypot(intent.x, intent.z) > 0.3 || intent.jump);
     this.mana = Math.min(this.maxMana, this.mana + dt * (this.env.night > 0.5 ? 2 : 1) * (this.skills.has('mente') ? 1.5 : 1));
     this.updateAbilities(dt, this.frameHours);
+    if (this.settings.godMode && !p.dead) this.godHeal();
     this.updateArchery(dt);
     // fell off the sky island: the sea catches you, the portal pulls you back
     if (this.flags.has('reached_sky') && p.pos.y < SANCTUARY.y - 40 && Math.hypot(p.pos.x - SANCTUARY.x, p.pos.z - SANCTUARY.z) < 40) {
@@ -2555,6 +2568,46 @@ export class Game {
       waterfall: wf ? { x: wf.base.x, y: wf.base.y + 2, z: wf.base.z } : null,
       underwater: this.underwater > 0.5,
     });
+  }
+
+  // ======================= god mode (testing; panel in the pause menu) =======================
+  /** full life, energy, mana and air; can't be hurt; spells ready */
+  private godHeal() {
+    const p = this.player;
+    p.hp = p.maxHp; p.stamina = p.maxStamina; p.staminaLock = 0; p.exhausted = false;
+    p.breath = SWIM.maxBreath;
+    this.mana = this.maxMana;
+    if (this.settings.godMode) for (const a of ABILITY_ORDER) this.cooldowns[a] = 0;
+  }
+  private godGiveAll() {
+    const notify = this.inv.onChange;
+    this.inv.onChange = () => {}; // no pick-up feed for thirty items at once
+    for (const [id, n] of godKit()) { const have = this.inv.count(id); if (have < n) this.inv.add(id, n - have); }
+    this.inv.onChange = notify;
+    this.applySkills();
+    this.hud.hotbarUpdate(this.player.equipped, (t) => this.owns(t));
+    this.hud.curesUpdate(trayCures(this.wheelSlots), (id) => this.inv.count(id));
+    this.audio.quest();
+    this.hud.toast('Todos os itens e ferramentas na mochila.', 2.5);
+    this.panels.render();
+  }
+  private godRevealMap() {
+    this.explored.reveal(0, -1900, 4700); // the island, the whole home continent and the sea around it
+    for (const r of REGIONS) this.discovered.add(r.id);
+    for (const r of [...KNOWN_REGIONS, LAKE, RIVER, VOLCANO]) this.discovered.add(r.id);
+    this.audio.quest();
+    this.hud.toast('Mapa revelado: sem nuvens e com todos os nomes.', 2.5);
+    this.save(false);
+  }
+  private godTeleport(x: number, z: number) {
+    const p = this.player;
+    if (p.mounted) this.dismount();
+    p.teleport(x, z);
+    this.world.prime(x, z);
+    this.camRig.snap(p.pos);
+    this.closePanel();
+    const place = GOD_PLACES.find((g) => Math.hypot(g.x - x, g.z - z) < 1);
+    this.hud.toast(place ? `Teleportado: <b>${place.name}</b>` : `Teleportado para ${Math.round(x)}, ${Math.round(z)}`, 2);
   }
 
   // ======================= dev / test hooks =======================

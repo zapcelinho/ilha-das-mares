@@ -548,3 +548,15 @@ body.touch-ui .cols.char3 { grid-template-columns: 180px minmax(0, 1fr) minmax(0
 .ui-tooltip .tt-name { font: 400 16px var(--font-title); }
 .shard { display: inline-block; width: 12px; height: 19px; clip-path: polygon(50% 0, 100% 38%, 64% 100%, 36% 100%, 0 38%); background: var(--m-crystal); filter: drop-shadow(0 0 5px rgba(79, 214, 224, .9)); }
 @media (prefers-reduced-motion: reduce) { .btn, .tab, .item, .ui-slot { transition: none; } }
+
+/* god mode (testing): the panel and the reminder on screen */
+.god-grid { grid-template-columns: 1fr; gap: 8px; }
+.god-grid .desc { margin: 0; }
+.god-note { display: block; font: 600 12px/1.35 var(--font-text); color: var(--plum-2); margin-top: 2px; }
+.god-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.god-actions .btn { padding: 7px 14px; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
+.god-switch { display: flex; gap: 6px; }
+.god-switch .btn { flex: 1; padding: 6px 8px; font-size: 14px; }
+.god-badge { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 30; pointer-events: none;
+  font: 400 14px var(--font-title); color: #fff8ec; background: var(--m-coral); border-radius: 99px; padding: 3px 14px 4px;
+  box-shadow: var(--lift), var(--edge); letter-spacing: .03em; }
