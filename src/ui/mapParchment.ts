@@ -2,6 +2,7 @@
 // little inked waves, watercolour land with an inked coastline, rhumb lines, a compass rose and an engraved scale.
 // Everything is procedural (no image files). The minimap keeps the game's own colours (map.ts → paintHeights).
 import { rng } from '../core/math';
+import { BIOME_TINT } from './mapIllustrated';
 
 const INK = 'rgb(74, 52, 32)';
 export const INK_SOFT = 'rgba(74, 52, 32, .55)';
@@ -10,7 +11,7 @@ const PAPER = 'rgb(241, 226, 189)';
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Terrain heights → watercolour chart pixels (sea-green water, sand, olive lowland, sepia hills, inked coast). */
-export function paintParchment(h: Float32Array, N: number, waterLevel: number): ImageData {
+export function paintParchment(h: Float32Array, N: number, waterLevel: number, biome?: (x: number, y: number) => number): ImageData {
   const img = new ImageData(N, N), d = img.data;
   const wet = (i: number) => h[i] < waterLevel;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -23,6 +24,8 @@ export function paintParchment(h: Float32Array, N: number, waterLevel: number): 
     else if (v < 12) { const k = (v - 2.8) / 9.2; r = lerp(176, 150, k); g = lerp(180, 156, k); b = lerp(116, 94, k); }
     else if (v < 30) { const k = (v - 12) / 18; r = lerp(178, 152, k); g = lerp(156, 128, k); b = lerp(108, 92, k); }
     else { const k = Math.min(1, (v - 30) / 20); r = lerp(160, 200, k); g = lerp(140, 186, k); b = lerp(110, 156, k); }
+    // biome colour: golden desert, white snow, deep green forest, dark volcano
+    if (biome && v >= waterLevel) { const t = BIOME_TINT[biome(x, y)]; r = Math.min(255, r * t[0]); g = Math.min(255, g * t[1]); b = Math.min(255, b * t[2]); }
     // engraved hill shading: light from the top-left
     const dzx = h[y * N + Math.min(N - 1, x + 1)] - v, dzy = h[Math.min(N - 1, y + 1) * N + x] - v;
     const shade = v < waterLevel ? 1 : Math.max(0.72, Math.min(1.18, 1 - dzx * 0.09 - dzy * 0.05));

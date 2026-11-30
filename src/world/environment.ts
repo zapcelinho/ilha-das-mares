@@ -21,6 +21,11 @@ export class Environment {
   night = 0;
   rain = 0;
   rainTarget = 0;
+  /** set each frame by BiomeWeather: snowy air (cold biome) and hot hazy air (desert), 0..1 */
+  snow = 0;
+  heat = 0;
+  private _cold = new THREE.Color();
+  private _warm = new THREE.Color();
   mystery = 0;
   fogScale = 1;
   waterLevel = 0;
@@ -85,6 +90,19 @@ export class Environment {
     this.atmo.zenith.lerp(grey, r * 0.7);
     this.atmo.fog.lerp(grey, r * 0.65);
     this.atmo.sunIntensity *= 1 - r * 0.65;
+    // biome air: pale lilac-white haze in the snow, warm golden haze over the desert (by day)
+    if (this.snow > 0.001) {
+      const cold = this._cold.setHex(0xdcdcef).multiplyScalar(1 - this.night * 0.72);
+      this.atmo.fog.lerp(cold, this.snow * 0.45);
+      this.atmo.horizon.lerp(cold, this.snow * 0.3);
+    }
+    if (this.heat > 0.001) {
+      const warm = this._warm.setHex(0xf4d3a2);
+      const k = this.heat * (1 - this.night);
+      this.atmo.fog.lerp(warm, k * 0.5);
+      this.atmo.horizon.lerp(warm, k * 0.35);
+      this.atmo.sunIntensity *= 1 + k * 0.08;
+    }
 
     // light from sun by day, from moon by night (one shadow-casting light)
     const useMoon = e < -0.02;
@@ -121,7 +139,7 @@ export class Environment {
 
     // fog
     this.fog.color.copy(this.atmo.fog);
-    this.fog.density = 0.0022 * this.fogScale * (1 + r * 1.6) * (1 + this.night * 0.25);
+    this.fog.density = 0.0022 * this.fogScale * (1 + r * 1.6) * (1 + this.night * 0.25) * (1 + this.snow * (0.5 + r)) * (1 + this.heat * 0.45);
     hazeUniforms.uHaze.value.copy(this.atmo.fog);
     hazeUniforms.uHazeAmt.value = 0.5 + r * 0.3 + this.night * 0.2;
 
@@ -160,7 +178,8 @@ export class Environment {
     // rain particles
     this.rainMesh.visible = r > 0.02;
     if (this.rainMesh.visible) {
-      (this.rainMesh.material as THREE.LineBasicMaterial).opacity = clamp(r, 0, 1) * 0.45;
+      // over the snow the rain falls as snow, over the desert it blows as sand (BiomeWeather): no streaks there
+      (this.rainMesh.material as THREE.LineBasicMaterial).opacity = clamp(r, 0, 1) * 0.45 * (1 - Math.max(this.snow, this.heat));
       const p = this.rainPos;
       const fall = dt * 22;
       for (let i = 0; i < p.length; i += 6) {

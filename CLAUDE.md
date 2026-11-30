@@ -46,7 +46,8 @@ npm run preview    # serve o build em http://localhost:4190 (o Iniciar.cmd faz i
 - `world/` terreno, água, céu/nuvens, ciclos (dia, lua, marés — funções puras em `cycles.ts`), colisão, ruínas,
   santuário celeste (Capítulo II), grama, acampamento. **Mundo sem fim:** a altura vem de `worldHeight()` (ilha inicial +
   continentes de `continents.ts` — a ilha é a ponta de uma península ao norte, biomas misturados; plano em
-  `docs/mundo/PLANO.md` — + arquipélago procedural de `archipelago.ts`), em blocos gerados sob demanda; `terrainStream.ts`
+  `docs/mundo/PLANO.md`; o continente de casa é desenhado à mão em `knownWorld.ts` — lago, rio da maré, vulcão,
+  regiões com nome — + arquipélago procedural de `archipelago.ts`), em blocos gerados sob demanda; `terrainStream.ts`
   monta as malhas perto do jogador, `rollingField.ts` as texturas de água/grama que o seguem, `isleLife.ts` e
   `continentLife.ts` os recursos das ilhas novas e dos continentes. Nada de
   mapa fixo: não use tamanhos fixos do mundo (`WORLD.half` só descreve a ilha inicial).
@@ -60,7 +61,8 @@ npm run preview    # serve o build em http://localhost:4190 (o Iniciar.cmd faz i
   estúdio do personagem (`studio.ts`: cópia do explorador numa cena própria com luz fixa, sempre iluminado e
   respirando; alimenta o rosto do HUD e o corpo das fichas, que gira 360° arrastando — o dono pediu que **não** use a
   luz do mundo), árvore de habilidades em constelação (`skillTreeView.ts`: SVG com zoom/arrastar/setas; posições e
-  navegação são funções puras testadas), mapa grande em pergaminho (`mapParchment.ts`; o minimapa mantém as cores do
+  navegação são funções puras testadas), mapa grande em pergaminho e ilustrado (`mapParchment.ts` + `mapIllustrated.ts`: árvores, montanhas, vulcão a tinta e
+  nuvens sobre o que não foi explorado, `gameplay/explored.ts`; o minimapa mantém as cores do
   jogo via `paintHeights` em `map.ts`), **ícones 3D** (`icons.ts`, renderizados com
   Three.js — **não usar emojis** para itens/ferramentas, é pedido explícito do dono).
 - Física: colisão cinemática própria (heightfield + cilindros + caixas), não Rapier. Convenção: `addBox(..., rot)`

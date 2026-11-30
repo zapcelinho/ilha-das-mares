@@ -6,6 +6,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 ## [Não lançado] — Roda de itens, rosto ao vivo, explorador novo e correções
 
 ### Adicionado
+- **Mundo conhecido, desenhado à mão:** o continente ao norte da ilha agora tem um desenho fixo, como um mapa de
+  livro de fantasia: Campos do Istmo na chegada, o **Lago Espelho** no meio e o **Rio da Maré** descendo até o mar a
+  oeste (a água sobe e desce com a maré), o Bosque do Rio, a Floresta Antiga a leste, a Pradaria Dourada, o Deserto das
+  Miragens a nordeste, o vulcão **Monte Brasa** a oeste (rocha escura e cratera; lava e fumaça vêm depois), a Serra do
+  Trovão e, atrás dela, as Terras do Gelo Eterno. Cada lugar mostra o nome ao chegar. Além do continente, o mundo
+  continua infinito e sorteado.
+- **Mapa ilustrado:** o mapa grande (M) ganhou desenhos a tinta de árvores, pinheiros, montanhas com neve, dunas,
+  cactos, o vulcão fumegando e um navio no mar; cores de cada bioma; nomes caligráficos dos lugares visitados (sem
+  se sobrepor) e o **Mar das Marés**. O que você ainda não explorou fica **coberto de nuvens**, que somem conforme
+  você anda (salvo no jogo; saves antigos começam com a ilha e o lugar onde você está).
+- **Biomas de verdade (mundo novo, fase 2):** **pinheiros** (com neve no gelo e nos picos, verdes na floresta),
+  **cactos** com flores que dão o **figo de cacto** (recupera vida) e **arbustos secos** que dão lenha; pedras sem musgo
+  no deserto e no gelo; praias de seixos sem palmeiras no frio. **Neve caindo** no gelo e nos picos (com chuva vira
+  nevasca) e **ar quente** no deserto (névoa dourada e areia voando; com chuva vira vento de areia). **Passos na neve**
+  fazem barulho de neve e levantam pó branco.
 - **Continentes (mundo novo, fase 1):** a ilha do acampamento agora é a ponta de uma **península**: ao norte, o
   Istmo do Norte leva por terra até um continente enorme. Em volta da ilha o mar continua aberto, com as ilhas
   pequenas (agora mais perto dos litorais e raras no mar aberto); a partir de uns 2 km existem **outros continentes**.

@@ -5,13 +5,18 @@ import {
 } from '../render/geo';
 import { MAT } from '../render/materials';
 import { bakeProp, type PropName } from '../render/assets';
+import { cactusGeo, deadBushGeo, pineGeo } from '../render/biomeGeo';
 import type { CollisionWorld, Collider } from '../world/collision';
 import { POI } from '../world/layout';
 import { InstancedSet, composeM, forestMask, scatter } from '../world/scatter';
 import type { ItemId, ToolId } from './items';
 import type { Skill } from './progression';
 
-export type ResType = 'arvore' | 'palmeira' | 'galho' | 'pedrinha' | 'rocha' | 'cobre' | 'ferro' | 'capim' | 'arbusto' | 'concha' | 'flor_lume';
+export type ResType = 'arvore' | 'palmeira' | 'galho' | 'pedrinha' | 'rocha' | 'cobre' | 'ferro' | 'capim' | 'arbusto' | 'concha' | 'flor_lume'
+  | 'pinheiro' | 'cacto' | 'arbusto_seco';
+
+/** types that fall when cut and leave a stump */
+export const isTreeType = (t: ResType) => t === 'arvore' || t === 'palmeira' || t === 'pinheiro';
 
 export interface ResDef {
   name: string; verb: string; item: ItemId; qty: [number, number]; hits: number;
@@ -29,6 +34,9 @@ export const RES: Record<ResType, ResDef> = {
   capim: { name: 'Capim de fibra', verb: 'Colher', item: 'fibra', qty: [2, 3], hits: 1, tools: 'any', skill: 'coleta', xp: 4, respawn: 120, sound: 'leaf', chip: 0xc9c46f },
   arbusto: { name: 'Arbusto de frutas', verb: 'Colher', item: 'fruta', qty: [2, 3], hits: 1, tools: 'any', skill: 'coleta', xp: 5, respawn: 200, sound: 'leaf', chip: 0xd8344a },
   concha: { name: 'Concha', verb: 'Pegar', item: 'concha', qty: [1, 1], hits: 1, tools: 'any', skill: 'coleta', xp: 5, respawn: 300, sound: 'shell', chip: 0xf8e6d6 },
+  pinheiro: { name: 'Pinheiro', verb: 'Cortar', item: 'madeira', qty: [3, 4], hits: 4, tools: ['machado'], needMsg: 'Você precisa de um machado para cortar pinheiros.', skill: 'lenhador', xp: 14, respawn: 240, sound: 'wood', chip: 0x9a6a48, colliderR: 0.4 },
+  cacto: { name: 'Cacto', verb: 'Colher', item: 'figo_cacto', qty: [1, 2], hits: 1, tools: 'any', skill: 'coleta', xp: 6, respawn: 260, sound: 'leaf', chip: 0xe8607a, colliderR: 0.35 },
+  arbusto_seco: { name: 'Arbusto seco', verb: 'Quebrar', item: 'lenha', qty: [1, 2], hits: 1, tools: 'any', skill: 'coleta', xp: 4, respawn: 180, sound: 'wood', chip: 0xc9a27c },
   flor_lume: { name: 'Flor-lume', verb: 'Colher', item: 'flor_lume', qty: [1, 1], hits: 1, tools: 'any', skill: 'coleta', xp: 10, respawn: 300, nightOnly: true, sound: 'leaf', chip: 0x5ff2e8 },
 };
 
@@ -50,6 +58,8 @@ interface Kit {
   /** parts vanish when harvested; soft parts too (berries) while the body stays (the bush itself) */
   variants: { parts: KitPart[]; soft?: KitPart[]; body?: KitPart[]; h: number }[];
   colliderK: number; tree: boolean;
+  /** collider you cannot climb on (cactus) */
+  tall?: boolean;
 }
 
 /** ids of batch nodes start here, so they never collide with (or get saved as) the hand-placed ones */
@@ -183,6 +193,20 @@ export class ResourceSystem {
       ...scatter({ count: 6, seed: 112, minH: 1, maxH: 10, minNormalY: 0.8, area: { center: POI.pond, radius: 24 } }),
     ], [1, 1.3], 0, this.glowMat);
 
+    // bare rocks for the continents (batches only): warm sandstone for the desert, then pale lilac for the cold.
+    // Appended after the island's models so the hand-placed island keeps exactly the same rocks.
+    const bare = (base: number, i: number, size: number, h: number) => ({ h, parts: [{ geo: rockGeo(1600 + i, size, 0, new THREE.Color(base)), mat: MAT.painted as THREE.Material, cast: true }] });
+    this.kit.rocha!.variants.push(...[0, 1, 2].map((i) => bare(0xd8b48e, i, 1, 1.2)), ...[3, 4, 5].map((i) => bare(0xc4bccf, i, 1, 1.2)));
+    this.kit.pedrinha!.variants.push(...[6, 7, 8].map((i) => bare(0xd8b48e, i, 0.32, 1.2)), ...[9, 10, 11].map((i) => bare(0xc4bccf, i, 0.32, 1.2)));
+
+    // ---- continent biomes (only spawned in batches): snowy/green pines, cacti, dry bushes ----
+    const pines = [pineGeo(1300, true), pineGeo(1301, true), pineGeo(1302, false), pineGeo(1303, false)];
+    this.kit.pinheiro = { colliderK: 0.4, tree: true, variants: pines.map((t) => ({ h: t.height, parts: [{ geo: t.trunk, mat: MAT.painted, cast: true }, { geo: t.canopy, mat: MAT.foliage, cast: true }] })) };
+    const cacti = [0, 1, 2, 3].map((i) => cactusGeo(1400 + i));
+    this.kit.cacto = { colliderK: 0.32, tree: false, tall: true, variants: cacti.map((c) => ({ h: c.height, parts: [], body: [{ geo: c.body, mat: MAT.painted, cast: true }], soft: [{ geo: c.fruit, mat: MAT.painted, cast: false }] })) };
+    const dry = [deadBushGeo(1500), deadBushGeo(1501), deadBushGeo(1502, true), deadBushGeo(1503, true)];
+    this.kit.arbusto_seco = { colliderK: 0, tree: false, variants: dry.map((g) => ({ h: 1.1, parts: [{ geo: g, mat: MAT.painted, cast: true }] })) };
+
     for (const node of this.nodes) for (const p of node.parts) p.set.finalize();
     this.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).computeBoundingSphere(); });
     void density;
@@ -237,6 +261,8 @@ export class ResourceSystem {
         node.stump = { set: stumps, idx: stumps.add(composeM(sp.x, sp.y - 0.12, sp.z, sp.rot, sp.type === 'palmeira' ? sp.scale * 0.6 : sp.scale)) };
         stumps.setVisible(node.stump.idx, false);
         node.collider = this.collision.addCircle(sp.x, sp.z, kit.colliderK * sp.scale, sp.y - 1, sp.y + 4, { tag: 'tree' });
+      } else if (kit.tall) {
+        node.collider = this.collision.addCircle(sp.x, sp.z, kit.colliderK * sp.scale, sp.y - 1, sp.y + v.h * sp.scale, { tag: 'tree' });
       } else if (kit.colliderK > 0) {
         node.collider = this.collision.addCircle(sp.x, sp.z, kit.colliderK * sp.scale, sp.y - 1, sp.y + sp.scale * 0.8, { walkable: true, tag: 'rock' });
       }
@@ -294,12 +320,13 @@ export class ResourceSystem {
   harvest(n: ResNode, now: number, fromDir: THREE.Vector3) {
     n.alive = false;
     n.respawnAt = now + RES[n.type].respawn;
-    const isTree = n.type === 'arvore' || n.type === 'palmeira';
+    const isTree = isTreeType(n.type);
     if (isTree) this.spawnFalling(n, fromDir);
     for (const p of n.parts) p.set.setVisible(p.idx, false);
     for (const p of n.soft ?? []) p.set.setVisible(p.idx, false);
     if (n.stump) n.stump.set.setVisible(n.stump.idx, true);
-    if (n.collider && !isTree) n.collider.active = false;
+    // the body of a bush/cactus stays, so its collider too
+    if (n.collider && !isTree && !n.soft) n.collider.active = false;
     if (n.collider && isTree) { n.collider.r *= 0.9; n.collider.top = n.y + 0.5; n.collider.walkable = true; }
   }
 
@@ -329,7 +356,7 @@ export class ResourceSystem {
     if (n.stump) n.stump.set.setVisible(n.stump.idx, false);
     if (n.collider) {
       n.collider.active = true;
-      if (n.type === 'arvore' || n.type === 'palmeira') { n.collider.r = 0.45 * n.scale; n.collider.top = n.y + 4; n.collider.walkable = false; }
+      if (isTreeType(n.type)) { n.collider.r = (this.kit[n.type]?.colliderK ?? 0.45) * n.scale; n.collider.top = n.y + 4; n.collider.walkable = false; }
     }
   }
 

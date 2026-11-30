@@ -37,7 +37,7 @@ import { Cinematic, type Shot } from './camera/cinematic';
 import { Inventory } from './gameplay/inventory';
 import { Progression, xpForLevel } from './gameplay/progression';
 import { QuestLog, QUESTS } from './gameplay/quests';
-import { ResourceSystem, RES, type ResNode } from './gameplay/resources';
+import { ResourceSystem, RES, isTreeType, type ResNode } from './gameplay/resources';
 import { FIRE, HOTBAR, ITEMS, RECIPES, TOOLS, type ItemId, type ToolId } from './gameplay/items';
 
 /** "3 h", "1 h 30", "40 min" (game time) */
@@ -64,6 +64,8 @@ import { ABILITIES, ABILITY_ORDER, SKILL_TREE, SkillTree, type AbilityId } from 
 import { buildSanctuary, PILLAR_ORDER, SANCTUARY, type Sanctuary } from './world/sanctuary';
 import { LumeOrb, SpellFx } from './render/spellFx';
 import { AmbientMotes } from './render/motes';
+import { BiomeWeather } from './world/biomeWeather';
+import { Explored } from './gameplay/explored';
 import { MARK_TYPES, type MapMark, type MapMarker, type MarkType } from './ui/map';
 
 const NAME_KEY = 'ilha-das-mares:nome';
@@ -139,6 +141,7 @@ export class Game {
   private lastDays = -1;
   private pillarSeq: string[] = [];
   private motes!: AmbientMotes;
+  private biomeWx!: BiomeWeather;
   get inSky() { return this.player.pos.y > SANCTUARY.y - 25 && Math.hypot(this.player.pos.x - SANCTUARY.x, this.player.pos.z - SANCTUARY.z) < 60; }
   playerName = loadName();
   readonly dialog = new DialogBox();
@@ -147,6 +150,8 @@ export class Game {
   readonly quests = new QuestLog();
   flags = new Set<string>();
   discovered = new Set<string>();
+  /** where the player has been: the big map hides the rest under clouds */
+  readonly explored = new Explored();
   state: State = 'loading';
   days = START_DAYS;
   time = 0;
@@ -278,6 +283,8 @@ export class Game {
       this.scene.add(this.spellFx.group, this.lume.group, this.playerLight);
       this.motes = new AmbientMotes(this.settings.quality === 'economico' ? 160 : 420);
       this.scene.add(this.motes.points);
+      this.biomeWx = new BiomeWeather(this.settings.quality === 'economico');
+      this.scene.add(this.biomeWx.group);
     }
     this.pond = this.water.addPond(POI.pond[0], POI.pond[1], 15, this.structures.pondLevel);
     for (const [x, z, r] of TIDE_POOLS) {
@@ -447,6 +454,7 @@ export class Game {
       this.audio.step(surf, s);
       if (surf === 'sand' || surf === 'path') this.particles.burst(p.pos.clone().add(new THREE.Vector3(0, 0.05, 0)), 2, 0xe8cfa6, { speed: 0.8, up: 1.2, size: 0.05, life: 0.5, gravity: 6 });
       // water splashes: few, soft blue-white and short, so they read as water and not as sparkles under a light
+      if (surf === 'snow') this.particles.burst(p.pos.clone().add(new THREE.Vector3(0, 0.05, 0)), 3, 0xf2f2fa, { speed: 0.7, up: 1.0, size: 0.06, life: 0.6, gravity: 4 });
       if (surf === 'water') this.particles.burst(new THREE.Vector3(p.pos.x, this.env.waterLevel + 0.05, p.pos.z), 3, 0xa9d6dc, { speed: 1.2, up: 1.8, size: 0.05, life: 0.4 });
     };
     p.onLand = (v) => { this.audio.land(); if (v > 9) this.camRig.addShake(0.3); };
@@ -573,6 +581,7 @@ export class Game {
     this.playTime = 0;
     this.flags.clear();
     this.discovered.clear();
+    this.explored.reset();
     this.marks = [];
     this.wheelSlots = defaultWheel();
     this.benches.load(undefined);
@@ -1414,7 +1423,7 @@ export class Game {
     const at = new THREE.Vector3(n.x, n.y + Math.min(1.2, n.height * 0.4), n.z);
     this.particles.burst(at, 7, def.chip, { speed: 2.5, up: 3, size: 0.08 });
     if (def.sound === 'wood') this.audio.chop(); else if (def.sound === 'stone') this.audio.mine(); else if (def.sound === 'shell') this.audio.shell(); else this.audio.leaf();
-    if (n.type === 'arvore' || n.type === 'palmeira') this.particles.burst(at.clone().setY(n.y + n.height * 0.8), 6, 0x7fb35a, { speed: 2, up: 0.5, size: 0.1, gravity: 3, life: 1.6 });
+    if (isTreeType(n.type)) this.particles.burst(at.clone().setY(n.y + n.height * 0.8), 6, n.type === 'pinheiro' ? 0xe4e8f2 : 0x7fb35a, { speed: 2, up: 0.5, size: 0.1, gravity: 3, life: 1.6 });
     if (this.resources.hit(n)) {
       const fromDir = new THREE.Vector3(n.x - this.player.pos.x, 0, n.z - this.player.pos.z).normalize();
       this.resources.harvest(n, this.time, fromDir);
@@ -1422,7 +1431,7 @@ export class Game {
       if (qty > 0) this.inv.add(def.item, qty);
       if (n.type === 'palmeira' && Math.random() < 0.6) this.inv.add('fruta', 1);
       this.prog.gain(def.skill, def.xp);
-      if (n.type === 'arvore' || n.type === 'palmeira') { this.audio.treeFall(); this.flags.add('cut_tree'); }
+      if (isTreeType(n.type)) { this.audio.treeFall(); this.flags.add('cut_tree'); }
       else this.audio.pickup();
     }
   }
@@ -1830,7 +1839,7 @@ export class Game {
       wheel: saveWheel(this.wheelSlots),
       benches: this.benches.toJSON(),
       flags: [...this.flags, ...[...this.discovered].map((r) => `region_${r}`)], resources: this.resources.toJSON(this.time) as [number, number][], playTime: this.playTime,
-      marks: this.marks, mana: this.mana,
+      marks: this.marks, mana: this.mana, explored: this.explored.toJSON(),
       fires: this.fires.toJSON(), skills: this.skills.toJSON(), torch: { hours: this.torchHours, lit: this.player.torchLit },
       sky: { pillars: this.pillarSeq },
     };    const ok = writeSave(d);
@@ -1855,6 +1864,7 @@ export class Game {
     }
     this.flags = new Set(s.flags.filter((f) => !f.startsWith('region_')));
     this.discovered = new Set(s.flags.filter((f) => f.startsWith('region_')).map((f) => f.slice(7)));
+    this.explored.load(s.explored, s.player.x, s.player.z);
     if (s.horse && this.flags.has('has_horse')) { this.horse.place(s.horse.x, s.horse.z, s.horse.yaw); this.horse.settle(); }
     this.wheelSlots = loadWheel(s.wheel, s.cures, (t) => this.owns(t));
     this.benches.load(s.benches);
@@ -1933,7 +1943,7 @@ export class Game {
     const markers: MapMarker[] = mk ? [{ x: mk[0], z: mk[1], label: q.title, color: '#f2665a' }] : [];
     markers.push(...this.marks.map((m) => ({ x: m.x, z: m.z, label: m.label, color: MARK_TYPES[m.type].color, icon: MARK_TYPES[m.type].glyph })));
     markers.unshift(...this.characterMarkers());
-    this.map.draw(c, this.env.waterLevel, { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw }, markers, this.discovered, sharp);
+    this.map.draw(c, this.env.waterLevel, { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw }, markers, this.discovered, sharp, this.explored);
   }
   /**
    * The monster shown in the enemy card: an engaged boss wins; otherwise the closest monster that has seen
@@ -2423,6 +2433,9 @@ export class Game {
     for (const m of fireNews) this.hud.message(`${glyph('lenha')} ${m}`);
     if (this.sanct.group.visible) this.sanct.update(this.time, this.inSky);
     this.motes.update(dt, this.time, this.camera.position, night, this.inSky);
+    this.biomeWx.update(dt, this.time, p.pos.x, p.pos.z, heightAt(p.pos.x, p.pos.z), this.camera.position, this.env.rain, 1 - night);
+    this.env.snow = this.inSky ? 0 : this.biomeWx.snow;
+    this.env.heat = this.inSky ? 0 : this.biomeWx.heat;
     s.lantern.light.intensity = night * 5 * flick;
     (s.lantern.glass.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.3 + night * 2.5;
     this.decorGlow.emissiveIntensity = night * 1.6;
@@ -2481,6 +2494,7 @@ export class Game {
 
   private checkRegion() {
     const p = this.player.pos;
+    this.explored.walk(p.x, p.z);
     const home = REGIONS.find((rg) => Math.hypot(p.x - rg.center[0], p.z - rg.center[1]) < rg.radius);
     // beyond the starting island: the procedural islands of the archipelago
     const isle = home ? null : isleOf(p.x, p.z, 0.95);

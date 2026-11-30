@@ -1,5 +1,8 @@
 import { drawGlyph, type GlyphName } from './glyphs';
-import { peekHeight } from '../world/terrain';
+import { mapBiomeAt, peekHeight } from '../world/terrain';
+import { KNOWN_REGIONS, LAKE, RIVER, VOLCANO } from '../world/knownWorld';
+import { drawClouds, drawIcons, drawShip, drawVolcano } from './mapIllustrated';
+import { EXPLORE_CELL, type Explored } from '../gameplay/explored';
 import { POI, REGIONS, WORLD, PATHS } from '../world/layout';
 import { isleAt } from '../world/archipelago';
 import { ageChart, drawCompassRose, drawRhumbs, drawScale, drawWaves, inkLabel, paintParchment } from './mapParchment';
@@ -7,6 +10,13 @@ import { ageChart, drawCompassRose, drawRhumbs, drawScale, drawWaves, inkLabel, 
 /** Meters from the origin to the edge of the map panel right now (it grows as islands are discovered). */
 let mapExtent: number = WORLD.half;
 export const currentMapExtent = () => mapExtent;
+
+/** map biome of an N × N grid of samples, sampled 3× coarser (biomes change slowly; this keeps the map quick) */
+function biomeGrid(x0: number, z0: number, step: number, N: number) {
+  const M = Math.ceil(N / 3), out = new Uint8Array(M * M);
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) out[j * M + i] = mapBiomeAt(x0 + (i * 3 + 1) * step, z0 + (j * 3 + 1) * step);
+  return (x: number, y: number) => out[Math.floor(y / 3) * M + Math.floor(x / 3)];
+}
 
 /** Painted map pixels for a grid of heights (N × N) at a given water level. */
 function paintHeights(h: Float32Array, N: number, waterLevel: number): ImageData {
@@ -95,6 +105,7 @@ export class WorldMap {
     this.base.width = this.base.height = this.size;
   }
   private heights: Float32Array | null = null;
+  private biomes: ((x: number, y: number) => number) | null = null;
   private ensureHeights() {
     if (this.heights) return this.heights;
     const N = WorldMap.GRID;
@@ -102,17 +113,21 @@ export class WorldMap {
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       h[j * N + i] = peekHeight(-this.extent + (i / (N - 1)) * this.extent * 2, -this.extent + (j / (N - 1)) * this.extent * 2);
     }
+    this.biomes = biomeGrid(-this.extent, -this.extent, (this.extent * 2) / (N - 1), N);
     return (this.heights = h);
   }
 
   /** Grows the map so the player and every discovered island fit (in 250 m steps, so it rarely re-renders). */
-  fit(px: number, pz: number, discovered: Set<string>) {
+  fit(px: number, pz: number, discovered: Set<string>, explored?: Explored) {
     let need = Math.max(Math.abs(px), Math.abs(pz)) + 80;
+    // everything explored fits, with a rim of clouds around it
+    if (explored) for (const v of [...explored.min, ...explored.max]) need = Math.max(need, Math.abs(v) * EXPLORE_CELL + EXPLORE_CELL + 260);
     for (const s of discoveredIsles(discovered)) need = Math.max(need, Math.abs(s.x) + s.radius * 1.3 + 60, Math.abs(s.z) + s.radius * 1.3 + 60);
     const ext = need <= WORLD.half ? WORLD.half : Math.ceil(need / 250) * 250;
     if (ext !== this.extent) {
       this.extent = mapExtent = ext;
       this.heights = null;
+      this.biomes = null;
       this.terrainWater = NaN;
     }
   }
@@ -157,7 +172,7 @@ export class WorldMap {
     const N = WorldMap.GRID;
     const h = this.ensureHeights();
     const g = this.base.getContext('2d')!;
-    const img = paintParchment(h, N, waterLevel);
+    const img = paintParchment(h, N, waterLevel, this.biomes ?? undefined);
     const tmp = document.createElement('canvas'); tmp.width = tmp.height = N;
     tmp.getContext('2d')!.putImageData(img, 0, 0);
     g.imageSmoothingEnabled = true;
@@ -217,7 +232,7 @@ export class WorldMap {
     const h = new Float32Array(N * N);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) h[j * N + i] = peekHeight(w.cx - w.half + i * step, w.cz - w.half + j * step);
     this.detail.width = this.detail.height = N;
-    this.detail.getContext('2d')!.putImageData(paintParchment(h, N, waterLevel), 0, 0);
+    this.detail.getContext('2d')!.putImageData(paintParchment(h, N, waterLevel, biomeGrid(w.cx - w.half, w.cz - w.half, step, N)), 0, 0);
     this.detailKey = key;
     return this.detail;
   }
@@ -226,9 +241,9 @@ export class WorldMap {
    * Paints the map panel for the current view. `sharp` re-samples the terrain for the zoomed window
    * (skipped while the player is dragging, so dragging stays smooth).
    */
-  draw(target: HTMLCanvasElement, waterLevel: number, player: { x: number; z: number; yaw: number }, markers: MapMarker[], discovered: Set<string>, sharp = true) {
+  draw(target: HTMLCanvasElement, waterLevel: number, player: { x: number; z: number; yaw: number }, markers: MapMarker[], discovered: Set<string>, sharp = true, explored?: Explored) {
     const ctx = target.getContext('2d')!;
-    this.fit(player.x, player.z, discovered);
+    this.fit(player.x, player.z, discovered, explored);
     target.width = target.height = this.size;
     const w = this.window();
     const kpm = this.size / (w.half * 2); // canvas px per meter
@@ -246,6 +261,13 @@ export class WorldMap {
     ctx.strokeStyle = 'rgba(92, 62, 34, .8)'; ctx.setLineDash([5, 5]); ctx.lineWidth = 2; ctx.lineCap = 'round';
     for (const p of PATHS) { ctx.beginPath(); p.forEach(([x, z], i) => { const [px, pz] = P(x, z); if (i) ctx.lineTo(px, pz); else ctx.moveTo(px, pz); }); ctx.stroke(); }
     ctx.setLineDash([]);
+    // the illustrations: trees, pines, mountains, dunes (they fade away when zoomed right in), the volcano, a ship
+    const x0 = w.cx - w.half, z0 = w.cz - w.half;
+    drawIcons(ctx, this.size, kpm, x0, z0, waterLevel, (x, z) => ({ h: peekHeight(x, z), b: mapBiomeAt(x, z) }), Math.min(1, Math.max(0, (1.8 - kpm) / 0.9)));
+    { const [vx, vy] = P(VOLCANO.x, VOLCANO.z); drawVolcano(ctx, vx, vy + VOLCANO.r * kpm * 0.35, Math.min(70, Math.max(16, VOLCANO.r * kpm * 0.75))); }
+    { const [sx, sy] = P(150, 560); drawShip(ctx, sx, sy, Math.min(26, Math.max(9, 40 * kpm))); }
+    // clouds over what nobody has explored yet
+    if (explored) drawClouds(ctx, this.size, kpm, x0, z0, explored);
     drawCompassRose(ctx, rose.x, rose.y, rose.r);
     drawScale(ctx, 34, this.size - 34, kpm);
     // the paper: aged, stained, cut to a torn and scorched sheet (names and pins go on top, in fresh ink)
@@ -257,6 +279,21 @@ export class WorldMap {
       const known = discovered.has(r.id);
       inkLabel(ctx, known ? r.name : '???', px, pz - 14, 18, !known);
     }
+    // the hand-drawn lands of the continent, once visited (big calligraphic names), and the sea around the island
+    const placed: [number, number, number][] = []; // names already written (x, y, half width): no overlaps
+    const free = (x: number, y: number, hw: number) => !placed.some(([px, py, pw]) => Math.abs(py - y) < 20 && Math.abs(px - x) < pw + hw);
+    for (const r of [VOLCANO, ...KNOWN_REGIONS, LAKE, RIVER]) {
+      if (!discovered.has(r.id)) continue;
+      const small = r === RIVER || r === LAKE;
+      if (small && kpm < 0.16) continue; // the lake and the river only when zoomed in a little
+      const at: [number, number] = r === RIVER ? RIVER.path[4] : r === VOLCANO ? [VOLCANO.x, VOLCANO.z + VOLCANO.r * 0.55] : r === LAKE ? [LAKE.x, LAKE.z] : 'line' in r && r.line ? r.line[2] : [(r as { x: number }).x, (r as { z: number }).z];
+      const [px, pz] = P(at[0], at[1]);
+      const fs = small ? 15 : kpm < 0.12 ? 16 : 19, hw = r.name.length * fs * 0.27;
+      if (!free(px, pz, hw)) continue;
+      placed.push([px, pz, hw]);
+      inkLabel(ctx, r.name, px, pz, fs);
+    }
+    { const [sx, sy] = P(380, 1250); inkLabel(ctx, 'Mar das Marés', sx, sy, 18, true); }
     // procedural islands the player has set foot on
     for (const s of discoveredIsles(discovered)) {
       const [px, pz] = P(s.x, s.z);
