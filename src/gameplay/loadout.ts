@@ -1,31 +1,19 @@
-// What the player carries "at hand": the item wheel (tools/weapons around a ring + two healing slots at the bottom).
-import { HOTBAR, ITEMS, type ItemId, type ToolId } from './items';
+// The item wheel (hold F): 8 spaces around a ring that the PLAYER fills in the inventory (Tab) with tools, weapons
+// or healing items. Empty spaces stay empty. Letting go of F with the pointer in the middle cancels.
+import { HOTBAR, ITEMS, TOOLS, type ItemId, type ToolId } from './items';
 
-/** Wheel layout: 9 equal slices, slice 0 centred at the top, going clockwise (screen y grows downwards). */
-export const WHEEL_SLICES = 9;
+export const WHEEL_SLICES = 8;
 const SLICE = (Math.PI * 2) / WHEEL_SLICES;
-/** slices 4 and 5 sit at the bottom: the two healing slots */
-export const CURE_SLICES = [4, 5] as const;
-/** the other slices hold the tools, in HOTBAR order: hand at the top, then clockwise */
-export const TOOL_SLICES = [0, 1, 2, 3, 6, 7, 8] as const;
 
-export type WheelEntry = { kind: 'tool'; tool: ToolId } | { kind: 'cure'; slot: 0 | 1 };
+/** what a space of the wheel holds: a tool/weapon to equip, an item to use (food, bandages), or nothing */
+export type WheelSlot = { kind: 'tool'; tool: ToolId } | { kind: 'item'; id: ItemId } | null;
 
-/** what each slice holds */
-export function wheelEntries(): WheelEntry[] {
-  const out: WheelEntry[] = new Array(WHEEL_SLICES);
-  TOOL_SLICES.forEach((s, i) => { out[s] = { kind: 'tool', tool: HOTBAR[i] }; });
-  out[CURE_SLICES[0]] = { kind: 'cure', slot: 0 };
-  out[CURE_SLICES[1]] = { kind: 'cure', slot: 1 };
-  return out;
-}
-
-/** centre angle of a slice (radians, 0 = right, +π/2 = down, like the screen) */
+/** centre angle of a slice (radians, 0 = right, +π/2 = down, like the screen); slice 0 at the top, clockwise */
 export const sliceAngle = (i: number) => -Math.PI / 2 + i * SLICE;
 
 /**
  * Slice the pointer points at, from the pointer offset (dx, dy) relative to the wheel centre.
- * Returns -1 inside the dead zone (nothing chosen yet).
+ * Returns -1 inside the dead zone: the middle of the wheel means "cancel".
  */
 export function sliceAt(dx: number, dy: number, deadZone = 24): number {
   if (Math.hypot(dx, dy) < deadZone) return -1;
@@ -33,15 +21,65 @@ export function sliceAt(dx: number, dy: number, deadZone = 24): number {
   return ((Math.round(a / SLICE) % WHEEL_SLICES) + WHEEL_SLICES) % WHEEL_SLICES;
 }
 
-/** items that heal and can go in a healing slot */
+/** items that heal (food, bandages, tonics) */
 export const isCure = (id: ItemId) => ITEMS[id].kind === 'consumivel';
+const isTool = (s: string): s is ToolId => s in TOOLS;
 
-/** default healing slots for new games and old saves */
-export const DEFAULT_CURES: [ItemId, ItemId] = ['fruta', 'peixe_assado'];
-
-/** keep only valid healing items (old or edited saves) */
-export function sanitizeCures(v: unknown): [ItemId, ItemId] {
-  const a = Array.isArray(v) ? v : [];
-  const ok = (x: unknown, d: ItemId): ItemId => (typeof x === 'string' && x in ITEMS && isCure(x as ItemId) ? (x as ItemId) : d);
-  return [ok(a[0], DEFAULT_CURES[0]), ok(a[1], DEFAULT_CURES[1])];
+/** a new game: just the bare hands at the top; the player fills the rest */
+export function defaultWheel(): WheelSlot[] {
+  const w: WheelSlot[] = new Array(WHEEL_SLICES).fill(null);
+  w[0] = { kind: 'tool', tool: 'mao' };
+  return w;
 }
+
+/** the same thing on two slots? */
+export const sameSlot = (a: WheelSlot, b: WheelSlot) =>
+  !!a && !!b && a.kind === b.kind && (a.kind === 'tool' ? a.tool === (b as { tool: ToolId }).tool : a.id === (b as { id: ItemId }).id);
+
+/** Puts `slot` in space `i`; if it was already in another space it moves (a thing is never on the wheel twice). */
+export function assignSlot(wheel: WheelSlot[], i: number, slot: WheelSlot): WheelSlot[] {
+  const out = wheel.slice();
+  if (slot) for (let k = 0; k < out.length; k++) if (sameSlot(out[k], slot)) out[k] = null;
+  out[i] = slot;
+  return out;
+}
+
+/** The two healing items shown in the HUD tray: the first two item spaces, clockwise from the top. */
+export function trayCures(wheel: WheelSlot[]): (ItemId | null)[] {
+  const ids = wheel.filter((s): s is { kind: 'item'; id: ItemId } => !!s && s.kind === 'item').map((s) => s.id);
+  return [ids[0] ?? null, ids[1] ?? null];
+}
+
+/**
+ * Wheel from a save. New saves store it (`wheel`); older saves had a fixed wheel (every tool + two healing slots):
+ * those keep what they had, the tools they own first and then their two cures, so nothing they relied on vanishes.
+ */
+export function loadWheel(saved: unknown, oldCures: unknown, owns: (t: ToolId) => boolean): WheelSlot[] {
+  const out: WheelSlot[] = new Array(WHEEL_SLICES).fill(null);
+  if (Array.isArray(saved)) {
+    for (let i = 0; i < WHEEL_SLICES; i++) {
+      const s = saved[i] as { t?: string; id?: string } | null;
+      if (!s || typeof s.id !== 'string') continue;
+      if (s.t === 'tool' && isTool(s.id)) out[i] = { kind: 'tool', tool: s.id };
+      else if (s.t === 'item' && s.id in ITEMS && isCure(s.id as ItemId)) out[i] = { kind: 'item', id: s.id as ItemId };
+    }
+    // never twice the same thing (hand-edited saves)
+    for (let i = 0; i < WHEEL_SLICES; i++) for (let k = 0; k < i; k++) if (sameSlot(out[i], out[k])) out[i] = null;
+    return out;
+  }
+  let n = 0;
+  for (const t of HOTBAR) if (n < WHEEL_SLICES && owns(t)) out[n++] = { kind: 'tool', tool: t };
+  const cures = Array.isArray(oldCures) ? oldCures : ['fruta', 'peixe_assado'];
+  for (const c of cures.slice(0, 2)) {
+    if (n >= WHEEL_SLICES || typeof c !== 'string' || !(c in ITEMS) || !isCure(c as ItemId)) continue;
+    if (!out.some((s) => s?.kind === 'item' && s.id === c)) out[n++] = { kind: 'item', id: c as ItemId };
+  }
+  if (!out.some((s) => s?.kind === 'tool' && s.tool === 'mao')) {
+    const free = out.indexOf(null);
+    if (free >= 0) out[free] = { kind: 'tool', tool: 'mao' };
+  }
+  return out;
+}
+
+/** compact form for the save file */
+export const saveWheel = (w: WheelSlot[]) => w.map((s) => (s ? { t: s.kind, id: s.kind === 'tool' ? s.tool : s.id } : null));

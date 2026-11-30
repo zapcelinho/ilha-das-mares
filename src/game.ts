@@ -51,7 +51,7 @@ import { Hud, type CompassMarker } from './ui/hud';
 import { PickHighlight } from './ui/pickHighlight';
 import { CharacterStudio } from './ui/studio';
 import { ItemWheel } from './ui/itemWheel';
-import { DEFAULT_CURES, sanitizeCures, type WheelEntry } from './gameplay/loadout';
+import { assignSlot, defaultWheel, loadWheel, saveWheel, trayCures, type WheelSlot } from './gameplay/loadout';
 import { Panels, type PanelTab } from './ui/panels';
 import { WorldMap } from './ui/map';
 import { DialogBox, type DialogLine } from './ui/dialog';
@@ -75,6 +75,7 @@ import { iconImg, renderIcons } from './ui/icons';
 import { fitHeight, hasProp, loadProps, prop } from './render/assets';
 import { loadExplorerRig, loadRigModel } from './entities/mixamoBody';
 import { buildCampProps } from './world/campProps';
+import { Workbenches } from './world/workbench';
 
 type State = 'loading' | 'intro' | 'menu' | 'play' | 'panel' | 'dialog' | 'photo' | 'dead' | 'rest' | 'cutscene';
 
@@ -118,14 +119,15 @@ export class Game {
   /** mana: the energy of the sky fragments, spent by spells */
   mana = 50; maxMana = 50;
   fires!: FireSystem;
+  benches!: Workbenches;
   readonly skills = new SkillTree();
   sanct!: Sanctuary;
   sentinel!: Crab;
   private spellFx = new SpellFx();
   private lume = new LumeOrb();
   private wheel = new ItemWheel(document.getElementById('hud')!);
-  /** the two healing slots of the item wheel */
-  cures: [ItemId, ItemId] = [...DEFAULT_CURES];
+  /** the item wheel's 8 spaces, filled by the player in the inventory (Tab) */
+  wheelSlots: WheelSlot[] = defaultWheel();
   private lumeLeft = 0;
   private playerLight = new THREE.PointLight(0xffc27a, 0, 18, 1.5);
   private cooldowns: Record<AbilityId, number> = { lume: 0, cura: 0, pulso: 0, giro: 0, arremesso: 0 };
@@ -186,8 +188,11 @@ export class Game {
     this.panels = new Panels({
       inv: this.inv, prog: this.prog, settings: this.settings,
       craft: (i) => this.craft(i), use: (id) => this.useItem(id),
-      loadout: () => ({ equipped: this.player.equipped, cures: this.cures }),
-      setCure: (s, id) => { this.cures[s] = id; },
+      loadout: () => ({ equipped: this.player.equipped, wheel: this.wheelSlots }),
+      setWheelSlot: (i, slot) => { this.wheelSlots = assignSlot(this.wheelSlots, i, slot); this.hud.curesUpdate(trayCures(this.wheelSlots), (id) => this.inv.count(id)); this.save(false); },
+      owns: (t) => this.owns(t),
+      bench: () => { const b = this.benches.nearest(this.player.pos); return b ? { portable: b.portable } : null; },
+      pickUpBench: () => this.pickUpBench(),
       attachBody: (c) => this.attachBody(c),
       drawMap: (c, sharp) => this.drawMap(c, sharp), worldMap: this.map, applySettings: () => this.applySettings(),
       resume: () => this.closePanel(), save: () => this.save(true), toMenu: () => this.toMenu(),
@@ -253,6 +258,10 @@ export class Game {
       s.campfire.flames.forEach((f) => (f.visible = false));
       this.fires = new FireSystem(this.collision, this.settings.quality === 'economico' ? 1 : 2);
       this.fires.addMain(s.campfire.pos, s.campfire.light, s.campfire.ember.material as THREE.MeshBasicMaterial, 16);
+      // crafting happens at workbenches: the camp's one beside the fire, plus the portable ones the player sets down
+      this.benches = new Workbenches(this.collision);
+      this.benches.addCamp();
+      this.scene.add(this.benches.group);
       this.scene.add(this.fires.group);
       this.buildChestModels();
       const campProps = buildCampProps(this.collision);
@@ -293,7 +302,7 @@ export class Game {
     this.scene.add(this.horse.object);
     this.spawnCrabs();
     this.camRig = new CameraRig(this.camera, this.collision);
-    this.wheel.onTap = (e) => { this.wheel.close(); this.fHeld = -1; this.applyWheel(e); };
+    this.wheel.onTap = (slot) => { this.wheel.close(); this.fHeld = -1; if (slot) this.applyWheel(slot); };
     this.wirePlayer();
     this.inv.onChange = (id, d) => { if (d > 0) this.hud.pickup(id, d); this.hud.hotbarUpdate(this.player.equipped, (t) => this.owns(t)); };
     this.prog.onLevelUp = (lvl) => {
@@ -560,7 +569,8 @@ export class Game {
     this.flags.clear();
     this.discovered.clear();
     this.marks = [];
-    this.cures = [...DEFAULT_CURES];
+    this.wheelSlots = defaultWheel();
+    this.benches.load(undefined);
     this.skills.load(undefined);
     this.fires.load(undefined, 16);
     this.torchHours = 0; this.player.setTorch(false);
@@ -658,6 +668,7 @@ export class Game {
   amuletBonus() { return this.inv.has('amuleto') ? 25 : 0; }
   craft(i: number) {
     const r = RECIPES[i];
+    if (!this.benches.nearest(this.player.pos)) { this.audio.denied(); this.hud.toast('Para fabricar, chegue perto de uma bancada.', 2.4); return; }
     if (this.inv.craft(r)) {
       this.audio.craft();
       this.prog.gain('coleta', 8);
@@ -676,6 +687,7 @@ export class Game {
       return;
     }
     if (id === 'fogueira_madeira' || id === 'fogueira_pedra') { this.placeFire(id === 'fogueira_pedra' ? 'pedra' : 'madeira'); return; }
+    if (id === 'bancada') { this.placeBench(); return; }
     if (def.kind !== 'consumivel' || !def.heal) return;
     if (this.player.hp >= this.player.maxHp) { this.hud.toast('Você já está com a vida cheia.', 1.6); return; }
     if (this.inv.remove(id)) {
@@ -683,6 +695,35 @@ export class Game {
       this.audio.eat();
       this.hud.message(`${def.icon} +${def.heal} de vida`);
     }
+  }
+
+  // ======================= workbenches =======================
+  /** sets the portable bench down in front of Lucca, facing him */
+  private placeBench() {
+    if (this.inSky) { this.hud.toast('Aqui em cima não dá para montar a bancada.', 2.4); return; }
+    const p = this.player;
+    const x = p.pos.x + p.forward.x * 2.1, z = p.pos.z + p.forward.z * 2.1;
+    const why = this.benches.canPlace(x, z, this.env.waterLevel);
+    if (why) { this.audio.denied(); this.hud.toast(why, 2.6); return; }
+    if (!this.inv.remove('bancada')) return;
+    if (this.state === 'panel') this.closePanel();
+    this.benches.add(x, z, Math.atan2(p.pos.x - x, p.pos.z - z), true);
+    this.player.startAction('interact');
+    this.audio.craft();
+    this.particles.burst(new THREE.Vector3(x, heightAt(x, z) + 0.6, z), 14, 0xd9a86a, { speed: 1.4, up: 2.5, size: 0.05, gravity: -1, life: 0.9 });
+    this.hud.toast('Bancada montada. Aperte E nela para fabricar; lá mesmo você a guarda de volta na mochila.', 3.4);
+    this.save(false);
+  }
+  /** packs the portable bench you are standing at back into the bag */
+  private pickUpBench() {
+    const b = this.benches.nearest(this.player.pos);
+    if (!b || !b.portable) return;
+    this.benches.remove(b);
+    this.inv.add('bancada', 1);
+    if (this.state === 'panel') this.closePanel();
+    this.audio.pickup();
+    this.hud.toast('Bancada guardada na mochila.', 2);
+    this.save(false);
   }
 
   // ======================= fires & torch =======================
@@ -703,7 +744,7 @@ export class Game {
     this.save(false);
   }
   private feedFire(f: Fire) {
-    if (!this.inv.has('lenha')) { this.audio.denied(); this.hud.toast('Você não tem lenha. Fabrique lenha com madeira (Tab).', 2.6); return; }
+    if (!this.inv.has('lenha')) { this.audio.denied(); this.hud.toast('Você não tem lenha. Fabrique lenha com madeira numa bancada.', 2.6); return; }
     const was = this.fires.lit(f);
     const add = this.fires.addLog(f);
     if (add <= 0) { this.hud.toast('A fogueira já está cheia de lenha.', 2); return; }
@@ -718,7 +759,7 @@ export class Game {
     if (p.torchLit) { p.setTorch(false); this.hud.message(`${glyph('tocha')} Tocha apagada`); return; }
     if (p.swimming) { this.hud.toast('Não dá para acender a tocha dentro da água.', 2); return; }
     if (this.torchHours <= 0) {
-      if (!this.inv.remove('tocha')) { this.audio.denied(); this.hud.toast('Você não tem tochas. Fabrique uma com madeira, fibra e lenha (Tab).', 2.8); return; }
+      if (!this.inv.remove('tocha')) { this.audio.denied(); this.hud.toast('Você não tem tochas. Fabrique uma numa bancada (madeira, fibra e lenha).', 2.8); return; }
       this.torchHours = FIRE.torchHours;
     }
     p.setTorch(true);
@@ -1425,6 +1466,9 @@ export class Game {
     // chest
     const ch = this.structures.chest.pos;
     if (!this.flags.has('chest_open') && near(ch.x, ch.z, 2.2)) return { label: 'Abrir o baú', act: () => this.openChest() };
+    // workbenches (the camp's and the portable ones)
+    const bench = this.benches.nearest(pos, 2.4);
+    if (bench) return { label: bench.portable ? 'Fabricar na sua bancada' : 'Fabricar na bancada', act: () => this.openPanel('fabricacao') };
     // fires (camp + built)
     const fire = this.fires.nearest(pos, 3.2);
     if (fire) {
@@ -1778,7 +1822,8 @@ export class Game {
       player: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, hp: p.hp, equipped: p.equipped },
       inventory: this.inv.toJSON(), progression: this.prog.toJSON(), quest: this.quests.index, questId: this.quests.current.id,
       horse: { x: this.horse.pos.x, z: this.horse.pos.z, yaw: this.horse.yaw },
-      cures: [...this.cures],
+      wheel: saveWheel(this.wheelSlots),
+      benches: this.benches.toJSON(),
       flags: [...this.flags, ...[...this.discovered].map((r) => `region_${r}`)], resources: this.resources.toJSON(this.time) as [number, number][], playTime: this.playTime,
       marks: this.marks, mana: this.mana,
       fires: this.fires.toJSON(), skills: this.skills.toJSON(), torch: { hours: this.torchHours, lit: this.player.torchLit },
@@ -1806,7 +1851,8 @@ export class Game {
     this.flags = new Set(s.flags.filter((f) => !f.startsWith('region_')));
     this.discovered = new Set(s.flags.filter((f) => f.startsWith('region_')).map((f) => f.slice(7)));
     if (s.horse && this.flags.has('has_horse')) { this.horse.place(s.horse.x, s.horse.z, s.horse.yaw); this.horse.home.copy(this.horse.pos); }
-    this.cures = sanitizeCures(s.cures);
+    this.wheelSlots = loadWheel(s.wheel, s.cures, (t) => this.owns(t));
+    this.benches.load(s.benches);
     this.resources.load(s.resources, this.time);
     this.player.maxHp = this.prog.maxHp + this.amuletBonus();
     this.player.maxStamina = this.prog.maxStamina;
@@ -2091,7 +2137,7 @@ export class Game {
     if (st === 'panel') {
       // the same Esc that released the pointer lock (and opened the pause) must not close it again
       const esc = k('Escape') && this.time - this.panelOpenedAt > 0.25;
-      const charPage = this.panels.tab === 'inventario' || this.panels.tab === 'personagem' || this.panels.tab === 'habilidades';
+      const charPage = this.panels.tab === 'inventario' || this.panels.tab === 'fabricacao' || this.panels.tab === 'personagem' || this.panels.tab === 'habilidades';
       // Esc in Settings / Controls (opened from the pause) goes back to the pause menu
       if ((esc || i.padPressed(1)) && this.panels.goBack()) return;
       if (esc || i.padPressed(1) || ((k('Tab') || k('KeyI')) && charPage) || (k('KeyM') && this.panels.tab === 'mapa') || (k('KeyK') && this.panels.tab === 'personagem') || (k('KeyJ') && this.panels.tab === 'habilidades')) this.closePanel();
@@ -2159,7 +2205,7 @@ export class Game {
       const wasOpen = w.open;
       const pick = w.close();
       this.fHeld = -1;
-      if (wasOpen) { if (pick) this.applyWheel(pick); } else this.useCure(0); // quick tap
+      if (wasOpen) { if (pick) this.applyWheel(pick); } else this.quickHeal(); // quick tap (in the middle / empty space = cancel)
     }
     if (!w.open) return false;
     w.move(i.mouseDX, i.mouseDY);
@@ -2168,19 +2214,22 @@ export class Game {
   }
   private openWheel() {
     if (this.player.action === 'aim') this.player.cancelAim();
-    this.wheel.show({ equipped: this.player.equipped, owns: (t) => this.owns(t), cures: this.cures, count: (id) => this.inv.count(id) });
+    this.wheel.show({ slots: this.wheelSlots, equipped: this.player.equipped, owns: (t) => this.owns(t), count: (id) => this.inv.count(id) });
     this.audio.uiHover();
   }
-  private applyWheel(e: WheelEntry) {
+  private applyWheel(e: NonNullable<WheelSlot>) {
     if (e.kind === 'tool') {
-      if (!this.owns(e.tool)) { this.audio.denied(); this.hud.toast(`Você ainda não tem: ${TOOLS[e.tool].name}`, 1.8); return; }
+      if (!this.owns(e.tool)) { this.audio.denied(); this.hud.toast(`Você não tem mais: ${TOOLS[e.tool].name}`, 1.8); return; }
       if (e.tool !== this.player.equipped) { this.player.equip(e.tool); this.audio.uiClick(); this.hud.hotbarUpdate(e.tool); }
-    } else this.useCure(e.slot);
+    } else if (!this.inv.has(e.id)) { this.audio.denied(); this.hud.message(`Sem ${ITEMS[e.id].name} na bolsa.`); }
+    else this.useItem(e.id);
   }
-  private useCure(slot: 0 | 1) {
-    const id = this.cures[slot];
-    if (!this.inv.has(id)) { this.audio.denied(); this.hud.message(`Sem ${ITEMS[id].name} na bolsa (cura ${slot + 1}). Troque no inventário (Tab).`); return; }
-    this.useItem(id);
+  /** quick tap on F: eat the first healing item of the wheel you still have */
+  private quickHeal() {
+    const id = this.wheelSlots.map((s) => (s?.kind === 'item' ? s.id : null)).find((x) => x && this.inv.has(x));
+    if (id) { this.useItem(id); return; }
+    this.audio.denied();
+    this.hud.message(trayCures(this.wheelSlots)[0] ? 'Acabaram as curas da roda.' : 'Nenhuma cura na roda: escolha comida ou bandagens para ela no inventário (Tab).');
   }
 
   private updatePlay(dt: number) {
@@ -2406,7 +2455,7 @@ export class Game {
     for (const m of this.marks) markers.push({ x: m.x, z: m.z, label: m.label, kind: 'mark', icon: glyph(MARK_TYPES[m.type].glyph) });
     this.hud.compass(this.camRig.aimYaw, markers, p.pos.x, p.pos.z);
     this.hud.hotbarUpdate(p.equipped, (t) => this.owns(t));
-    this.hud.curesUpdate(this.cures, (id) => this.inv.count(id));
+    this.hud.curesUpdate(trayCures(this.wheelSlots), (id) => this.inv.count(id));
     // ruins reached at low tide
     if (!this.flags.has('reached_ruins') && Math.hypot(p.pos.x - POI.plaza[0], p.pos.z - POI.plaza[1]) < 22 && this.env.waterLevel < -0.2) this.flags.add('reached_ruins');
   }

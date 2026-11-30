@@ -4,7 +4,7 @@ export type ItemId =
   | 'machado' | 'picareta' | 'porrete' | 'lanca' | 'tonico' | 'bandagem' | 'amuleto'
   | 'lenha' | 'tocha' | 'fogueira_madeira' | 'fogueira_pedra' | 'nucleo'
   | 'escudo' | 'vara' | 'peixe' | 'peixe_assado'
-  | 'arco' | 'flecha' | 'couro' | 'seda' | 'gibao' | 'escama';
+  | 'arco' | 'flecha' | 'couro' | 'seda' | 'gibao' | 'escama' | 'bancada';
 
 export interface ItemDef {
   id: ItemId; name: string; desc: string; /** <img> markup filled at load by ui/icons.ts (3D-rendered) */ icon: string; kind: 'recurso' | 'ferramenta' | 'consumivel' | 'especial' | 'construcao';
@@ -41,6 +41,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   couro: { id: 'couro', name: 'Couro de lobo', desc: 'Pele grossa deixada pelos lobos do bosque.', icon: '', kind: 'recurso' },
   seda: { id: 'seda', name: 'Seda de aranha', desc: 'Fio fino e muito resistente das aranhas do penhasco.', icon: '', kind: 'recurso' },
   escama: { id: 'escama', name: 'Escama de dragão', desc: 'Dura como pedra e ainda morna. Prova de que você venceu o dragão da caverna.', icon: '', kind: 'especial' },
+  bancada: { id: 'bancada', name: 'Bancada portátil', desc: 'Clique para montar à sua frente e fabricar em qualquer lugar. Depois, na própria bancada, guarde-a de volta na mochila.', icon: '', kind: 'construcao' },
   gibao: { id: 'gibao', name: 'Gibão de couro', desc: 'Roupa de couro costurada com seda: você recebe 20% menos dano.', icon: '', kind: 'especial' },
 };
 
@@ -62,6 +63,7 @@ export const RECIPES: Recipe[] = [
   { out: 'tocha', qty: 1, needs: { madeira: 1, fibra: 2, lenha: 1 } },
   { out: 'fogueira_madeira', qty: 1, needs: { madeira: 3, lenha: 2, fibra: 1 } },
   { out: 'fogueira_pedra', qty: 1, needs: { pedra: 8, madeira: 2, lenha: 2 } },
+  { out: 'bancada', qty: 1, needs: { madeira: 8, pedra: 2, fibra: 4 } },
 ];
 
 /** Fire tuning, in game hours. The stone ring holds more fuel and burns it slower. */

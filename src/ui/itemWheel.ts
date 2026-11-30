@@ -1,11 +1,11 @@
 import { ITEMS, TOOLS, type ItemId, type ToolId } from '../gameplay/items';
-import { WHEEL_SLICES, sliceAngle, sliceAt, wheelEntries, type WheelEntry } from '../gameplay/loadout';
+import { WHEEL_SLICES, sliceAngle, sliceAt, type WheelSlot } from '../gameplay/loadout';
 import { iconImg } from './icons';
 
 export interface WheelState {
+  slots: WheelSlot[];
   equipped: ToolId;
   owns: (t: ToolId) => boolean;
-  cures: [ItemId, ItemId];
   count: (id: ItemId) => number;
 }
 
@@ -13,8 +13,9 @@ const RADIUS = 150; // px from the centre to the middle of each slot
 const toolIcon = (t: ToolId) => (t === 'mao' ? iconImg('mao') : ITEMS[t as ItemId].icon);
 
 /**
- * Item wheel (hold F): tools and weapons around a ring, the two healing slots at the bottom. Moving the mouse (or the
- * right stick) points at a slice; letting go of F picks it. On touch, tapping a slice picks it.
+ * Item wheel (hold F): the 8 spaces the player filled in the inventory (Tab), empty ones stay empty. Moving the mouse
+ * (or the right stick) points at a space; letting go of F picks it. Back in the middle = cancel (nothing changes).
+ * On touch, tapping a space picks it and tapping the middle closes the wheel.
  */
 export class ItemWheel {
   private root: HTMLElement;
@@ -22,13 +23,12 @@ export class ItemWheel {
   private sector: SVGPathElement;
   private title: HTMLElement;
   private sub: HTMLElement;
-  private entries = wheelEntries();
   private state: WheelState | null = null;
   private vx = 0; private vy = 0;
   selected = -1;
   open = false;
-  /** touch: a slice was tapped */
-  onTap: (e: WheelEntry) => void = () => {};
+  /** touch: a space was tapped (null = the middle: cancel) */
+  onTap: (slot: WheelSlot) => void = () => {};
 
   constructor(host: HTMLElement) {
     this.root = document.createElement('div');
@@ -67,7 +67,7 @@ export class ItemWheel {
         if (!this.open) return;
         e.preventDefault(); e.stopPropagation();
         this.select(i);
-        this.onTap(this.entries[i]);
+        this.onTap(this.state?.slots[i] ?? null);
       });
       this.root.append(s);
       this.slots.push(s);
@@ -77,6 +77,7 @@ export class ItemWheel {
     this.title = document.createElement('div'); this.title.className = 'wheel-title';
     this.sub = document.createElement('div'); this.sub.className = 'wheel-sub';
     center.append(this.title, this.sub);
+    center.addEventListener('pointerdown', (e) => { if (!this.open) return; e.preventDefault(); e.stopPropagation(); this.select(-1); this.onTap(null); });
     this.root.append(center);
     host.append(this.root);
     this.sector.setAttribute('d', '');
@@ -90,19 +91,22 @@ export class ItemWheel {
     this.vx = this.vy = 0;
     this.root.classList.remove('hidden');
     this.slots.forEach((s, i) => {
-      const e = this.entries[i];
-      if (e.kind === 'tool') {
+      const e = state.slots[i];
+      if (!e) {
+        s.className = 'wslot free';
+        s.innerHTML = '<div class="wicon"></div><div class="wname">Vazio</div>';
+      } else if (e.kind === 'tool') {
         const owned = state.owns(e.tool);
         s.className = `wslot tool${owned ? '' : ' locked'}${e.tool === state.equipped ? ' current' : ''}`;
         s.innerHTML = `<div class="wicon">${toolIcon(e.tool)}</div><div class="wname">${TOOLS[e.tool].name}</div>`;
       } else {
-        const id = state.cures[e.slot], n = state.count(id);
+        const n = state.count(e.id);
         s.className = `wslot cure${n ? '' : ' empty'}`;
-        s.innerHTML = `<div class="wicon">${ITEMS[id].icon}</div><div class="wname">Cura ${e.slot + 1}</div><div class="wcount">${n}</div>`;
+        s.innerHTML = `<div class="wicon">${ITEMS[e.id].icon}</div><div class="wname">${ITEMS[e.id].name}</div><div class="wcount">${n}</div>`;
       }
     });
-    // start on what is in the hand
-    this.select(this.entries.findIndex((e) => e.kind === 'tool' && e.tool === state.equipped));
+    // starts in the middle: letting go right away changes nothing
+    this.select(-1);
   }
 
   /** mouse / stick movement while open */
@@ -112,11 +116,11 @@ export class ItemWheel {
     const len = Math.hypot(this.vx, this.vy), max = 90;
     if (len > max) { this.vx *= max / len; this.vy *= max / len; }
     const s = sliceAt(this.vx, this.vy, 30);
-    if (s >= 0) this.select(s);
+    if (s !== this.selected) this.select(s);
   }
-  /** stick held at a direction: point straight at it */
+  /** stick held at a direction: point straight at it; let go of the stick = back to the middle */
   point(x: number, y: number) {
-    if (Math.hypot(x, y) < 0.5) return;
+    if (Math.hypot(x, y) < 0.5) { this.vx = this.vy = 0; if (this.selected !== -1) this.select(-1); return; }
     this.vx = x * 90; this.vy = y * 90;
     this.select(sliceAt(this.vx, this.vy, 1));
   }
@@ -124,28 +128,37 @@ export class ItemWheel {
   private select(i: number) {
     this.selected = i;
     this.slots.forEach((s, k) => s.classList.toggle('on', k === i));
-    if (i < 0 || !this.state) { this.sector.setAttribute('d', ''); this.title.textContent = ''; this.sub.textContent = ''; return; }
+    this.root.classList.toggle('cancel', i < 0);
+    if (i < 0 || !this.state) {
+      this.sector.setAttribute('d', '');
+      this.title.textContent = 'Cancelar';
+      this.sub.textContent = 'solte no meio para fechar';
+      return;
+    }
     // highlighted slice
     const c = this.c, r0 = RADIUS - 58, r1 = RADIUS + 58, half = Math.PI / WHEEL_SLICES, a = sliceAngle(i);
     const p = (r: number, t: number) => `${(c + Math.cos(t) * r).toFixed(1)} ${(c + Math.sin(t) * r).toFixed(1)}`;
     this.sector.setAttribute('d', `M ${p(r0, a - half)} L ${p(r1, a - half)} A ${r1} ${r1} 0 0 1 ${p(r1, a + half)} L ${p(r0, a + half)} A ${r0} ${r0} 0 0 0 ${p(r0, a - half)} Z`);
-    const e = this.entries[i];
-    if (e.kind === 'tool') {
+    const e = this.state.slots[i];
+    if (!e) {
+      this.title.textContent = 'Espaço vazio';
+      this.sub.textContent = 'escolha o que vai aqui no inventário (Tab)';
+    } else if (e.kind === 'tool') {
       const owned = this.state.owns(e.tool);
       this.title.textContent = TOOLS[e.tool].name;
-      this.sub.textContent = owned ? (e.tool === this.state.equipped ? 'na mão' : 'solte para equipar') : 'ainda não fabricado';
+      this.sub.textContent = owned ? (e.tool === this.state.equipped ? 'na mão' : 'solte para equipar') : 'você não tem mais';
     } else {
-      const id = this.state.cures[e.slot], n = this.state.count(id);
-      this.title.textContent = ITEMS[id].name;
+      const n = this.state.count(e.id);
+      this.title.textContent = ITEMS[e.id].name;
       this.sub.textContent = n ? `solte para usar · ${n} na bolsa` : 'nenhum na bolsa';
     }
   }
 
-  /** closes and returns what was chosen (null = nothing) */
-  close(): WheelEntry | null {
+  /** closes and returns what was chosen (null = cancelled, or an empty space) */
+  close(): WheelSlot {
     if (!this.open) return null;
     this.open = false;
     this.root.classList.add('hidden');
-    return this.selected >= 0 ? this.entries[this.selected] : null;
+    return this.selected >= 0 ? (this.state?.slots[this.selected] ?? null) : null;
   }
 }

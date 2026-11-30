@@ -20,8 +20,12 @@ export interface SaveData {
   /** quest by id (index shifts when steps are inserted); horse spot */
   questId?: string;
   horse?: { x: number; z: number; yaw: number };
-  /** the two healing slots of the item wheel (added later) */
+  /** old saves: the two healing slots of the fixed wheel (read once, then replaced by `wheel`) */
   cures?: string[];
+  /** the item wheel's 8 spaces as the player set them (null = empty) */
+  wheel?: ({ t: 'tool' | 'item'; id: string } | null)[];
+  /** portable workbenches the player has set down in the world */
+  benches?: { x: number; z: number; yaw: number }[];
 }
 
 const KEY = 'ilha-das-mares:save:v1';

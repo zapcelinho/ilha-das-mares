@@ -50,10 +50,11 @@ npm run preview    # serve o build em http://localhost:4190 (o Iniciar.cmd faz i
   mapa fixo: não use tamanhos fixos do mundo (`WORLD.half` só descreve a ilha inicial).
 - `entities/` personagem procedural com rig (`characterRig.ts`), jogador, caranguejos, dragão (`dragon.ts`, chefe da
   caverna em `world/dragonCave.ts`), NPC, fauna, vida marinha.
-- `gameplay/` itens e receitas (`items.ts`), inventário, progressão, missões (`quests.ts`, dirigidas por dados),
+- `gameplay/` itens e receitas (`items.ts`; **fabricar só numa bancada**: a do acampamento ou a portátil, `world/workbench.ts`), inventário, progressão, missões (`quests.ts`, dirigidas por dados),
   recursos coletáveis, fogueiras, árvore de habilidades.
 - `render/` pipeline de pós-processamento, geometria facetada (`geo.ts`), materiais (vento, translucidez), assets GLB.
-- `ui/` HUD, painéis, mapa e minimapa, diálogos, controles de toque, roda de itens (`itemWheel.ts`, segure F),
+- `ui/` HUD, painéis, mapa e minimapa, diálogos, controles de toque, roda de itens (`itemWheel.ts`, segure F; 8 espaços que o **jogador** escolhe no inventário, lógica pura em
+  `gameplay/loadout.ts`; soltar no meio cancela),
   estúdio do personagem (`studio.ts`: cópia do explorador numa cena própria com luz fixa, sempre iluminado e
   respirando; alimenta o rosto do HUD e o corpo das fichas, que gira 360° arrastando — o dono pediu que **não** use a
   luz do mundo), árvore de habilidades em constelação (`skillTreeView.ts`: SVG com zoom/arrastar/setas; posições e
