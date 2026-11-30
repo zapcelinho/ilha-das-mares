@@ -6,6 +6,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 ## [Não lançado] — Roda de itens, rosto ao vivo, explorador novo e correções
 
 ### Adicionado
+- **Modo Deus (para testar):** botão no menu de pausa (Esc). Ligado, o Lucca não perde vida, tem energia e mana
+  sem fim, não se afoga e as magias não têm espera; clicar no mapa teleporta (ou marca, à escolha). O painel também
+  dá todos os itens, revela o mapa inteiro, sobe 5 níveis, cura, muda a hora do dia, liga uma corrida três vezes mais
+  rápida e teleporta para cada lugar da ilha e do continente. Um aviso "Modo Deus" fica na tela enquanto estiver ligado.
+
 - **Mundo conhecido, desenhado à mão:** o continente ao norte da ilha agora tem um desenho fixo, como um mapa de
   livro de fantasia: Campos do Istmo na chegada, o **Lago Espelho** no meio e o **Rio da Maré** descendo até o mar a
   oeste (a água sobe e desce com a maré), o Bosque do Rio, a Floresta Antiga a leste, a Pradaria Dourada, o Deserto das
@@ -105,6 +110,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
   As teclas 1–7 continuam funcionando como atalho.
 
 ### Corrigido
+- Os nomes das regiões da ilha no mapa grande não se sobrepõem mais quando o mapa está afastado.
 - A conversa não recomeça mais sozinha ao fechar com E (o mesmo aperto abria a conversa de novo).
 - **Degraus que não subiam e "brilhos":** entre dois blocos encostados (como a escadinha da Porta do Sol) havia uma
   fresta onde o pé caía para o chão de baixo; na água, o personagem virava "nadando", era empurrado para trás e cada

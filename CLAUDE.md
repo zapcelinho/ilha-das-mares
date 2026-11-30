@@ -89,6 +89,8 @@ npm run preview    # serve o build em http://localhost:4190 (o Iniciar.cmd faz i
 
 ## Testar sem a janela visível
 
-O painel de navegador interno costuma ficar oculto (sem `requestAnimationFrame`). Use os ganchos:
+Para testar à mão, o menu de pausa tem o **Modo Deus** (`gameplay/godMode.ts`, painel `deus` em `ui/panels.ts`):
+invencível, todos os itens, mapa revelado, teleporte por clique no mapa. O painel de navegador interno costuma ficar
+oculto (sem `requestAnimationFrame`). Use os ganchos:
 `__zap.step(seg)`, `setDay(d)`, `setHour(h)`, `teleport(x, z)`, `view([x,y,z],[alvo])`, `cam(yaw, pitch, dist)`,
 `give(item, n)`, `flag(nome)`, `info()`, `shot(nome)`. Para medir desempenho, sincronize com `gl.readPixels`.

@@ -72,6 +72,8 @@ export class Player {
   private comboWindow = 0;
   strikeFired = false;
   invuln = 0;
+  /** god mode (testing): nothing hurts */
+  invincible = false;
   blockStart = -1;
   dead = false;
   surfaceY = 0;
@@ -221,7 +223,7 @@ export class Player {
   }
 
   damage(amount: number) {
-    if (this.invuln > 0 || this.dead) return false;
+    if (this.invuln > 0 || this.dead || this.invincible) return false;
     this.hp = Math.max(0, this.hp - amount);
     this.invuln = 0.5;
     if (this.hp <= 0) { this.dead = true; this.action = 'none'; }

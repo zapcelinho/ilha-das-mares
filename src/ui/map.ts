@@ -272,16 +272,19 @@ export class WorldMap {
     drawScale(ctx, 34, this.size - 34, kpm);
     // the paper: aged, stained, cut to a torn and scorched sheet (names and pins go on top, in fresh ink)
     ageChart(ctx, this.size);
-    // regions
+    // regions (no name is written over another: far away, the first ones win)
     ctx.textAlign = 'center';
+    const placed: [number, number, number][] = []; // names already written (x, y, half width)
+    const free = (x: number, y: number, hw: number) => !placed.some(([px, py, pw]) => Math.abs(py - y) < 20 && Math.abs(px - x) < pw + hw);
     for (const r of REGIONS) {
       const [px, pz] = P(r.center[0], r.center[1]);
       const known = discovered.has(r.id);
-      inkLabel(ctx, known ? r.name : '???', px, pz - 14, 18, !known);
+      const text = known ? r.name : '???', fs = kpm < 0.12 ? 15 : 18, hw = text.length * fs * 0.27;
+      if (!free(px, pz - 14, hw)) continue;
+      placed.push([px, pz - 14, hw]);
+      inkLabel(ctx, text, px, pz - 14, fs, !known);
     }
     // the hand-drawn lands of the continent, once visited (big calligraphic names), and the sea around the island
-    const placed: [number, number, number][] = []; // names already written (x, y, half width): no overlaps
-    const free = (x: number, y: number, hw: number) => !placed.some(([px, py, pw]) => Math.abs(py - y) < 20 && Math.abs(px - x) < pw + hw);
     for (const r of [VOLCANO, ...KNOWN_REGIONS, LAKE, RIVER]) {
       if (!discovered.has(r.id)) continue;
       const small = r === RIVER || r === LAKE;
