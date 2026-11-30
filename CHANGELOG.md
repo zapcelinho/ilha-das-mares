@@ -6,6 +6,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 ## [Não lançado] — Roda de itens, rosto ao vivo, explorador novo e correções
 
 ### Adicionado
+- **O Caju não fica mais preso no mar:** deixado sozinho, ele nunca fica onde a maré alcança. Se você descer dele
+  numa areia que a maré alta vai cobrir, ele sobe sozinho uns passos para chão seco; se a maré pegá-lo (ou um save
+  antigo o deixou na água), ele **nada** até a terra seca mais próxima, com a cabeça para fora d'água. Ao ouvir o
+  assobio (B) ele também atravessa a água nadando em vez de desistir.
 - **Bancadas de fabricação:** fabricar agora é numa bancada. Há uma no acampamento, ao lado da fogueira (aperte E
   nela), onde saem as primeiras ferramentas. Lá você também fabrica a **bancada portátil** (8 madeiras, 2 pedras,
   4 fibras): clique nela na bolsa para montá-la à sua frente, fabrique ali mesmo e depois toque em "Guardar na
