@@ -3,6 +3,7 @@ import { Noise2D } from '../core/noise';
 import { clamp, distToPolyline, distToSegment, lerp, smoothstep } from '../core/math';
 import { DRAGON_CAVE, PATHS, POI, TIDE_POOLS, WORLD } from './layout';
 import { ARCHI, archipelagoHeight, isleOf, oceanFloor, type Biome, type Isle } from './archipelago';
+import { biomeWeights, continentalness, continentBlend, continentHeight, neckHeight } from './continents';
 
 export type Surface = 'sand' | 'grass' | 'rock' | 'path' | 'water' | 'stone' | 'wood';
 
@@ -87,9 +88,14 @@ export function islandHeight(x: number, z: number): number {
  * procedural archipelago around it (see archipelago.ts).
  */
 export function worldHeight(x: number, z: number): number {
-  const base = x * x + z * z < ARCHI.homeReach * ARCHI.homeReach ? islandHeight(x, z) : oceanFloor(x, z);
+  let h = x * x + z * z < ARCHI.homeReach * ARCHI.homeReach ? islandHeight(x, z) : oceanFloor(x, z);
+  // the continents (the home one joins the island's north shore through an isthmus: see continents.ts)
+  const cb = continentBlend(x, z);
+  if (cb > 0) { const ch = continentHeight(x, z); if (ch > h) h = cb >= 1 ? ch : lerp(h, ch, cb); }
+  // …but the isthmus itself runs right into the island's north shore, so they are one piece of land
+  if (cb < 1) { const nh = neckHeight(x, z); if (nh > h) h = nh; }
   const a = archipelagoHeight(x, z);
-  return a > base ? a : base;
+  return a > h ? a : h;
 }
 
 // ---- Height chunks generated on demand; sampling matches the rendered triangles ----
@@ -169,6 +175,47 @@ const BPAL: Record<Biome, { grass: THREE.Color; grassLight: THREE.Color; forest:
 };
 const HOME_R2 = 235 * 235;
 const isleFor = (x: number, z: number): Isle | null => (x * x + z * z < HOME_R2 ? null : isleOf(x, z, 1.5));
+/** a point of a continent (not the starting island, not one of the small islands) */
+const onContinent = (x: number, z: number, isle: Isle | null) => !isle && x * x + z * z >= HOME_R2 && continentalness(x, z) > -0.32;
+
+/** Continent palettes: the same art direction (painted, lilac shadows), one per biome. */
+const CPAL = {
+  grass: C(0x8fb86a), grassLight: C(0xb4cf74), forest: C(0x4f8752), forestDeep: C(0x3f7449),
+  desert: C(0xf0cb92), desertLight: C(0xf8dfb0), desertRed: C(0xe6a979),
+  snow: C(0xf1f2f8), snowShade: C(0xd8d4ea), pebble: C(0xc8c2cf),
+  rock: C(0xb3a7b8), rockHigh: C(0xc9c0cf),
+};
+const tmpC = new THREE.Color();
+function contColor(x: number, z: number, h: number, ny: number): THREE.Color {
+  const v = n2.noise(x * 0.09, z * 0.09), v2 = n.noise(x * 0.025 + 40, z * 0.025);
+  const w = biomeWeights(x, z);
+  const sandLine = 2.6 + n.noise(x * 0.03, z * 0.03) * 0.7 + w.deserto * 99;
+  if (h < -2.5) tmp.copy(PAL.seabed).lerp(PAL.sandDeep, smoothstep(-2.5, -8, h));
+  else if (h < sandLine && w.deserto < 0.5) {
+    // beach: sand, or grey-lilac pebbles on the cold coasts
+    tmp.copy(PAL.sand).lerp(PAL.sandLight, clamp(0.5 + v * 0.6, 0, 1)).lerp(CPAL.pebble, w.gelo * 0.85);
+    if (h < 0.6) tmp.lerp(PAL.sandWet, smoothstep(0.6, -0.8, h) * 0.5);
+    if (h < -1.2) tmp.lerp(PAL.seabed, smoothstep(-1.2, -2.5, h));
+  } else {
+    tmp.copy(CPAL.grass).lerp(CPAL.grassLight, clamp(0.45 + v * 0.7 + v2 * 0.4, 0, 1));
+    tmp.lerp(CPAL.forest, w.floresta * (0.55 + v2 * 0.3)).lerp(CPAL.forestDeep, w.floresta * smoothstep(0.2, 0.7, v2) * 0.4);
+    tmp.lerp(PAL.sand, smoothstep(sandLine + 1.1, sandLine, h) * 0.75);
+    if (w.deserto > 0) tmpC.copy(CPAL.desert).lerp(CPAL.desertLight, clamp(0.5 + v * 0.5 + v2 * 0.3, 0, 1)).lerp(CPAL.desertRed, smoothstep(0.3, 0.8, v2) * 0.4), tmp.lerp(tmpC, w.deserto);
+    if (w.gelo > 0) tmpC.copy(CPAL.snow).lerp(CPAL.snowShade, clamp(0.35 - v * 0.6, 0, 1)), tmp.lerp(tmpC, w.gelo);
+    // mountains: bare lilac stone up high, snow caps above ~48 m whatever the climate
+    if (w.montanha > 0) tmp.lerp(CPAL.rock, w.montanha * smoothstep(14, 32, h) * 0.85);
+  }
+  let rockT = smoothstep(0.82, 0.6, ny);
+  if (rockT > 0) {
+    tmpRock.copy(CPAL.rock).lerp(v > 0 ? PAL.rockLight : PAL.rockDark, Math.abs(v));
+    tmp.lerp(tmpRock, rockT * (1 - w.gelo * 0.5));
+  }
+  const snowCap = smoothstep(44, 56, h + v * 4);
+  if (snowCap > 0) tmp.lerp(tmpC.copy(CPAL.snow).lerp(CPAL.snowShade, clamp(0.4 - v, 0, 1) * 0.6), snowCap * (ny > 0.55 ? 1 : 0.6));
+  const j = Math.abs((Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1);
+  tmp.offsetHSL(0, 0, (j - 0.5) * 0.02);
+  return tmp;
+}
 
 /** Height where sand turns into grass (biome aware). Dunes are sand except for a few grassy hollows. */
 function sandLineAt(x: number, z: number, isle: Isle | null): number {
@@ -192,6 +239,11 @@ export function surfaceAt(x: number, z: number, waterLevel: number): Surface {
   const ny = normalAt(x, z).y;
   if (ny < 0.72) return 'rock';
   const isle = isleFor(x, z);
+  if (onContinent(x, z, isle)) {
+    const w = biomeWeights(x, z);
+    if (w.deserto > 0.5 || w.gelo > 0.5 || h < 2.6) return 'sand';
+    return w.montanha > 0.5 && h > 20 ? 'rock' : 'grass';
+  }
   if (!isle) for (const p of PATHS) if (distToPolyline(x, z, p) < 2.2) return 'path';
   if (isle?.biome === 'rochosa' && h > 9 && ny < 0.86) return 'rock';
   if (h < sandLineAt(x, z, isle)) return 'sand';
@@ -203,7 +255,9 @@ const tmpRock = new THREE.Color();
 /** Painted ground color (the returned Color is shared: copy it). */
 export function faceColor(x: number, z: number, h: number, ny: number): THREE.Color {
   if (x * x + z * z < HOME_R2) return homeColor(x, z, h, ny);
-  return isleColor(x, z, h, ny, isleOf(x, z, 1.5));
+  const isle = isleOf(x, z, 1.5);
+  if (onContinent(x, z, isle)) return contColor(x, z, h, ny);
+  return isleColor(x, z, h, ny, isle);
 }
 
 function isleColor(x: number, z: number, h: number, ny: number, isle: Isle | null): THREE.Color {
@@ -527,7 +581,10 @@ export function groundSample(x: number, z: number, out: Float32Array) {
   const isle = isleFor(x, z);
   const sandLine = sandLineAt(x, z, isle);
   let d = smoothstep(sandLine + 0.1, sandLine + 0.9, h) * smoothstep(0.78, 0.9, ny);
-  if (!isle) {
+  if (onContinent(x, z, isle)) {
+    const w = biomeWeights(x, z);
+    d *= (1 - w.deserto) * (1 - w.gelo) * (1 - w.montanha * smoothstep(14, 30, h)) * (1 - smoothstep(40, 48, h));
+  } else if (!isle) {
     if (d > 0) for (const p of PATHS) { const dp = distToPolyline(x, z, p); if (dp < 3) d *= smoothstep(1.2, 3, dp); }
     d *= smoothstep(9, 14, Math.hypot(x - POI.camp[0], z - POI.camp[1]));
     d *= smoothstep(DRAGON_CAVE.radius + DRAGON_CAVE.wall, DRAGON_CAVE.radius + DRAGON_CAVE.wall + 3, Math.hypot(x - DRAGON_CAVE.center[0], z - DRAGON_CAVE.center[1]));

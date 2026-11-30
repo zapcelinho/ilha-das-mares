@@ -6,6 +6,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 ## [Não lançado] — Roda de itens, rosto ao vivo, explorador novo e correções
 
 ### Adicionado
+- **Continentes (mundo novo, fase 1):** a ilha do acampamento agora é a ponta de uma **península**: ao norte, o
+  Istmo do Norte leva por terra até um continente enorme. Em volta da ilha o mar continua aberto, com as ilhas
+  pequenas (agora mais perto dos litorais e raras no mar aberto); a partir de uns 2 km existem **outros continentes**.
+  Os continentes têm **biomas misturados, como no Minecraft**: campos, florestas densas, desertos de dunas, terras de
+  gelo cobertas de neve e cordilheiras com picos nevados, cada um com cores, relevo e vegetação próprios, e um nome
+  que aparece quando você chega. Perto do começo o clima é ameno; os biomas extremos ficam mais longe. As montanhas
+  pintadas que enfeitavam o horizonte (e não existiam de verdade) saíram: tudo o que se vê agora dá para visitar.
 - **O Caju não fica mais preso no mar:** deixado sozinho, ele nunca fica onde a maré alcança. Se você descer dele
   numa areia que a maré alta vai cobrir, ele sobe sozinho uns passos para chão seco; se a maré pegá-lo (ou um save
   antigo o deixou na água), ele **nada** até a terra seca mais próxima, com a cabeça para fora d'água. Ao ouvir o

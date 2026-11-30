@@ -3,6 +3,7 @@
 import { Noise2D } from '../core/noise';
 import { distToSegment, lerp, rng, smoothstep } from '../core/math';
 import { WORLD } from './layout';
+import { continentalness, continentHeight } from './continents';
 
 export type Biome = 'praia' | 'bosque' | 'rochosa' | 'dunas';
 
@@ -95,6 +96,14 @@ export function isleAt(ci: number, cj: number): Isle | null {
     // keep the starting island's surroundings as they always were
     const room = Math.hypot(x, z) - ARCHI.homeClear;
     if (room / 1.45 < radius) radius = room / 1.45;
+    // never on (or against) a continent; plenty along the coasts, few out in the open ocean
+    const c = continentalness(x, z);
+    const coastal = 0.3 + 0.7 * ((v: number) => (v < 0 ? 0 : v > 1 ? 1 : v * v * (3 - 2 * v)))((c + 1.1) / 0.75);
+    if (continentHeight(x, z) > -9 || rng(hashCell(ci, cj, 9))() > coastal) radius = 0;
+    else for (let k = 0; k < 6 && radius >= 24; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      if (continentHeight(x + Math.cos(a) * radius * 1.35, z + Math.sin(a) * radius * 1.35) > -5) radius *= 0.7;
+    }
     if (radius >= 24) {
       const seed = hashCell(ci, cj, 7) % 100000;
       const pre = PREFIX[biome][Math.floor(r() * PREFIX[biome].length)];
